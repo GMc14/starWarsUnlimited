@@ -71,4 +71,8 @@
 .sw-guess { position: fixed; right: 8px; bottom: 8px; max-width: 520px; z-index: 50; background: var(--bt-panel); border: 1px solid #3a4668; border-radius: 8px; padding: 2px 8px; font-size: 13px; }
 .sw-guess[open] { max-height: 70vh; overflow: auto; }
 .sw-guess summary { cursor: pointer; color: var(--bt-muted); font-family: monospace; }
-@media (max-width: 600px) { .sw { --card-w: calc(64px * var(--bt-fit, 1)); } .sw-arenas { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .sw { --card-w: calc(64px * var(--bt-fit, 1)); } .sw-arenas { grid-template-columns: 1fr; }
+  /* your hand keeps readable, tappable cards and scrolls sideways instead of shrinking with the board */
+  .sw-me .sw-hand { --card-w: 62px; flex-wrap: nowrap; overflow-x: auto; padding: 6px 4px; -webkit-overflow-scrolling: touch; }
+  .sw-me .sw-hand .sw-card { flex: 0 0 auto; }
+  .sw-chip, .sw-init { font-size: 14px; } }
