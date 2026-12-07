@@ -1,0 +1,8 @@
+/* Star Wars: Unlimited: deep space blue-black with gold accents. */
+:root {
+  --color-primary: #0b1020;
+  --color-secondary: #f2b632;
+  --bt-bg: #080c18; --bt-board-bg: #101830; --bt-panel: #0a1022; --bt-text: #e8ecf6;
+  --bt-muted: #8f9bb8; --bt-accent: #f2b632; --bt-danger: #e0503c; --bt-chip: #1a2442;
+  --bt-turn: var(--bt-accent);
+}
