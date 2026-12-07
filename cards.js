@@ -596,7 +596,7 @@ A.SOR_014 = {
   lead: { action: [{ label: 'Deal 1 damage to each base', cost: { exh: 1 }, run: c => { damageBase(opp(c), 1, { by: c.p }); damageBase(c.p, 1); } }] },
   unit: { attack: c => damageBase(opp(c), 1, { by: c.p }) },
 };
-const readyResOf = (c, n) => { const q = pickPlayer(c.p, `Ready ${n === 1 ? 'a resource' : `up to ${n} resources`}: whose?`, { hint: 'me' }); if (q === null) return; const k = n === 1 ? 1 : num(c.p, 'How many?', 0, n); for (let i = 0; i < k; i++) { const r = P(q).res.find(u => card(u).x); if (r !== undefined) ready(r); } };
+const readyResOf = (c, n) => { const k = n === 1 ? 1 : num(c.p, 'Ready how many resources?', 0, Math.min(n, P(c.p).res.filter(u => card(u).x).length)); for (let i = 0; i < k; i++) { const r = P(c.p).res.find(u => card(u).x); if (r !== undefined) ready(r); } if (k) say(`${seatName(c.p)} readies ${k === 1 ? 'a resource' : `${k} resources`}`); };
 A.SOR_015 = {
   lead: { when: [{ ev: 'leavesPlay', if: c => c.ev.ctrl !== c.p && !card(c.me).x && P(c.p).lead === c.me, may: 'exhaust Boba Fett to ready a resource', run: c => { exhaust(c.me); readyResOf(c, 1); } }] },
   unit: { completes: c => { if (ph().left.some(x => x.ctrl !== c.p)) readyResOf(c, 2); } },

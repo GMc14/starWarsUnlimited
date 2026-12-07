@@ -123,6 +123,13 @@ test('taking the initiative: the taker passes for the phase, the other keeps act
   assert.equal(st.g.act, 0);
 });
 
+test('taking the initiative right after the opponent passes ends the action phase', () => {
+  const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower' }, 1: { leader: 'Darth Vader', base: 'Command Center', hand: ['TIE/ln Fighter'] } });
+  go(st, { t: 'pass', seat: 0 });
+  go(st, { t: 'init', seat: 1 });
+  assert.equal(st.g.phase, 'regroup'); assert.equal(st.g.init, 1);
+});
+
 test('an empty deck: each card not drawn deals 3 damage to the base', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', deck: ['R2-D2'] }, 1: { leader: 'Darth Vader', base: 'Command Center', deck: [] } });
   const b1 = baseLeft(1);
@@ -367,15 +374,21 @@ test('Sneak Attack: the unit enters ready, costs 3 less, and is defeated at the 
   assert.ok(!units(0).includes(b));
 });
 
-test('Millennium Falcon: enters ready; in the regroup phase pay 1 or return her to hand', () => {
+test('Millennium Falcon: enters ready; as cards ready in the regroup phase, pay 1 or return her to hand', () => {
   const st = table({ 0: { leader: 'Han Solo', base: 'Administrator\'s Tower', hand: ['Millennium Falcon'], res: 3 }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
   play(st, 'Millennium Falcon');
   const f = uid(st, 'Millennium Falcon'); assert.equal(card(f).x, 0);
   go(st, { t: 'pass', seat: 1 }); go(st, { t: 'pass', seat: 0 });
   go(st, { t: 'res', seat: 0 }); go(st, { t: 'res', seat: 1 });
-  assert.match(ask(st), /Millennium Falcon/);
-  ans(st, 'Return her to your hand');
+  assert.equal(st.g.ask, null, 'no ready resource before the ready step: she goes back to hand');
   assert.ok(st.g.p[0].hand.includes(f));
+  const st2 = table({ 0: { leader: 'Han Solo', base: 'Administrator\'s Tower', hand: ['Millennium Falcon'], res: 4 }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
+  play(st2, 'Millennium Falcon');
+  go(st2, { t: 'pass', seat: 1 }); go(st2, { t: 'pass', seat: 0 });
+  go(st2, { t: 'res', seat: 0 }); go(st2, { t: 'res', seat: 1 });
+  ans(st2, 'Pay 1');
+  assert.ok(units(0).some(u => nameOf(u) === 'Millennium Falcon'));
+  assert.ok(st2.g.p[0].res.every(u => !st2.g.c[u].x), 'paid before the ready step: every resource readies');
 });
 
 test('General Krell: another friendly unit defeated, you may draw', () => {

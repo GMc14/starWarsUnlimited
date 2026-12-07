@@ -381,9 +381,10 @@ function exec(a) {
     case 'attack': g.prevPass = 0; doAttack(a.unit, a.target === 'base' ? 'base' : Number(a.target), {}); rotate(); break;
     case 'ability': g.prevPass = 0; useAbility(p, a.id); rotate(); break;
     case 'init': {
+      const after = g.prevPass;   // right after the opponent passed: the phase ends (CR 1.15.5c)
       g.init = p; g.claimed = 1; g.passed[p] = 1; g.prevPass = 0;
       say(`${seatName(p)} takes the initiative`);
-      if (g.passed[other(p)]) endAction(); else g.act = other(p);
+      if (g.passed[other(p)] || after) endAction(); else g.act = other(p);
       break;
     }
     case 'pass': {
@@ -440,6 +441,8 @@ function returnControl(u, p) {
 function endRegroup() {
   const g = G();
   g.step = 'readying';
+  // "when you ready cards in the regroup phase" (Millennium Falcon) resolves as the step begins, before anything readies
+  for (const q of [g.init, other(g.init)]) emit('regroupReady', { p: q });
   // ready everything: cards that do not ready are kept
   for (const q of [g.init, other(g.init)]) {
     for (const u of [...P(q).res, ...units(q), ...(P(q).lead !== undefined ? [P(q).lead] : [])]) {
@@ -447,7 +450,6 @@ function endRegroup() {
       card(u).x = 0;
     }
   }
-  for (const q of [g.init, other(g.init)]) emit('regroupReady', { p: q });
   expireFx('round');
   sweep();
   startRound();
