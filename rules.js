@@ -19,7 +19,7 @@ import { botMove } from './bot.js';
 
 export const MIN_START = 6;
 
-const newPh = () => ({ defeated: [], left: [], played: [[], []], attacked: [], baseDmg: [0, 0], dealt: [0, 0], cards: [[], []] });
+export const newPh = () => ({ defeated: [], left: [], played: [[], []], attacked: [], baseDmg: [0, 0], dealt: [0, 0], cards: [[], []] });
 
 // ---------------------------------------------------------------------------------------------
 // Costs and playing a card
@@ -133,7 +133,7 @@ const removeLists = u => { for (const q of [0, 1]) for (const k of ['deck', 'han
 /** "After you play this unit, it may ready and attack an enemy unit." */
 export function ambush(u) {
   const p = ctrlOf(u);
-  const ts = attackTargets(u);
+  const ts = attackTargets(u, { noBase: true });
   if (!ts.length) return;
   if (!yn(p, `Ambush: ${nameOf(u)} may ready and attack`, { src: u })) return;
   ready(u);
