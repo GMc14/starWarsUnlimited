@@ -1,0 +1,8 @@
+#!/bin/sh
+# Content-hash version stamps (games/common/tools/stamp-versions.mjs): restamps the staged pages' own scripts, styles and
+# import map, and stages them. Installed by: node ../common/tools/stamp-versions.mjs --install
+cd "$(git rev-parse --show-toplevel)" || exit 1
+T=../common/tools/stamp-versions.mjs
+[ -f "$T" ] || { echo "pre-commit: $T not found (no games/common next to this repo); version stamps not updated" >&2; exit 0; }
+command -v node >/dev/null 2>&1 || { echo "pre-commit: node not found; version stamps not updated" >&2; exit 0; }
+exec node "$T" --hook

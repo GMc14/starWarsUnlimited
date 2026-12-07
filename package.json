@@ -7,12 +7,18 @@
     "test": "node rules-test.js && node render-test.js",
     "data": "node swu-data.mjs",
     "start": "cd .. && python3 -m http.server 5348 --bind 127.0.0.1",
-    "layout": "node ../common/board/layout-check.mjs starWarsUnlimited"
+    "layout": "node ../common/board/layout-check.mjs starWarsUnlimited",
+    "stamp": "node ../common/tools/stamp-versions.mjs",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "layoutCheck": {
     "near": ".sw-me",
     "wait": "#board .sw",
-    "scenarios": [{ "name": "duel" }]
+    "scenarios": [
+      {
+        "name": "duel"
+      }
+    ]
   },
   "description": "Star Wars: Unlimited (Fantasy Flight Games 2024), Spark of Rebellion, on the shared gmc14 board engine: a static page, rooms sync through Firebase RTDB"
 }
