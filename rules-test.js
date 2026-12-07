@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import game, { newPh, legalOf, secrets } from './rules.js';
 import { newMatch, apply, replay, botAction } from '../common/board/engine.js';
 import { enter, card, P, units, power, remaining, maxHp, kwOf, baseLeft, newCard, CARDS, nameOf } from './core.js';
+import * as data from './data.js';
 import { encodeDeck, decodeDeck, deckProblems, parseSwuDb, STARTERS, SAMPLES, SAMPLE_KEYS, DECK_TILES, implemented } from './data.js';
 
 let passed = 0, failed = 0, lastSt = null;
@@ -478,6 +479,15 @@ test('deck import: SWU-DB JSON, checks, and the lobby value round trip', () => {
   assert.match(probs, /4 copies/); assert.match(probs, /SHD_010/);
   assert.match(deckProblems({ ...d, deck: { SOR_046: 3 } }).join(' '), /at least 50/);
 });
+
+{
+  const { guessesMd } = await import('./guesses.mjs');
+  const { readFileSync } = await import('node:fs');
+  test('GUESSES.md is written from GUESSES (node guesses.mjs); every guess names Forceteki\'s code', () => {
+    assert.equal(readFileSync(new URL('./GUESSES.md', import.meta.url), 'utf8'), guessesMd());
+    for (const g of data.GUESSES) { assert.ok(g.teki && g.what && g.why && g.lookUp, g.what); for (const c of g.cards || []) assert.ok(CARDS[c], c); }
+  });
+}
 
 test('secrets: a seat sees its own hand only', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', hand: ['R2-D2'] }, 1: { leader: 'Darth Vader', base: 'Command Center', hand: ['AT-ST'] } });

@@ -1,0 +1,46 @@
+# Star Wars: Unlimited — progress
+
+## Done (first version, 2026-12-07)
+
+- Premier rules for two players: setup (coin flip, initiative choice, 6 cards, one mulligan each with the initiative
+  player first, 2 ready resources), the action phase (play, attack, action ability, take the initiative, pass; two
+  passes in a row end it; taking the initiative right after a pass ends it), the regroup phase (draw 2, resource 0
+  or 1 starting with the initiative player, ready), an empty deck dealing 3 damage per card not drawn, the game
+  ending when a base has no HP left (both at once: a draw).
+- Costs with the aspect penalty, increases and decreases; leaders deploying ready to the ground arena once a game
+  and returning exhausted when defeated; base epic actions once a game.
+- Combat: simultaneous damage, "deals combat damage first", Overwhelm (not through a Shield; all to the base when
+  the defender is gone), Sentinel per arena, Saboteur, Shield and Experience tokens, upgrades.
+- Every Spark of Rebellion card (cards.js). No card is left unwritten: `deckProblems` refuses only cards from later
+  sets, which arrive with their tickets.
+- Lobby: 2 starter decks, 3 sample decks, a random sample deck, and imported SWU-DB JSON decks.
+- Tests: 44 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
+  for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
+  games, every card played) found no errors.
+
+## Bot win rates (medium vs medium, 16 games per deck, information only)
+
+luke 8/16, vader 5/16, sabine 13/16, boba 10/16, tarkin 4/16 (from `npm test`; no bot tuning).
+
+## Tickets (Linear project starWarsUnlimited), in release order
+
+| Ticket | Set |
+|---|---|
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Shadows of the Galaxy (SHD) |
+| [GMC-4490](https://linear.app/gmc14/issue/GMC-4490) | Twilight of the Republic (TWI) |
+| [GMC-4491](https://linear.app/gmc14/issue/GMC-4491) | Jump to Lightspeed (JTL) |
+| [GMC-4492](https://linear.app/gmc14/issue/GMC-4492) | Legends of the Force (LOF) |
+| [GMC-4493](https://linear.app/gmc14/issue/GMC-4493) | Intro Battle: Hoth (IBH) |
+| [GMC-4494](https://linear.app/gmc14/issue/GMC-4494) | Secrets of Power (SEC) |
+| [GMC-4495](https://linear.app/gmc14/issue/GMC-4495) | A Lawless Time (LAW) |
+| [GMC-4496](https://linear.app/gmc14/issue/GMC-4496) | Twin Suns 2026 (TS26) |
+| [GMC-4497](https://linear.app/gmc14/issue/GMC-4497) | Ashes of the Empire (ASH) |
+| [GMC-4498](https://linear.app/gmc14/issue/GMC-4498) | Homeworlds (HMW) |
+| [GMC-4499](https://linear.app/gmc14/issue/GMC-4499) | Icons 2027 (IC27) |
+| [GMC-4500](https://linear.app/gmc14/issue/GMC-4500) | Twin Suns, the multiplayer format |
+
+## Not done
+
+- Ordering simultaneous triggers by choice (they resolve in a fixed order: GUESSES.md).
+- Browser and phone layout checks: the site-wide layout tickets cover them (no per-game ticket).
+- Animations of opponent moves: the board shows the latest log lines on the table instead.
