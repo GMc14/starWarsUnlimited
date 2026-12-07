@@ -1,0 +1,94 @@
+/**
+ * bot.js — the bots: rules of thumb, no search. Keep the opening hand, resource the cards the deck can spare, play
+ * the most expensive card it can afford, deploy the leader as soon as it can, attack a unit it can defeat (or one
+ * that would trade well), else the base, use action abilities, and aim every "deal damage" at the opponent's best
+ * unit and every "give" at its own. Easy answers at random. No tuning yet: win rates are reported as information.
+ */
+import { enter, card, data, ctrlOf, other, P, units, power, remaining, costOfCard, isLeader, isUnit, hasKw, readyRes, resources } from './core.js';
+import { legalOf } from './rules.js';
+
+const pickR = (list, rng) => list[Math.floor(rng() * list.length)];
+const uidOf = v => (typeof v === 'string' && /^c\d+$/.test(v) ? Number(v.slice(1)) : typeof v === 'string' && /^up\d+$/.test(v) ? Number(v.slice(2)) : -1);
+const value = u => (u < 0 || !card(u) ? 0 : costOfCard(u) * 2 + (isUnit(u) ? power(u) + Math.max(0, remaining(u)) : 0) + (isLeader(u) ? 6 : 0));
+
+/** The bot's answer to the question g.ask. */
+function answer(st, seat, rng, level) {
+  const q = st.g.ask;
+  const opts = q.opts.filter(o => o.v !== 'none');
+  const hasNone = q.opts.some(o => o.v === 'none');
+  if (level === 'easy') return pickR(q.opts, rng).v;
+  if (q.k === 'yn') {
+    if (/Put .* on the bottom/.test(q.prompt)) return 'n';
+    if (/Discard your hand and draw 3/.test(q.prompt)) return P(seat).hand.length <= 2 ? 'y' : 'n';
+    if (/I Am Your Father/.test(q.prompt)) { return 'y'; }
+    return 'y';
+  }
+  const mine = o => { if (o.base !== undefined) return o.base === seat; if (/^b\d$/.test(o.v)) return Number(o.v.slice(1)) === seat; const u = uidOf(o.v); return u >= 0 ? ctrlOf(u) === seat : o.v === `p${seat}`; };
+  const by = f => opts.slice().sort((a, b) => f(b) - f(a));
+  const h = q.hint || 'any';
+  let best;
+  if (h === 'foe') {
+    best = by(o => (mine(o) ? -1000 : 1000) + (/^b\d$/.test(o.v) ? 5 : value(uidOf(o.v))))[0];
+    if (best && mine(best) && hasNone) return 'none';
+  } else if (h === 'ally' || h === 'heal') {
+    best = by(o => (mine(o) ? 1000 : -1000) + (h === 'heal' && uidOf(o.v) >= 0 && card(uidOf(o.v)) ? card(uidOf(o.v)).d * 3 : 0) + value(uidOf(o.v)) + (/^b\d$/.test(o.v) ? 20 : 0))[0];
+    if (best && !mine(best) && hasNone) return 'none';
+  } else if (h === 'sac' || h === 'worst' || h === 'res') {
+    best = by(o => (mine(o) || h !== 'sac' ? 0 : -1000) - value(uidOf(o.v)))[0];
+  } else if (h === 'best' || h === 'play' || h === 'own') {
+    best = by(o => value(uidOf(o.v)))[0];
+  } else if (h === 'num') {
+    best = by(o => Number(o.v.slice(1)))[0];
+  } else if (h === 'opp') best = opts.find(o => o.v === `p${other(seat)}`);
+  else if (h === 'me') best = opts.find(o => o.v === `p${seat}`);
+  return (best || pickR(opts.length ? opts : q.opts, rng)).v;
+}
+
+/** How good an attack looks: defeating a unit and surviving is best, the base next. */
+function attackScore(st, seat, a) {
+  const u = a.unit;
+  if (a.target === 'base') return 10 + power(u) * 2;
+  const t = Number(a.target);
+  const kills = power(u) >= remaining(t) && !card(t).sh;
+  const dies = power(t) >= remaining(u) && !card(u).sh && !hasKw(u, 'first');
+  if (kills && !dies) return 40 + value(t);
+  if (kills && dies) return value(t) > value(u) ? 20 + value(t) - value(u) : -1;
+  if (!dies && power(u) > 0) return 5;
+  return -1;
+}
+
+export function botMove(st, seat, rng, level = 'medium') {
+  enter(st);
+  const g = st.g;
+  if (g.ask) return { t: 'ans', seat, v: answer(st, seat, rng, level) };
+  const legal = legalOf(st, seat);
+  if (!legal.length) return null;
+  if (level === 'easy') return pickR(legal, rng);
+  if (g.step === 'mull') return legal.find(a => !a.yes);
+  if (g.step === 'res' || g.step === 'rres') {
+    const hand = P(seat).hand.slice().sort((a, b) => costOfCard(b) - costOfCard(a));
+    if (g.step === 'rres' && resources(seat) >= 8) return { t: 'res', seat };
+    // resource the card hardest to afford soon, keeping cheap units to play
+    const r = resources(seat) + 2;
+    const c = hand.find(u => costOfCard(u) > r + 2) ?? hand[hand.length - 1];
+    return c === undefined ? legal[0] : { t: 'res', seat, card: c };
+  }
+  const plays = legal.filter(a => a.t === 'play');
+  const deploy = legal.find(a => a.t === 'ability' && /:e$/.test(a.id) && P(seat).lead !== undefined && Number(a.id.split(':')[0]) === P(seat).lead);
+  if (deploy) return deploy;
+  if (plays.length) {
+    const ranked = plays.slice().sort((a, b) => costOfCard(b.card) - costOfCard(a.card) + (b.to !== undefined && ctrlOf(b.to) === seat ? 0.5 : 0) - (a.to !== undefined && ctrlOf(a.to) === seat ? 0.5 : 0));
+    const best = ranked.find(a => data(a.card).t !== 'upgrade' || ctrlOf(a.to) === seat) || null;
+    if (best && (data(best.card).t === 'unit' || rng() < 0.7)) return best;
+  }
+  const attacks = legal.filter(a => a.t === 'attack').map(a => [a, attackScore(st, seat, a)]).filter(x => x[1] >= 0).sort((a, b) => b[1] - a[1]);
+  if (attacks.length) return attacks[0][0];
+  const abil = legal.filter(a => a.t === 'ability' && !/:e$/.test(a.id));
+  if (abil.length && rng() < 0.6) return pickR(abil, rng);
+  const base = legal.find(a => a.t === 'ability' && /:e$/.test(a.id));
+  if (base && rng() < 0.3) return base;
+  if (plays.length) { const p = plays.find(a => data(a.card).t !== 'upgrade' || ctrlOf(a.to) === seat); if (p) return p; }
+  const init = legal.find(a => a.t === 'init');
+  if (init && g.init !== seat) return init;
+  return legal.find(a => a.t === 'pass');
+}
