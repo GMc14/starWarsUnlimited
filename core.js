@@ -19,6 +19,7 @@
  * Module state: S (the match state) and R (its rng) are set by enter(); every function here reads them.
  */
 import { CARDS } from './cards-data.js';
+import { orderTriggers } from '../common/lib/triggers.js?v=20261208';
 export { CARDS };
 
 /** Ability registry filled by cards.js: REG.abil[cardId] (see cards.js for the shape). */
@@ -376,7 +377,12 @@ export function takeControl(u, p) {
 export function runAbility(u, fn, evData, p) {
   fn({ me: u, p: p !== undefined ? p : ctrlOf(u), ev: evData || {} });
 }
-/** The `when` triggers of every source for ev; they resolve the active player's first, a card's own before others'. */
+/**
+ * The `when` triggers of every source for ev. When several trigger together the players choose the order
+ * (CR 7.6.10, ../common/lib/triggers.js): the active player chooses whose resolve first if both players have
+ * some, then each player picks which of theirs resolves next. Two triggers of the same ability on the same
+ * card are never asked about between themselves.
+ */
 export function emit(ev, d) {
   if (S.g.emitting > 6) return;
   const list = [];
@@ -384,14 +390,17 @@ export function emit(ev, d) {
     if (abilLost(s) && isUnit(s)) continue;
     const ws = abilOf(s).when;
     if (!ws) continue;
-    for (const w of ws) if (w.ev === ev && (!w.if || w.if({ me: s, p: ctrlOf(s), ev: d }))) list.push({ s, w });
+    ws.forEach((w, wi) => { if (w.ev === ev && (!w.if || w.if({ me: s, p: ctrlOf(s), ev: d }))) list.push({ s, w, seat: ctrlOf(s), key: `${s}:${wi}`, label: w.may ? `${nameOf(s)}: ${w.may}` : nameOf(s) }); });
   }
   if (!list.length) return;
   const first = S.g.act ?? 0;
-  list.sort((a, b) => (ctrlOf(a.s) === first ? 0 : 1) - (ctrlOf(b.s) === first ? 0 : 1));
+  const ordered = list.length === 1 ? list : orderTriggers(list, {
+    n: 2, first, chooser: first, names: S.seats.map(x => x.name),
+    pick: (seat, q) => askRaw({ seat, k: 'pick', prompt: q.prompt, opts: q.opts.map(o => ({ v: o.v, label: o.label })), hint: 'order' }),
+  });
   S.g.emitting = (S.g.emitting || 0) + 1;
   try {
-    for (const { s, w } of list) {
+    for (const { s, w } of ordered) {
       const p = ctrlOf(s);
       if (w.may && !yn(p, `${nameOf(s)}: ${w.may}?`, { src: s })) continue;
       w.run({ me: s, p, ev: d });

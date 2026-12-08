@@ -14,7 +14,10 @@
 - Every Spark of Rebellion card (cards.js). No card is left unwritten: `deckProblems` refuses only cards from later
   sets, which arrive with their tickets.
 - Lobby: 2 starter decks, 3 sample decks, a random sample deck, and imported SWU-DB JSON decks.
-- Tests: 44 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
+- 2026-12-08: what just happened plays as beats (the shared ../common/cards/playback.js: a banner per log line,
+  named cards lit, base damage floating up; bots wait), and simultaneous triggers are ordered by the players
+  (../common/lib/triggers.js, CR 7.6.10).
+- Tests: 46 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.
 
@@ -41,6 +44,5 @@ luke 8/16, vader 5/16, sabine 13/16, boba 10/16, tarkin 4/16 (from `npm test`; n
 
 ## Not done
 
-- Ordering simultaneous triggers by choice (they resolve in a fixed order: GUESSES.md).
+- A unit's own When Played / On Attack abilities still resolve before other cards' reactions without asking (GUESSES.md); other simultaneous triggers are ordered by the players (../common/lib/triggers.js).
 - Browser and phone layout checks: the site-wide layout tickets cover them (no per-game ticket).
-- Animations of opponent moves: the board shows the latest log lines on the table instead.

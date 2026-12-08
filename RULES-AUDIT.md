@@ -47,7 +47,7 @@ damage, `cards.js` for abilities); tests are the named cases in `rules-test.js`.
 
 | Rule | Code | Test |
 |---|---|---|
-| Triggers resolve after the event; simultaneous ones: active player's first, fixed order (UNCLEAR: the CR lets players order them; GUESSES.md) | `core.js` `emit`, `fireSelf` | the card cases |
+| Triggers resolve after the event; simultaneous ones: the active player chooses whose resolve first, each player picks which of theirs is next (7.6.10, ../common/lib/triggers.js); a unit's own abilities before other cards' reactions (UNCLEAR: GUESSES.md) | `core.js` `emit`, `fireSelf` | the card cases |
 | When Defeated uses last known information (the controller when it left play) | `core.js` `defeat` | "Superlaser Technician…" |
 
 ## Cards checked against Forceteki

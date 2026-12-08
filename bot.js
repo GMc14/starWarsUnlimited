@@ -41,6 +41,7 @@ function answer(st, seat, rng, level) {
     best = by(o => Number(o.v.slice(1)))[0];
   } else if (h === 'opp') best = opts.find(o => o.v === `p${other(seat)}`);
   else if (h === 'me') best = opts.find(o => o.v === `p${seat}`);
+  else if (h === 'order') best = opts[0];   // triggers that fired together: the order they were listed in
   return (best || pickR(opts.length ? opts : q.opts, rng)).v;
 }
 

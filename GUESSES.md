@@ -7,8 +7,8 @@ rulings) and the Comprehensive Rules, change the code if needed, and take the en
 
 ## Rules and scope (4)
 
-1. **Order of abilities that trigger together**: they resolve without asking: the active player's first, then the other player's; a unit's own When Played comes before other cards' reactions to it, and Ambush last. The Comprehensive Rules let each player order their own simultaneous triggers, and the active player choose which player resolves first.
-   Look up: CR 7.6.9–10 (triggered abilities at the same time): whether to ask for an order (a code change, not a ruling).
+1. **A unit's own abilities before other cards' reactions**: when several abilities trigger together the players order them (the active player chooses whose resolve first, then each picks which of theirs is next: CR 7.6.10), but a unit's own When Played, On Attack and similar abilities resolve before other cards' reactions to the same event, and Ambush last, without asking.
+   Look up: CR 7.6.9–10 (triggered abilities at the same time): whether a unit's own When Played belongs in the same window as other cards' "when a unit is played" reactions.
    Forceteki: [core/gameSteps/abilityWindow/TriggeredAbilityWindow.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/gameSteps/abilityWindow/TriggeredAbilityWindow.ts).
 2. **Premier only**: two players, Premier rules; Twin Suns (three or more players) is not here yet (a ticket in the game's Linear project).
    Look up: CR 12 "Twin Suns".

@@ -392,6 +392,30 @@ test('Millennium Falcon: enters ready; as cards ready in the regroup phase, pay 
   assert.ok(st2.g.p[0].res.every(u => !st2.g.c[u].x), 'paid before the ready step: every resource readies');
 });
 
+test('triggers of both players at once: the active player chooses whose resolve first (CR 7.6.10)', () => {
+  const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['General Krell', 'Battlefield Marine'], deck: ['R2-D2'] }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['AT-ST', 'Gideon Hask'] } });
+  st.g.act = 1;
+  attack(st, 'AT-ST', 'Battlefield Marine');
+  assert.equal(st.g.ask.seat, 1, 'Ben is the active player');
+  assert.match(ask(st), /whose resolve first/);
+  ans(st, /Ann's first/);
+  assert.match(ask(st), /General Krell/, 'Ann\'s Krell resolves before Ben\'s Gideon Hask'); ans(st, 'Yes');
+  assert.equal(st.g.p[0].hand.length, 1);
+});
+
+test('two of one player\'s triggers at once: they choose which resolves next', () => {
+  const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['General Krell', 'Agent Kallus', 'R2-D2'], deck: ['Battlefield Marine', 'Alliance X-Wing'] }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['AT-ST'] } });
+  st.g.act = 1;
+  attack(st, 'AT-ST', 'R2-D2');
+  assert.equal(st.g.ask.seat, 0);
+  assert.match(ask(st), /which resolves next/);
+  assert.deepEqual(st.g.ask.opts.map(o => o.label), ['General Krell: draw a card (General Krell)', 'Agent Kallus']);
+  ans(st, 'Agent Kallus');
+  assert.match(ask(st), /Agent Kallus: draw/); ans(st, 'Yes');
+  assert.match(ask(st), /General Krell/); ans(st, 'Yes');
+  assert.equal(st.g.p[0].hand.length, 2);
+});
+
 test('General Krell: another friendly unit defeated, you may draw', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['General Krell', 'Battlefield Marine'], deck: ['R2-D2'] }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['AT-ST'] } });
   st.g.act = 1;
