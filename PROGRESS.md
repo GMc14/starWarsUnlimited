@@ -17,7 +17,11 @@
 - 2026-12-08: what just happened plays as beats (the shared ../common/cards/playback.js: a banner per log line,
   named cards lit, base damage floating up; bots wait), and simultaneous triggers are ordered by the players
   (../common/lib/triggers.js, CR 7.6.10).
-- Tests: 46 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
+- 2026-12-08: takebacks (../common/board/engine.js): your own last move, unless it drew or showed you anything hidden
+  (a deck's order, the other hand or face-down resources, a look at cards). Lasting peeks (../common/lib/known.js):
+  cards seen in the other hand (Viper Probe Droid, Bodhi Rook, Spark of Rebellion) and units returned to their owner's hand
+  stay face up to the seat that saw them, on later turns too, until they leave that hand; the log names them.
+- Tests: 49 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.
 

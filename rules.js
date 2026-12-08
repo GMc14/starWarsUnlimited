@@ -13,6 +13,7 @@ import {
   discardFromHand, addResource, expireFx, addFx, damage, damageBase, healBase, giveShield, exhaust, ready, sweep, defeat, emit, fireSelf, abilOf, abilLost,
   sources, rnd, choose, topCards, arenaOf, ph, End, checkOver, seatName,
 } from './core.js';
+import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS } from './data.js';
 import './cards.js';
 import { botMove } from './bot.js';
@@ -502,7 +503,20 @@ function isLegal(st, a) {
   const k = key(a);
   return legal.some(x => key(x) === k) || 'Not a legal move';
 }
+/**
+ * Everything hidden from `seat`: both decks in order, the other seat's hand and face-down resources, the cards it knows
+ * (common/lib/known.js) and the cards it has looked at. A move that changes any of it showed that seat something, so it
+ * cannot be taken back (canUndo). Random draws and shuffles are already blocked by the engine.
+ */
+const hiddenSig = (g, seat) => JSON.stringify([g.p.map(z => z.deck), g.p[other(seat)].hand, g.p[other(seat)].res, g.known && g.known[seat], g.peek[seat]]);
+const whereOf = g => u => (g.c[u] && g.c[u].z === 'hand' ? `hand:${g.c[u].own}` : '');
 function apply(st, a, rng) {
+  const before = st.g && st.g.p && a.seat !== undefined && a.seat >= 0 ? hiddenSig(st.g, a.seat) : null;
+  applyMove(st, a, rng);
+  if (st.g.known) refresh(st.g, whereOf(st.g));
+  st.showed = before === null || hiddenSig(st.g, a.seat) !== before;
+}
+function applyMove(st, a, rng) {
   curSt = st;
   enter(st, rng);
   const g = st.g;
@@ -530,7 +544,8 @@ const rules = {
   isLegal,
   apply,
   isOver: st => st.g.phase === 'over',
-  canUndo: () => true,
+  // takebacks (../common/board/engine.js): your own last move, if it drew nothing and showed you nothing hidden
+  canUndo: st => !st.showed,
   bot: (st, seat, rng, level) => botMove(st, seat, rng, level),
   score: st => [0, 1].map(p => { enter(st); return baseLeft(p); }),
   outcome(st) {

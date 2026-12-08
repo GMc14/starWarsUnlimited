@@ -8,6 +8,7 @@ import { newMatch, apply, botAction, toMove, legalActions, check } from '../comm
 import { config, addSavedDecks } from './starWarsUnlimited.js';
 import { encodeDeck, STARTERS, SAMPLE_KEYS } from './data.js';
 import { enter, nameOf } from './core.js';
+import { see } from '../common/lib/known.js?v=20261208';
 
 let failed = 0, positions = 0, taps = 0;
 const fail = msg => { failed++; if (failed < 12) console.log('✗', msg); };
@@ -58,6 +59,22 @@ for (const [d0, d1] of pairs) {
     apply(game, s, botAction(game, s, movers[0]));
   }
   if (!s.over) fail(`${d0} vs ${d1} did not finish`);
+}
+// Lasting peeks (common/lib/known.js): a card seat 0 has seen in seat 1's hand shows face up to seat 0 only, while it stays there
+{
+  const s = newMatch(game, { seats: [{ name: 'A' }, { name: 'B' }], seed: 9, options: { deck0: 'luke', deck1: 'vader' } });
+  apply(game, s, { t: 'ans', seat: s.g.ask.seat, v: 'sme' });
+  enter(s);
+  const u = s.g.p[1].hand[0], name = nameOf(u);
+  see(s.g, 0, u, 'hand:1');
+  const draw = seat => { const el = { innerHTML: '', onclick: null, contains: () => true }; config.render(s, { el, seat, canAct: false, legal: [], send: () => {}, redraw: () => {}, name: x => `B${x}`, color: () => '#888', flash: () => {} }); return el.innerHTML; };
+  const handRow = html => { const a = html.indexOf('sw-hand sw-hidden'); return a < 0 ? '' : html.slice(a, html.indexOf('sw-row sw-command', a)); };
+  const shown = seat => handRow(draw(seat)).includes(`data-card="${s.g.c[u].id}"`);
+  if (!shown(0)) fail('a peeked card does not show in the opponent\'s hand');
+  else if (shown(-1)) fail('a spectator sees a card only seat 0 peeked at');
+  else console.log(`✓ a card seen in the opponent's hand (${name}) shows face up to the seat that saw it, until it leaves`);
+  s.g.p[1].hand.shift(); s.g.p[1].disc.push(u); s.g.c[u].z = 'disc';
+  if (shown(0)) fail('a peeked card that left the hand still shows there');
 }
 // Hand secrets: each seat's secret panel lists its own hand only
 {

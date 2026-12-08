@@ -13,6 +13,7 @@ import { enter, card, data, power, maxHp, kwOf, baseLeft, baseHp, readyRes, isUn
 import { GUESSES, deckProblems, decodeDeck, encodeDeck, parseSwuDb } from './data.js';
 import { REAL_ART } from './art-list.js';
 import { cardNames, createPlayback } from '../common/cards/playback.js?v=20261208';
+import { knownAt } from '../common/lib/known.js?v=20261208';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SEAT_COLOURS = ['#4f9bd9', '#d9584f'];
@@ -197,6 +198,13 @@ function zoneCard(u, lit, extra = '') {
   const l = lit.get(u);
   return cardHtml({ u, cls: `${l ? l.cls : ''} ${extra}`, attrs: l ? `${on(l.fn)} data-tip="${esc(l.tip)}" aria-label="${esc(`${nameOf(u)}: ${l.tip}`)}"` : '' });
 }
+/** The other seat's hand: backs, but cards you have seen there (a look at the hand, a unit returned to it) stay face up while they stay. */
+function oppHand(g, ctx, p, z, lit) {
+  const seen = ctx.seat >= 0 ? knownAt(g, ctx.seat, `hand:${p}`).filter(u => z.hand.includes(u)) : [];
+  const rest = z.hand.length - seen.length;
+  const backs = rest ? backHtml(rest, `${ctx.name(p)} holds ${z.hand.length} cards${seen.length ? `; you know ${seen.length} of them` : ''}`) : '';
+  return `<div class="sw-row sw-hand sw-hidden">${seen.map(u => zoneCard(u, lit)).join('')}${backs}</div>`;
+}
 function side(st, ctx, p, lit, me) {
   const g = st.g, z = g.p[p];
   const name = esc(ctx.name(p));
@@ -211,7 +219,7 @@ function side(st, ctx, p, lit, me) {
   const arena = k => `<div class="sw-arena sw-${k}"><div class="sw-arena-label">${k === 'space' ? 'Space' : 'Ground'}</div>${z[k].map(u => zoneCard(u, lit)).join('') || '<div class="sw-empty"></div>'}</div>`;
   const arenas = `<div class="sw-row sw-arenas">${arena('space')}${arena('ground')}</div>`;
   const hand = me ? `<div class="sw-row sw-hand">${z.hand.map(u => zoneCard(u, lit)).join('') || '<span class="sw-muted">No cards in hand</span>'}</div>`
-    : `<div class="sw-row sw-hand sw-hidden">${z.hand.length ? backHtml(z.hand.length, `${ctx.name(p)} holds ${z.hand.length} cards`) : ''}</div>`;
+    : oppHand(g, ctx, p, z, lit);
   return `<section class="sw-side ${me ? 'sw-me' : 'sw-opp'}" data-seat="${p}" style="--seat:${ctx.color(p)}">${me ? arenas + row + hand : hand + row + arenas}</section>`;
 }
 /** Cards a question offers that are not on the board (a search, a discard pile, a hand you look at). */

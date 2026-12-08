@@ -4,7 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import game, { newPh, legalOf, secrets } from './rules.js';
-import { newMatch, apply, replay, botAction } from '../common/board/engine.js';
+import { newMatch, apply, replay, botAction, canUndo, check } from '../common/board/engine.js';
+import { knownAt } from '../common/lib/known.js';
 import { enter, card, P, units, power, remaining, maxHp, kwOf, baseLeft, newCard, CARDS, nameOf } from './core.js';
 import * as data from './data.js';
 import { encodeDeck, decodeDeck, deckProblems, parseSwuDb, STARTERS, SAMPLES, SAMPLE_KEYS, DECK_TILES, implemented } from './data.js';
@@ -465,6 +466,52 @@ test('Vanquish defeats a non-leader unit; Waylay returns one to hand', () => {
   st.g.act = 0;
   play(st, 'Waylay');
   assert.ok(st.g.p[1].hand.some(u => nameOf(u) === 'Admiral Motti'));
+});
+
+// ---------------------------------------------------------------------------------------------
+// Takebacks and lasting peeks (common/board/engine.js undo, common/lib/known.js)
+// ---------------------------------------------------------------------------------------------
+test('takebacks: a move that showed nothing comes back exactly; one that showed a hidden card cannot', () => {
+  const st = newMatch(game, { seats, seed: 5, options: { deck0: 'luke', deck1: 'vader' } });
+  let undone = 0, blocked = 0;
+  for (let k = 0; k < 120 && !st.over && (!undone || !blocked); k++) {
+    const s = [].concat(game.toMove(st))[0];
+    const before = JSON.stringify(st.g);
+    const a = botAction(game, st, s);
+    go(st, a);
+    if (!undone && a.t === 'play' && canUndo(game, st, s)) {
+      go(st, { t: 'undo', seat: s });
+      assert.equal(JSON.stringify(st.g), before, 'the takeback restores the table');
+      undone++; go(st, a);
+    } else if (!blocked && st.showed && !st.history.at(-1).drew) {
+      assert.equal(canUndo(game, st, s), false);
+      assert.notEqual(check(game, st, { t: 'undo', seat: s }), null);
+      blocked++;
+    }
+  }
+  assert.equal(undone, 1); assert.equal(blocked, 1);
+});
+
+test('Viper Probe Droid: the cards seen in a hand stay known while they stay there; the look cannot be taken back', () => {
+  const st = table({ 0: { leader: 'Darth Vader', base: 'Command Center', hand: ['Viper Probe Droid'] }, 1: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', hand: ['Battlefield Marine', 'Waylay'] } });
+  const marine = uid(st, 'Battlefield Marine', 1), waylay = uid(st, 'Waylay', 1);
+  play(st, 'Viper Probe Droid');
+  assert.deepEqual(knownAt(st.g, 0, 'hand:1').sort(), [marine, waylay].sort());
+  assert.deepEqual(knownAt(st.g, 1, 'hand:1'), []);
+  assert.ok(st.log.some(l => /sees .*Battlefield Marine/.test(l) && /Waylay/.test(l)), 'the log names what was seen');
+  assert.ok(st.showed); assert.equal(canUndo(game, st, 0), false);
+  // later turns: still known while in the hand; the one played is hidden again (gone from the hand)
+  play(st, 'Battlefield Marine');
+  assert.deepEqual(knownAt(st.g, 0, 'hand:1'), [waylay]);
+});
+
+test('a unit returned to its owner\'s hand stays known to the other player until it leaves the hand', () => {
+  const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', hand: ['Waylay'] }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['Admiral Motti'] } });
+  const motti = uid(st, 'Admiral Motti', 1);
+  play(st, 'Waylay');   // the only target
+  assert.deepEqual(knownAt(st.g, 0, 'hand:1'), [motti]);
+  play(st, 'Admiral Motti');
+  assert.equal(st.g.known, undefined, 'played: nothing hidden is known any more');
 });
 
 test('a base at 0 HP ends the game: the other player wins', () => {

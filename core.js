@@ -20,6 +20,7 @@
  */
 import { CARDS } from './cards-data.js';
 import { orderTriggers } from '../common/lib/triggers.js?v=20261208';
+import { see } from '../common/lib/known.js?v=20261208';
 export { CARDS };
 
 /** Ability registry filled by cards.js: REG.abil[cardId] (see cards.js for the shape). */
@@ -210,8 +211,11 @@ function removeFromZone(u) {
   for (const p of [0, 1]) for (const k of ['deck', 'hand', 'disc', 'res', 'ground', 'space']) { const i = S.g.p[p][k].indexOf(u); if (i >= 0) S.g.p[p][k].splice(i, 1); }
 }
 /** Put a card in a zone of its owner (or ctrl for arenas): hand, disc, deck (top), deckBottom, res, ground, space. */
+const HIDDEN_ZONES = ['deck', 'hand', 'res', 'out'];
 export function moveTo(u, zone, p) {
   const c = S.g.c[u];
+  // a face-up card going back to its owner's hand: the other seat saw it and keeps knowing it (common/lib/known.js)
+  if (zone === 'hand' && !HIDDEN_ZONES.includes(c.z)) see(S.g, c.own ? 0 : 1, u, `hand:${c.own}`);
   removeFromZone(u);
   const owner = p === undefined ? c.own : p;
   c.x = 0; c.d = 0; c.sh = 0; c.ex = 0;

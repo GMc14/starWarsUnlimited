@@ -21,6 +21,7 @@
  * (Sentinel, Raid 2, …) come from the card data (core.js printedKw): cards with nothing else need no entry here.
  * Forceteki (github.com/SWU-Karabast/forceteki, server/game/cards/01_SOR) was the reference for each ruling.
  */
+import { see } from '../common/lib/known.js?v=20261208';
 import {
   REG, G, card, data, nameOf, ctrlOf, ownerOf, other, P, say, isLeader, isUnit, units, hasTrait, isUnique, costOfCard, aspectsOf, hasAspect,
   power, remaining, isDamaged, kwOf, hasKw, resources, readyRes, hasInitiative, pickUnit, pickMany, yn, choose, num, ask1, pickPlayer,
@@ -43,7 +44,12 @@ const atkNow = () => G().atk;
 const hasForce = p => units(p).some(u => hasTrait(u, 'Force'));
 const controls = (p, name) => units(p).some(u => nameOf(u) === name) || (P(p).lead !== undefined && nameOf(P(p).lead) === name);
 const playedThisPhase = (c) => ph().played[c.p].filter(u => u !== c.me);
-const peek = (p, uids) => { G().peek[p] = [...new Set([...(G().peek[p] || []), ...uids])]; };
+/** p looks at these cards. Cards in the other player's hand stay known while they stay there (common/lib/known.js). */
+const peek = (p, uids) => {
+  G().peek[p] = [...new Set([...(G().peek[p] || []), ...uids])];
+  const inHand = uids.filter(u => G().c[u].z === 'hand' && G().c[u].own !== p);
+  if (inHand.length) { see(G(), p, inHand, `hand:${G().c[inHand[0]].own}`); say(`${seatName(p)} sees ${inHand.map(u => nameOf(u)).join(', ')}`); }
+};
 
 /** A unit or a base: the uid, or 'b0' / 'b1'. */
 function pickUnitOrBase(p, prompt, unitCands, o = {}) {
