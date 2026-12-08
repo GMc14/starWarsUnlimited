@@ -76,3 +76,8 @@
   .sw-me .sw-hand { --card-w: 62px; flex-wrap: nowrap; overflow-x: auto; padding: 6px 4px; -webkit-overflow-scrolling: touch; }
   .sw-me .sw-hand .sw-card { flex: 0 0 auto; }
   .sw-chip, .sw-init { font-size: 14px; } }
+/* What just happened (../common/cards/playback.css with prefix pb): tinted to the table */
+.pb-beat { --pb-accent: #e8c547; --pb-bg: rgba(12,16,30,.95); --pb-fg: #e8ecf6; }
+.pb-beat-cards .sw-card { --card-w: 96px; --card-h: 134px; }
+.sw-card.pb-hl { transform: translateY(-4px) scale(1.04); }
+.sw-base.pb-hl { box-shadow: 0 0 0 3px #fff, 0 0 18px 4px #e8c547; }

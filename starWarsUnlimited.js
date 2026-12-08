@@ -12,6 +12,7 @@ import rules, { legalCheck, secrets, newPh, listAbilities } from './rules.js';
 import { enter, card, data, power, maxHp, kwOf, baseLeft, baseHp, readyRes, isUnit, nameOf, CARDS } from './core.js';
 import { GUESSES, deckProblems, decodeDeck, encodeDeck, parseSwuDb } from './data.js';
 import { REAL_ART } from './art-list.js';
+import { cardNames, createPlayback } from '../common/cards/playback.js?v=20261208';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SEAT_COLOURS = ['#4f9bd9', '#d9584f'];
@@ -101,17 +102,61 @@ function cardHtml(o) {
   const ups = c && c.ups && c.ups.length ? `<div class="sw-ups">${c.ups.map(x => `<span class="sw-up" ${helpData(cardInfo(card(x).id))}>${esc(nameOf(x))}</span>`).join('')}</div>` : '';
   const cost = d.t !== 'base' && d.t !== 'leader' && d.cost !== undefined ? `<span class="sw-cost">${d.cost}</span>` : '';
   const kw = inPlay ? Object.keys(kwOf(u)).filter(k => KW_HELP[k]).map(k => k[0].toUpperCase() + k.slice(1, 4)).join(' ') : '';
-  return `<div class="sw-card sw-t-${d.t}${wide ? ' sw-wide' : ''}${c && c.x ? ' sw-ex' : ''} ${o.cls || ''}" ${o.attrs || ''} ${helpData(cardInfo(id, u))}>`
+  return `<div class="sw-card sw-t-${d.t}${wide ? ' sw-wide' : ''}${c && c.x ? ' sw-ex' : ''} ${o.cls || ''}" ${o.attrs || ''} data-card="${esc(id)}" ${helpData(cardInfo(id, u))}>`
     + `<div class="sw-art"${art ? ` style="background-image:url(${art})"` : ''}></div>`
     + `<div class="sw-top">${cost}<span class="sw-aspects">${aspHtml(d.asp)}</span></div>`
     + `<div class="sw-name">${esc(d.n)}</div>${kw ? `<div class="sw-kw">${kw}</div>` : ''}${toks}<div class="sw-stats">${stats}</div>${ups}</div>`;
 }
+// ---------- what just happened (../common/cards/playback.js) ----------
+// Each new log line is a beat: a banner with the line, the faces of named cards no longer on the table,
+// the named cards on the table lit, and base damage floating up. Bots wait while it plays.
+const PB_KINDS = [
+  [/^— Round \d+/, { icon: '⏳', cls: 'pb-beat-round', ms: 1300 }],
+  [/ wins the flip/, { icon: '◆', cls: 'pb-beat-big', ms: 1600 }],
+  [/ base takes \d+ damage/, { icon: '💥', cls: 'pb-beat-big', ms: 1700 }],
+  [/ attacks /, { icon: '⚔', cls: 'pb-beat-chal', ms: 1500 }],
+  [/ is defeated| are defeated| defeats a resource/, { icon: '💀', cls: 'pb-beat-kill', ms: 1500 }],
+  [/ takes \d+ damage| prevents \d+ damage/, { icon: '💥', cls: 'pb-beat-chal', ms: 1100 }],
+  [/ deploys /, { icon: '⭐', cls: 'pb-beat-big', ms: 1700 }],
+  [/ takes the initiative/, { icon: '◆', cls: 'pb-beat-info', ms: 1300 }],
+  [/ takes control of /, { icon: '🔀', cls: 'pb-beat-big', ms: 1500 }],
+  [/ uses /, { icon: '✋', cls: '', ms: 1200 }],
+  [/ plays /, { icon: '🃏', cls: '', ms: 1200 }],
+  [/ attaches to /, { icon: '🔧', cls: '', ms: 1100 }],
+  [/ gets a Shield| Shield /, { icon: '🛡', cls: '', ms: 1000 }],
+  [/ gets | heals /, { icon: '✦', cls: 'pb-beat-res', ms: 1000 }],
+  [/discard|returns to|bottom of its owner's deck/, { icon: '🗑', cls: 'pb-beat-out', ms: 1100 }],
+  [/ reveals | looks at | names /, { icon: '👁', cls: 'pb-beat-info', ms: 1300 }],
+  [/ resources | as a resource| readies /, { icon: '⬢', cls: '', ms: 800 }],
+  [/ draws? /, { icon: '🂠', cls: '', ms: 700 }],
+  [/ passes$/, { icon: '…', cls: '', ms: 500 }],
+];
+/** Base damage and healing float from the base; a unit's damage from the unit. */
+function pbMoves(line) {
+  let m = /^(.+?)'s base takes (\d+) damage/.exec(line);
+  if (m) return [{ who: m[1], n: -Number(m[2]) }];
+  m = /^(.+?)'s base heals (\d+)/.exec(line);
+  if (m) return [{ who: m[1], n: Number(m[2]) }];
+  m = /^(.+?) takes (\d+) damage/.exec(line);
+  if (m) return [{ who: m[1], n: -Number(m[2]) }];
+  return [];
+}
+let lastCtx = null;
+const playback = createPlayback({
+  names: cardNames(Object.entries(CARDS).filter(([, d]) => d.t !== 'token' || d.n).map(([id, d]) => [d.n, id])),
+  kinds: PB_KINDS, moves: pbMoves, unit: ' ♥', prefix: 'pb', side: '.sw-side',
+  pool: s => `.sw-side[data-seat="${s}"] .sw-base`,
+  face: id => cardHtml({ u: -1, id }), esc,
+  color: s => (lastCtx ? lastCtx.color(s) : SEAT_COLOURS[s % 2]),
+});
+
 const backHtml = (n, label) => `<div class="sw-card sw-back" title="${esc(label)}"><div class="sw-backn">${n}</div></div>`;
 
 // ---------- the board ----------
 /** What a tap on each card does now: Map uid → { cls, tip, fn }; and 'b0'/'b1' for the bases. */
 function litMap(st, ctx) {
   const g = st.g, lit = new Map();
+  if (playback.playing()) return lit;
   const send = a => () => { sel = -1; ctx.send(a); };
   const q = g.ask;
   if (q) {
@@ -167,7 +212,7 @@ function side(st, ctx, p, lit, me) {
   const arenas = `<div class="sw-row sw-arenas">${arena('space')}${arena('ground')}</div>`;
   const hand = me ? `<div class="sw-row sw-hand">${z.hand.map(u => zoneCard(u, lit)).join('') || '<span class="sw-muted">No cards in hand</span>'}</div>`
     : `<div class="sw-row sw-hand sw-hidden">${z.hand.length ? backHtml(z.hand.length, `${ctx.name(p)} holds ${z.hand.length} cards`) : ''}</div>`;
-  return `<section class="sw-side ${me ? 'sw-me' : 'sw-opp'}" style="--seat:${ctx.color(p)}">${me ? arenas + row + hand : hand + row + arenas}</section>`;
+  return `<section class="sw-side ${me ? 'sw-me' : 'sw-opp'}" data-seat="${p}" style="--seat:${ctx.color(p)}">${me ? arenas + row + hand : hand + row + arenas}</section>`;
 }
 /** Cards a question offers that are not on the board (a search, a discard pile, a hand you look at). */
 function offBoard(st, ctx, lit) {
@@ -190,15 +235,18 @@ function render(st, ctx) {
   enter(st);
   const g = st.g;
   if (!g || !g.p) { ctx.el.innerHTML = '<div class="sw"></div>'; return; }
+  lastCtx = ctx;
+  playback.feed(st, ctx, () => ctx.redraw());
   const me = ctx.seat >= 0 ? ctx.seat : 0;
   const lit = litMap(st, ctx);
   const q = g.ask;
-  const mine = q && ctx.canAct && q.seat === ctx.seat;
+  // While what just happened plays, nothing is asked: the board only shows
+  const mine = q && ctx.canAct && q.seat === ctx.seat && !playback.playing();
   let h = side(st, ctx, 1 - me, lit, false);
   h += `<div class="sw-mid">${lastHtml(st)}</div>`;
   h += side(st, ctx, me, lit, ctx.seat >= 0);
   if (mine) h += `<div class="sw-prompt">${esc(q.prompt || 'Your decision')}</div>${offBoard(st, ctx, lit)}`;
-  else if (ctx.canAct && g.step === 'act') h += `<div class="sw-prompt">${sel >= 0 ? (data(sel).t === 'upgrade' ? `Choose the unit ${esc(nameOf(sel))} attaches to` : `Choose what ${esc(nameOf(sel))} attacks`) : 'Your action: play a lit card, attack with a lit unit, or use a button'}</div>`;
+  else if (ctx.canAct && g.step === 'act' && !playback.playing()) h += `<div class="sw-prompt">${sel >= 0 ? (data(sel).t === 'upgrade' ? `Choose the unit ${esc(nameOf(sel))} attaches to` : `Choose what ${esc(nameOf(sel))} attacks`) : 'Your action: play a lit card, attack with a lit unit, or use a button'}</div>`;
   ctx.el.innerHTML = `<div class="sw">${h}</div>`;
   ctx.el.onclick = e => {
     const el = e.target.closest('[data-a]');
@@ -207,13 +255,16 @@ function render(st, ctx) {
     const fn = acts[+el.dataset.a];
     if (fn) fn(el);
   };
+  playback.light();
 }
 
 // ---------- buttons ----------
 function controls(st, ctx) {
   enter(st);
   const g = st.g;
-  if (!g || !ctx.canAct) return [];
+  if (!g) return [];
+  if (playback.playing()) return [{ label: 'Skip ▶▶', quiet: true, title: 'Skip the replay of what just happened', onClick: () => playback.skip() }];
+  if (!ctx.canAct) return [];
   const q = g.ask;
   if (q) {
     if (q.seat !== ctx.seat) return [];
@@ -311,6 +362,7 @@ const config = {
   grow: 3,
   steadyFit: true,
   turnLabel: st => (st.g ? `Round ${st.g.round} · ${PHASES[st.g.phase] || st.g.phase}` : ''),
+  botDelay: () => Math.min(12000, Math.max(700, playback.remaining() + 300)),
   seatColor: s => SEAT_COLOURS[s % SEAT_COLOURS.length],
 };
 
