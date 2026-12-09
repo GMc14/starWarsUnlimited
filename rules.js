@@ -16,6 +16,8 @@ import {
 import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS } from './data.js';
 import './cards.js';
+// later sets, in release order: one file each (cards-shd.js, cards-twi.js, …), registered after Spark of Rebellion
+
 import { botMove } from './bot.js';
 
 export const MIN_START = 6;

@@ -638,3 +638,13 @@ A.SOR_028 = { epic: c => { const t = pick(c, 'Give a non-leader unit -4/-0 for t
 
 /** Cards whose text has an ability not written here (none in Spark of Rebellion): the deck builder refuses them. */
 export const UNIMPLEMENTED = new Set(Object.values(CARDS).filter(d => d.t !== 'token' && d.text && !A[d.id] && !/^((sentinel|saboteur|overwhelm|ambush|grit|shielded|raid \d+|restore \d+)\s*(\([^)]*\))?\s*)+$/i.test(d.text.trim())).map(d => d.id));
+
+/**
+ * The helpers a later set's file (cards-<set>.js, e.g. cards-shd.js) uses: import them from './cards.js'. Add a name
+ * here when a set needs another; on a merge conflict keep every name from both sides.
+ */
+export {
+  A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, hasForce, controls, playedThisPhase, peek, pickUnitOrBase, hitAny,
+  searchTop, bottomRandom, playFromHand, chooseTwo, divide, pickUpgrade, rearrangeTop, allCardNames, nameACard, attackBonus, canAttackU, host,
+  readyResOf,
+};

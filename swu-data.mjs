@@ -17,7 +17,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /** Every set the data keeps, in release order: [code, name]. */
-export const SETS = [['SOR', 'Spark of Rebellion']];
+export const SETS = [
+  ['SOR', 'Spark of Rebellion'], ['SHD', 'Shadows of the Galaxy'], ['TWI', 'Twilight of the Republic'], ['JTL', 'Jump to Lightspeed'],
+  ['LOF', 'Legends of the Force'], ['IBH', 'Intro Battle: Hoth'], ['SEC', 'Secrets of Power'], ['LAW', 'A Lawless Time'], ['TS26', 'Twin Suns 2026'],
+  ['ASH', 'Ashes of the Empire'], ['HMW', 'Homeworlds'], ['IC27', 'Icons 2027'],
+];
 /** Sets whose abilities are written in cards.js. */
 export const PLAYABLE = ['SOR'];
 const UA = 'starWarsUnlimited/0.1 (https://gmc14.com/games/starWarsUnlimited/)';
