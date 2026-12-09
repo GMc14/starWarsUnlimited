@@ -181,14 +181,15 @@ function litMap(st, ctx) {
     const atk = legal.filter(a => a.t === 'attack' && a.unit === sel);
     const up = legal.filter(a => a.t === 'play' && a.card === sel && a.to !== undefined);
     for (const a of atk) lit.set(a.target === 'base' ? `b${1 - ctx.seat}` : Number(a.target), { cls: 'sw-can sw-foe', tip: `${nameOf(sel)} attacks this`, fn: send(a) });
-    for (const a of up) lit.set(a.to, { cls: 'sw-can', tip: `Attach ${nameOf(sel)} here`, fn: send(a) });
+    for (const a of up) lit.set(a.to, { cls: 'sw-can', tip: a.pilot ? `Play ${nameOf(sel)} as a Pilot on this Vehicle` : `Attach ${nameOf(sel)} here`, fn: send(a) });
     lit.set(sel, { cls: 'sw-sel', tip: 'Chosen: tap again to choose something else', fn: () => { sel = -1; ctx.redraw(); } });
     if (atk.length || up.length) return lit;
     sel = -1; lit.clear();
   }
   for (const a of legal) {
     if (a.t === 'play' && a.alt === undefined) {
-      if (a.to !== undefined) lit.set(a.card, { cls: 'sw-can', tip: `Play ${nameOf(a.card)}: then choose the unit it attaches to`, fn: () => { sel = a.card; ctx.redraw(); } });
+      const pilot = data(a.card).t === 'unit' && legal.some(x => x.t === 'play' && x.card === a.card && x.pilot);   // Piloting: as a unit, or a Pilot on a Vehicle
+      if (a.to !== undefined || pilot) lit.set(a.card, { cls: 'sw-can', tip: pilot ? `Play ${nameOf(a.card)}: as a unit (button) or as a Pilot (then choose the Vehicle)` : `Play ${nameOf(a.card)}: then choose the unit it attaches to`, fn: () => { sel = a.card; ctx.redraw(); } });
       else lit.set(a.card, { cls: 'sw-can', tip: `Play ${nameOf(a.card)}`, fn: send(a) });
     } else if (a.t === 'attack' && !lit.has(a.unit)) lit.set(a.unit, { cls: 'sw-can', tip: `Attack with ${nameOf(a.unit)}: then choose what it attacks`, fn: () => { sel = a.unit; ctx.redraw(); } });
   }
@@ -254,7 +255,7 @@ function render(st, ctx) {
   h += `<div class="sw-mid">${lastHtml(st)}</div>`;
   h += side(st, ctx, me, lit, ctx.seat >= 0);
   if (mine) h += `<div class="sw-prompt">${esc(q.prompt || 'Your decision')}</div>${offBoard(st, ctx, lit)}`;
-  else if (ctx.canAct && g.step === 'act' && !playback.playing()) h += `<div class="sw-prompt">${sel >= 0 ? (data(sel).t === 'upgrade' ? `Choose the unit ${esc(nameOf(sel))} attaches to` : `Choose what ${esc(nameOf(sel))} attacks`) : 'Your action: play a lit card, attack with a lit unit, or use a button'}</div>`;
+  else if (ctx.canAct && g.step === 'act' && !playback.playing()) h += `<div class="sw-prompt">${sel >= 0 ? (data(sel).t === 'upgrade' ? `Choose the unit ${esc(nameOf(sel))} attaches to` : g.c[sel].z === 'hand' ? `Choose the Vehicle ${esc(nameOf(sel))} pilots, or play it as a unit` : `Choose what ${esc(nameOf(sel))} attacks`) : 'Your action: play a lit card, attack with a lit unit, or use a button'}</div>`;
   ctx.el.innerHTML = `<div class="sw">${h}</div>`;
   ctx.el.onclick = e => {
     const el = e.target.closest('[data-a]');
@@ -283,7 +284,11 @@ function controls(st, ctx) {
   if (g.step === 'rres') return [{ label: 'Resource nothing', action: { t: 'res' } }];
   if (g.step !== 'act') return [];
   const out = [];
-  if (sel >= 0) out.push({ label: 'Cancel', onClick: c => { sel = -1; c.redraw(); } });
+  if (sel >= 0) {
+    const asUnit = legal.find(x => x.t === 'play' && x.card === sel && x.to === undefined && x.alt === undefined);
+    if (asUnit && legal.some(x => x.t === 'play' && x.card === sel && x.pilot)) out.push({ label: `Play ${nameOf(sel)} as a unit`, action: asUnit, cls: 'sw-btn-go' });
+    out.push({ label: 'Cancel', onClick: c => { sel = -1; c.redraw(); } });
+  }
   for (const a of legal.filter(x => x.t === 'play' && x.alt !== undefined)) out.push({ label: `Play ${nameOf(a.card)} by discarding ${nameOf(a.alt)}`, action: a });
   const abil = legal.filter(a => a.t === 'ability');
   if (abil.length) {

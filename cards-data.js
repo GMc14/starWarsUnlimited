@@ -1,6 +1,6 @@
 /** cards-data.js — the cards of the sets in play, written by swu-data.mjs from SWU-DB (npm run data). Do not edit by hand. */
-/** Keyed `<set>_<number>`. t: unit | leader | base | event | upgrade | token. asp: aspects. tr: traits. ar: arenas. p/hp: power and HP (a leader's are its unit side). u: unique. epic: a leader's epic action. back: a leader's unit side text. */
-export const SETS = [["SOR","Spark of Rebellion"]];
+/** Keyed `<set>_<number>`. t: unit | leader | base | event | upgrade | token. asp: aspects. tr: traits. ar: arenas. p/hp: power and HP (a leader's are its unit side). up: [power, HP] as an upgrade (Piloting, a pilot leader). u: unique. epic: a leader's epic action. back: a leader's unit side text. */
+export const SETS = [["SOR","Spark of Rebellion"],["SHD","Shadows of the Galaxy"],["TWI","Twilight of the Republic"],["JTL","Jump to Lightspeed"],["LOF","Legends of the Force"],["IBH","Intro Battle: Hoth"],["SEC","Secrets of Power"],["LAW","A Lawless Time"],["TS26","Twin Suns 2026"],["ASH","Ashes of the Empire"],["HMW","Homeworlds"],["IC27","Icons 2027"]];
 export const PLAYABLE = ["SOR"];
 export const CARDS = {
   "SOR_001": {"id":"SOR_001","n":"Director Krennic","t":"leader","sub":"Aspiring to Authority","u":1,"asp":["Vigilance","Villainy"],"tr":["Imperial","Official"],"ar":["ground"],"cost":5,"p":2,"hp":7,"text":"Each friendly damaged unit gets +1/+0.","epic":"Epic Action: If you control 5 or more resources, deploy this leader.","back":"Restore 2 (When this unit attacks, heal 2 damage from your base.) Each friendly damaged unit gets +1/+0.","kw":["Restore"],"rar":"Common"},
