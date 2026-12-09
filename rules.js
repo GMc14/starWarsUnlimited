@@ -11,13 +11,14 @@ import {
   CARDS, REG, enter, G, Need, card, data, nameOf, ctrlOf, other, P, say, isLeader, isUnit, units, allUnits, hasTrait, aspectsOf, calc, power, remaining,
   kwOf, hasKw, baseLeft, baseHp, resources, readyRes, hasInitiative, askRaw, resetAnswers, ask1, pickUnit, yn, newCard, moveTo, shuffleDeck, draw,
   discardFromHand, addResource, expireFx, addFx, damage, damageBase, healBase, giveShield, exhaust, ready, sweep, defeat, defeatAll, emit, fireSelf, selfItems, abilOf, abilLost,
-  sources, rnd, choose, topCards, arenaOf, ph, End, checkOver, seatName, asActor, cantReady, bounce, detach,
+  sources, rnd, choose, topCards, arenaOf, ph, End, checkOver, seatName, asActor, cantReady, bounce, detach, traitsOf,
   isToken, pickMany, holdTriggers, emitItems, as, costOfCard, printedKw,
 } from './core.js';
 import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS } from './data.js';
 import './cards.js';
 // later sets, in release order: one file each (cards-shd.js, cards-twi.js, …), registered after Spark of Rebellion
+import './cards-shd.js';
 
 import { botMove } from './bot.js';
 
@@ -179,6 +180,8 @@ export function upgradeHosts(p, u) {
 /** Play card u from p's hand (or elsewhere with o.from): o = { free, reduce, ready, to, alt, noPenalty }. */
 export function playCard(p, u, o = {}) {
   const d = data(u);
+  // an upgrade played by an ability: its host is chosen first, the cost may depend on it (The Darksaber)
+  if (d.t === 'upgrade' && o.to === undefined) { const h = pickUnit(p, `Attach ${d.n} to`, upgradeHosts(p, u).filter(x => canPlay(p, u, { ...o, to: x })), { hint: 'ally' }); if (h === null) return; o = { ...o, to: h }; }
   let cost = playCost(p, u, o);
   o = { ...o, from: o.from || card(u).z };
   const ex = payExploit(p, u, o, cost);
@@ -192,7 +195,7 @@ export function playCard(p, u, o = {}) {
   consumeCostFx(p, u);
   if (G().fx.some(f => f.k === 'exploit' && f.p === p && f.once && costReq(f.req, u))) G().fx = G().fx.filter(f => !(f.k === 'exploit' && f.p === p && f.once && costReq(f.req, u)));
   say(`${seatName(p)} plays ${d.n}${cost ? ` (${cost})` : ''}`);
-  const info = { u, p, t: d.t, paid: o.alt !== undefined ? 0 : cost, printed: d.cost || 0 };
+  const info = { u, p, t: d.t, paid: o.alt !== undefined ? 0 : cost, printed: d.cost || 0, smug: !!o.smug, from: o.from };
   ph().played[p].push(u);
   const g = G();
   if (d.t === 'event') {
@@ -277,7 +280,7 @@ const abilBlocksAttack = u => sources().some(s => abilOf(s).cantAttack && abilOf
 export function attackWith(p, o = {}) {
   const cands = units(p).filter(u => (!o.filter || o.filter(u)) && canAttack(u, o));
   if (!cands.length) return false;
-  const u = pickUnit(p, o.prompt || 'Attack with', cands, { hint: 'ally' });
+  const u = pickUnit(p, o.prompt || 'Attack with', cands, { hint: 'ally', may: !!o.may });
   if (u === null) return false;
   const ts = attackTargets(u, o);
   const t = pickTarget(p, u, ts);
@@ -297,7 +300,7 @@ export function doAttack(u, t, o = {}) {
   g.atk = { u, t, ...(t2 !== undefined ? { t2 } : {}), o: Object.fromEntries(Object.entries(o).filter(([k, v]) => ['p', 'kw', 'first', 'defeatSelf', 'sab', 'noBase', 'dp', 'ambush'].includes(k) && v !== undefined)) };
   g.lastAttacker = u;
   ph().attacked.push(u);
-  ph().attacks.push({ u, t, p });
+  ph().attacks.push({ u, t, p, tr: traitsOf(u) });
   exhaust(u);
   say(`${nameOf(u)} attacks ${t === 'base' ? `${seatName(q)}'s base` : nameOf(t)}${t2 !== undefined ? ` and ${nameOf(t2)}` : ''}`);
   const k = kwOf(u);
@@ -309,6 +312,7 @@ export function doAttack(u, t, o = {}) {
   sweep();
   const aliveA = isUnit(u);
   const tUnit = t !== 'base' && isUnit(t);
+  g.atk.alive = aliveA ? [t, t2].filter(x => x !== undefined && x !== 'base' && isUnit(x)) : [];
   let dealtToUnit = 0, dealtToBase = 0, excess0 = 0, dealtToAtk = 0;
   if (aliveA) {
     const aP = power(u);
@@ -339,6 +343,7 @@ export function doAttack(u, t, o = {}) {
       }
     } else if (hasKw(u, 'overwhelm') && aP > 0) { damageBase(q, aP, { by: p, src: u }); dealtToBase = aP; }
   }
+  g.atk.combat = true;   // defeats from here on are the combat damage's (core.js defeatedBy)
   if (dealtToUnit || dealtToBase) {
     if (g.atk.o.defeatSelf && isUnit(u)) { sweep(); defeat(u); }
     if (isUnit(u)) fireSelf(u, 'combat', { t, toBase: !!dealtToBase, toUnit: dealtToUnit, tUnit });
@@ -347,6 +352,8 @@ export function doAttack(u, t, o = {}) {
   // "when a unit is dealt combat damage" (Phase-III Dark Trooper, Tarfful): the unit, how much, and whether it survived
   for (const [x, n] of [[t, dealtToUnit], [u, dealtToAtk]]) if (x !== 'base' && n > 0) emit('combatDamaged', { u: x, n, alive: isUnit(x), atk: u });
   const defeatedT = t !== 'base' && !isUnit(t);
+  // "When this unit attacks and defeats a unit" (Jango Fett, Arquitens, Ruthlessness): a defender its combat damage defeated
+  if (isUnit(u)) for (const x of [t, t2]) if (x !== undefined && x !== 'base' && card(x) && !isUnit(x) && g.atk.alive.includes(x)) fireSelf(u, 'defeats', { t: x, leader: CARDS[card(x).id].t === 'leader' });
   if (isUnit(u)) fireSelf(u, 'completes', { t, defeated: defeatedT, excess: excess0 });
   emit('attackEnds', { u, t });
   g.atk = null;
@@ -582,8 +589,6 @@ function endAction() {
   const later = g.fx.filter(f => f.k === 'atRegroup');
   g.fx = g.fx.filter(f => f.k !== 'atRegroup');
   for (const f of later) if (REG.delayed[f.name]) asActor(f.p, () => REG.delayed[f.name](f));
-  emit('regroupStart', {});
-  sweep();
   emit('regroupStart', { round: g.round });   // "when the regroup phase starts (before drawing cards)"
   sweep();
   for (const q of [g.init, other(g.init)]) draw(q, 2);

@@ -75,7 +75,7 @@ export const ph = () => S.g.ph;
 // ---------------------------------------------------------------------------------------------
 const KW_START = /^((?:(?:sentinel|saboteur|overwhelm|ambush|grit|shielded|raid \d+|restore \d+|exploit \d+)\s*)+)/i;
 /** A card text with nothing but keywords this engine reads from the data (cards like that need no entry in cards*.js). */
-export const KW_ONLY = /^((sentinel|saboteur|overwhelm|ambush|grit|shielded|raid \d+|restore \d+|exploit \d+)\s*(\([^)]*\))?\s*)+$/i;
+export const KW_ONLY = /^((sentinel|saboteur|overwhelm|ambush|grit|shielded|raid \d+|restore \d+|exploit \d+|smuggle\s*\[[^\]]*\])\s*(\([^)]*\))?\s*)+$/i;
 const kwCache = new Map();
 /** The keywords printed on a card's text (the side that is in play): { sentinel: true, raid: 2, … }. */
 export function printedKw(id, deployed) {
@@ -344,14 +344,14 @@ export function damage(u, n, o = {}) {
   if (!o.combat && protectedFrom(u)) { say(`${nameOf(u)} cannot be damaged by enemy card abilities`); return 0; }
   // Maul: damage that would be dealt to the attacker during this attack is dealt to the chosen unit instead
   const atk = S.g.atk;
-  if (atk && atk.redirect !== undefined && atk.u === u && atk.redirect !== u && isUnit(atk.redirect) && !o.redirected) { say(`${nameOf(atk.redirect)} takes the damage for ${nameOf(u)}`); return damage(atk.redirect, n, { ...o, redirected: true }); }
+  if (o.combat && atk && atk.redirect !== undefined && atk.u === u && atk.redirect !== u && isUnit(atk.redirect) && !o.redirected) { say(`${nameOf(atk.redirect)} takes the damage for ${nameOf(u)}`); return damage(atk.redirect, n, { ...o, redirected: true }); }
   if (o.combat && S.g.fx.some(f => f.k === 'noCombatDmg' && f.u === u)) { say(`${nameOf(u)} takes no combat damage`); return 0; }
   for (const f of S.g.fx) if (f.k === 'reduceDmg' && f.u === u) n -= f.n;
   // upgrades that prevent part of the damage (Boba Fett's Armor: abilOf(up).prevent(up, u, n) → how much)
   for (const up of c.ups) { const pv = (REG.abil[S.g.c[up].id] || EMPTY).prevent; if (pv && n > 0) { const k = Math.min(n, pv(up, u, n) || 0); if (k) { n -= k; say(`${nameOf(up)} prevents ${k} damage`); } } }
   if (n <= 0) { say(`The damage to ${nameOf(u)} is prevented`); return 0; }
-  // a Shield token prevents it; one that is defeated later (Jetpack: c.jsh of them) is used last
-  if (c.sh > 0) { if (c.jsh && c.sh <= c.jsh) c.jsh--; c.sh--; say(`${nameOf(u)}'s Shield prevents ${n} damage`); return 0; }
+  // a Shield token prevents it; one that is defeated later (Jetpack: c.jsh of them) is used first (Forceteki highPriorityRemoval)
+  if (c.sh > 0) { if (c.jsh) c.jsh--; c.sh--; say(`${nameOf(u)}'s Shield prevents ${n} damage`); return 0; }
   c.d += n;
   say(`${nameOf(u)} takes ${n} damage`);
   const src = o.src !== undefined ? o.src : actor().src;
@@ -446,7 +446,9 @@ export function leavePlay(u, dest) {
   c.ups = [];
   const captives = (c.cap || []).slice();
   c.cap = [];
-  S.g.fx = S.g.fx.filter(f => f.u !== u);
+  // "when this unit leaves play, that resource's owner takes control of it" (DJ: fx k 'returnRes', src: the unit, r: the resource)
+  for (const f of S.g.fx.filter(f => f.k === 'returnRes' && f.src === u)) if (S.g.c[f.r].z === 'res') controlResource(f.r, S.g.c[f.r].own);
+  S.g.fx = S.g.fx.filter(f => f.u !== u && !(f.k === 'returnRes' && f.src === u));
   if (isLeader(u) && c.dep) {
     removeFromZone(u); c.dep = 0; c.z = 'lead'; c.x = 1; c.d = 0; c.sh = 0; c.ex = 0; c.ctrl = c.own;
     S.g.p[c.own].lead = u;
@@ -479,6 +481,15 @@ export function defeatAll(list, o = {}) {
   const bs = list.map(u => (isUnit(u) ? bountiesOf(u) : []));
   list.forEach((u, i) => { if (isUnit(u)) defeat(u, { ...o, krells: k[i], gained: gd[i], bounties: bs[i] }); });
 }
+/**
+ * Which player defeated a unit (Bravado: "if you've defeated an enemy unit this phase"): in combat, the other side of the
+ * attack; otherwise the controller of the ability resolving now.
+ */
+function defeatedBy(u, ctrl, o) {
+  const a = S.g.atk;
+  if (a && a.combat && (u === a.u || u === a.t || u === a.t2)) return u === a.u ? other(ctrl) : S.g.c[a.u].ctrl;
+  return actor().p;
+}
 /** Defeat a unit (o.rule: by the rules, not an ability). Returns false if it could not be (Shadowed Intentions). */
 export function defeat(u, o = {}) {
   if (!isUnit(u)) return false;
@@ -488,7 +499,7 @@ export function defeat(u, o = {}) {
   const bounties = o.bounties ?? bountiesOf(u);
   const lki = leavePlay(u);
   say(`${lki.n} is defeated`);
-  ph().defeated.push({ u, ctrl: lki.ctrl, own: lki.own, id: lki.id, token: lki.token, asp: lki.asp, tr: lki.tr });
+  ph().defeated.push({ u, ctrl: lki.ctrl, own: lki.own, id: lki.id, token: lki.token, asp: lki.asp, tr: lki.tr, by: defeatedBy(u, lki.ctrl, o), upgraded: lki.upgraded });
   ph().left.push({ u, ctrl: lki.ctrl });
   const a = lki.leader ? (REG.abil[lki.id] || EMPTY).unit : REG.abil[lki.id];
   // its own When Defeated (printed and gained) and other cards' reactions: one window
@@ -663,7 +674,7 @@ export function emitItems(list, d, sweepEach = true) {
     }
   } finally { S.g.emitting--; }
 }
-const SELF_NAMES = { played: 'When Played', attack: 'On Attack', defend: 'When Attacked', combat: 'When it deals combat damage', completes: 'When it completes an attack' };
+const SELF_NAMES = { played: 'When Played', attack: 'On Attack', defend: 'When Attacked', combat: 'When it deals combat damage', completes: 'When it completes an attack', defeats: 'When it attacks and defeats a unit' };
 /** A unit's own triggered abilities of one kind (played, attack, defend, completes, combat), with upgrade-granted ones, as trigger-window items. */
 export function selfItems(u, key, d) {
   if (!isUnit(u) && key !== 'played') return [];
