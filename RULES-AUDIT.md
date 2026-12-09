@@ -77,3 +77,33 @@ unit" (Forceteki: an enemy ground unit).
 I Am Your Father (the unit's controller says no: the player draws 3), Relentless, Millennium Falcon (pays before the
 ready step), Snapshot Reflexes (an upgrade), General Krell (a gained When Defeated: units defeated with him still draw), Smoke and Cinders (both choose, then discard together), Regional Governor and Chimaera (every non-leader, non-base, non-token name), Boba Fett's leader (your own
 resources), Strafing Gunship (Sentinel per its own arena).
+
+## Shadows of the Galaxy mechanics (CR 7.5, 8)
+
+The engine part of each is in `core.js` / `rules.js`; the test cases are in `set-tests/shd-test.js` (made-up test
+cards, so they hold for every later set too).
+
+| Rule | Code | Test |
+|---|---|---|
+| Bounty: when the unit is defeated or captured, the opponent of its controller may collect it (optional, CR 7.5.13.E); printed, gained from upgrades (grant.bounty) and lasting effects; a unit that lost its abilities has none; "bounty collected" is an event (Bossk) | `core.js` `bountiesOf`, `collectBounty`, `defeat`, `capture` | "Bounty: …" |
+| Capture: a non-leader unit leaves play (upgrades defeated, tokens and damage gone) and is guarded by the captor; when the guard leaves play its captured cards are rescued: they enter play exhausted under their owner's control (Forceteki CaptureSystem, RescueSystem) | `core.js` `capture`, `leavePlay`, `rescue` | "Capture: …", "Rescue: …" |
+| Smuggle: a resource with Smuggle may be played for its smuggle cost (aspect penalty from the cost's own icons, plus any extra cost); it pays first, and the top card of the deck replaces it, exhausted (Forceteki PlayCardAction) | `rules.js` `printedSmuggle`, `smuggleOpts`, `paySmuggle`, `playCost`, `legalActions` | "Smuggle: …" |
+| Cards played from the discard pile (fx `playDisc`, a card's own `fromDisc`) | `rules.js` `discPlay`, `legalActions` | "A card may be played from the discard pile…" |
+| "Can't be captured, damaged, or defeated by enemy card abilities": the controller of the ability resolving (core.js `asActor`); combat damage and having no HP left are not abilities | `core.js` `protectedFrom`, `damage`, `defeat`, `capture` | "A unit protected from enemy card abilities…" |
+| "At the start of the regroup phase" (delayed effects, triggers, "you lose the game"); "can't ready"; "loses its current abilities and can't gain abilities"; "when a unit is dealt combat damage"; attacks recorded per phase | `rules.js` `endAction`, `doAttack`; `core.js` `cantReady`, `abilLost`, `calc` | the card cases |
+
+## Legends of the Force mechanics
+
+The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-lof.js`, the test cases in `set-tests/lof-test.js`.
+
+| Rule | Code | Test |
+|---|---|---|
+| The Force token: "the Force is with you" gives a player the token (never a second one); "use the Force" spends it, counts for the phase (Avar Kriss) and is an event ("when you use the Force": Yoda, The Father); "you may use the Force. If you do" asks only a player who has it; action costs { force: 1 } (Forceteki UseTheForceSystem, TheForceIsWithYouSystem) | `core.js` `createForce`, `useForce`, `mayUseForce`, `forceWith`; `rules.js` `abilityUsable`, `useAbility` | "the Force: …", "Mother Talzin …", "Yoda and The Father …" |
+| Hidden: can't be attacked the phase it was played, or (a leader) deployed, unless it has Sentinel (Forceteki HiddenAbility: wasPlayedDeployedOrCreatedThisPhase) | `core.js` `calc`, `enteredThisPhase`; `rules.js` `deployLeader` | "Hidden: …", "Third Sister …" |
+| Force bases ("when a friendly Force unit attacks"), base action abilities (Mystic Monastery, Tomb of Eilram: exhaust a friendly unit as a cost), "when the regroup phase starts" | `rules.js` `listAbilities`, `useAbility`, `endAction` | "the Force bases …", "Temple of Destruction …" |
+| Traits that change (Nameless Terror: enemy units lose Force; Mythosaur: leaders gain Mandalorian; Jedi Trials) | `core.js` `traitsOf` | "Nameless Terror …", "Mythosaur …" |
+| "Can't be exhausted / returned to hand by enemy card abilities" (kw `noEnemyExhaust`, `noEnemyBounce`, judged by the ability's controller, `actor()`) | `core.js` `exhaust`, `bounce` | "Kylo Ren's Lightsaber …", "Mythosaur …" |
+| Damage prevention: constant (`lessDamage`: Malakili), one-time ({ k: 'prevent' }: Shien Flurry); "can't be defeated by having no remaining HP" for a phase (The Tragedy of Plagueis) | `core.js` `damage`, `spared` | "Malakili …", "Shien Flurry …", "The Tragedy of Plagueis …" |
+| Printed power and HP replaced by an upgrade (Size Matters Not); Raid doubled (Marchion Ro); "can't ready" while in space (Leia Organa); moving to the other arena | `core.js` `calc`, `cantReady`, `moveArena` | the card cases |
+| Delayed effects on an event (Premonition of Doom: the next time you take the initiative); the next unit played gains keywords (Third Sister); cards played from the discard pile for free (Sifo-Dyas, through SHD's `discPlay`); a When Played ability used again (Qui-Gon Jinn's Aethersprite); "when you draw this card in the action phase" (Rey); "when a unit attacks and defeats a unit" | `core.js` `emit` (DELAYED), `playedAgain`, `draw`; `rules.js` `playCard`, `doAttack` | the card cases |
+| Upgrade hosts with several words ("a friendly unit", "a Jedi non-Vehicle unit", "a Force unit") | `rules.js` `upgradeHosts` | "upgrade hosts …" |

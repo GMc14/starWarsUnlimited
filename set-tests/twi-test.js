@@ -181,3 +181,38 @@ test('Unnatural Life plays a unit defeated this phase, ready, from the discard p
   assert.ok(isUnit(w)); assert.equal(card(w).x, 0);
   assert.ok(st.g.fx.some(f => f.k === 'defeatAtRegroup' && f.u === w));
 });
+
+test('Osi Sobeck captures an enemy ground unit that costs no more than the resources paid for him', () => {
+  const st = T({ hand: ['Osi Sobeck'], ground: ['Wampa'], res: 6 }, { ground: ['Darth Maul', 'Battlefield Marine', 'Wampa'] });
+  play(st, 'Osi Sobeck');
+  ans(st, 'Trigger Exploit'); maybe(st, 'Wampa');   // the only unit: 6 - 2, 4 paid
+  assert.match(ask(st), /4 or less/);
+  assert.deepEqual(st.g.ask.opts.map(o => o.label).sort(), ['Battlefield Marine', 'Wampa']);   // Darth Maul costs 5
+  ans(st, 'Wampa');
+  enter(st);
+  assert.deepEqual(units(1).map(nameOf).sort(), ['Battlefield Marine', 'Darth Maul']);
+  assert.equal(st.g.c[uid(st, 'Osi Sobeck', 0)].cap.length, 1);
+});
+
+test('Cad Bane captures up to 3 units with 8 or less remaining HP; on attack the defender may rescue one and draw 2', () => {
+  const st = T({ hand: ['Cad Bane'], res: 20 }, { ground: ['Battlefield Marine', 'Wampa', 'Darth Maul'] });
+  play(st, 'Cad Bane');
+  ans(st, 'Battlefield Marine');
+  assert.ok(!st.g.ask.opts.some(o => o.label === 'Darth Maul'), 'Maul would make it 9');
+  ans(st, 'Wampa');   // 3 + 5: nothing more fits, so no third question
+  enter(st);
+  assert.deepEqual(units(1).map(nameOf), ['Darth Maul']);
+  const cad = uid(st, 'Cad Bane', 0); st.g.c[cad].x = 0; st.g.act = 0;
+  attack(st, 'Cad Bane', 'base');
+  assert.match(ask(st), /rescue/); ans(st, 'Wampa');
+  enter(st);
+  assert.ok(units(1).map(nameOf).includes('Wampa')); assert.equal(P(1).hand.length, 2);
+});
+
+test('Prisoner of War: capturing a cheaper unit makes 2 Battle Droids', () => {
+  const st = T({ hand: ['Prisoner of War'], ground: ['Wampa'], res: 20 }, { ground: ['Battlefield Marine'] });
+  play(st, 'Prisoner of War');
+  enter(st);
+  assert.equal(units(1).length, 0);
+  assert.equal(units(0).filter(u => nameOf(u) === 'Battle Droid').length, 2);
+});

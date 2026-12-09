@@ -11,7 +11,7 @@ import {
   hasAspect, power, remaining, isDamaged, kwOf, hasKw, resources, readyRes, hasInitiative, pickUnit, pickMany, yn, choose, num, ask1, pickPlayer,
   moveTo, shuffleDeck, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal, giveExp,
   giveShield, exhaust, ready, defeat, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS,
-  seatName, battleDroids, cloneTroopers, coordinated, maxHp, newCard, emit, baseDmg,
+  seatName, battleDroids, cloneTroopers, coordinated, maxHp, newCard, emit, baseDmg, capture, capturedBy, rescue,
 } from './core.js';
 import { attackWith, playCard, canPlay, doAttack, attackTargets, pay, playCost, attach, upgradeHosts } from './rules.js';
 import {
@@ -569,3 +569,59 @@ A.TWI_174 = A.SOR_172;   // Open Fire
 A.TWI_226 = A.SOR_222;   // Waylay
 A.TWI_254 = A.SOR_248;   // Volunteer Soldier
 A.TWI_106 = { coord: { stat: selfKw({ ambush: true }) } };
+
+// ---------------------------------------------------------------------------------------------
+// Capture (the engine's capture and rescue: Shadows of the Galaxy)
+// ---------------------------------------------------------------------------------------------
+A.TWI_115 = { played: c => {
+  const n = (c.ev.o && c.ev.o.paid) || 0;
+  const t = pick(c, `Osi Sobeck captures an enemy non-leader ground unit that costs ${n} or less`, foes(c).filter(u => nonLeader(u) && ground(u) && costOfCard(u) <= n), { hint: 'foe' });
+  if (t !== null && isUnit(c.me)) capture(c.me, t);
+} };
+A.TWI_187 = {
+  played: c => {
+    const got = [];
+    for (;;) {
+      const used = got.reduce((k, u) => k + remaining(u), 0);
+      if (got.length >= 3) break;
+      const t = pick(c, `Cad Bane may capture an enemy non-leader unit (total remaining HP 8 or less; ${8 - used} left; ${got.length + 1} of up to 3)`, foes(c).filter(u => nonLeader(u) && !got.includes(u) && used + remaining(u) <= 8), { may: true, hint: 'foe' });
+      if (t === null) break;
+      got.push(t);
+    }
+    for (const t of got) if (isUnit(c.me) && isUnit(t)) capture(c.me, t);
+  },
+  attack: c => {
+    const q = opp(c);
+    const mineHeld = capturedBy(c.me).filter(u => card(u).own === q);
+    if (!mineHeld.length) return;
+    const r = pickUnit(q, 'You may rescue a card you own guarded by Cad Bane (then draw 2 cards)', mineHeld, { may: true, hint: 'best' });
+    if (r === null) return;
+    rescue(r); draw(q, 2);
+  },
+};
+A.TWI_213 = { coord: { played: c => {
+  const t = pick(c, "Sanctioner's Shuttle captures an enemy non-leader unit that costs 3 or less", foes(c).filter(u => nonLeader(u) && costOfCard(u) <= 3), { hint: 'foe' });
+  if (t !== null && isUnit(c.me)) capture(c.me, t);
+} } };
+// Take Captive (a reprint of Shadows of the Galaxy's, written here until that set's cards land)
+E('TWI_128', c => {
+  const f = pick(c, 'Choose a friendly unit to capture an enemy non-leader unit in its arena', mine(c).filter(u => foes(c).some(t => nonLeader(t) && arenaOf(t) === arenaOf(u))), { hint: 'ally' });
+  if (f === null) return;
+  const t = pick(c, `${nameOf(f)} captures an enemy non-leader unit`, foes(c).filter(u => nonLeader(u) && arenaOf(u) === arenaOf(f)), { hint: 'foe' });
+  if (t !== null) capture(f, t);
+});
+E('TWI_227', c => {
+  const f = pick(c, 'Choose a friendly unit to capture an enemy non-leader, non-Vehicle unit', mine(c), { hint: 'ally' });
+  if (f === null) return;
+  const t = pick(c, `${nameOf(f)} captures an enemy non-leader, non-Vehicle unit`, foes(c).filter(u => nonLeader(u) && !hasTrait(u, 'Vehicle')), { hint: 'foe' });
+  if (t === null) return;
+  const cheaper = costOfCard(t) < costOfCard(f);
+  if (capture(f, t) && cheaper) battleDroids(ctrlOf(f), 2);
+});
+// Outflank and Daring Raid: reprints of Shadows of the Galaxy's, written here until that set's cards land
+E('TWI_123', c => {
+  if (!attackWith(c.p, { prompt: 'Attack with a unit (the first of two)' })) return;
+  const first = G().lastAttacker;
+  attackWith(c.p, { filter: u => u !== first, prompt: 'Attack with another unit' });
+});
+E('TWI_170', c => { const t = pickUnitOrBase(c.p, 'Deal 2 damage to a unit or base', all(), { hint: 'foe' }); if (t !== null) hitAny(t, 2, c.p); });

@@ -27,6 +27,17 @@
   removed: card naming, Relentless, Snapshot Reflexes, Millennium Falcon. Kept: Premier only, the "You looked at"
   reminder, bots (GUESSES.md). A 200-game random-deck stress run (every card played, 2765 takebacks
   redone) found no errors.
+- 2026-12-10: Twilight of the Republic (TWI) playable: all 257 cards (`cards-twi.js`: 213 written, each from its
+  Forceteki file; 7 SOR reprints reuse their entries; 37 are keywords only), and the engine pieces it first printed:
+  Exploit, Coordinate, Battle Droid and Clone Trooper tokens, two defenders, Clone's copy, a double-sided leader,
+  blank leaders, granted actions and When Defeated (RULES-AUDIT.md). Its capture cards use SHD's capture; Outflank,
+  Take Captive and Daring Raid (SHD reprints) are written in `cards-twi.js` until SHD's cards land. 21 TWI cases in
+  `set-tests/twi-test.js`; a 460-game random TWI deck stress run found no errors. No official TWI starter deck is
+  known, so no new lobby tile.
+- 2026-12-10: Legends of the Force (LOF) playable: all 264 cards (`cards-lof.js`, each written from its Forceteki
+  file; Guardian of the Whills reuses SOR's entry), the Force token and "use the Force", Hidden, and the engine pieces
+  the set needed (RULES-AUDIT.md). 34 LOF cases in `set-tests/lof-test.js`, including bot games with random LOF decks;
+  a 150-game random LOF deck stress run found no errors. No official LOF starter deck is known, so no new lobby tile.
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.
@@ -35,21 +46,21 @@
 
 luke 8/16, vader 5/16, sabine 13/16, boba 10/16, tarkin 4/16 (from `npm test`; no bot tuning).
 
-## Tickets (Linear project starWarsUnlimited), in release order
+## Tickets (Linear project starWarsUnlimited): every later set is one issue, GMC-4489, a checklist in release order
 
 | Ticket | Set |
 |---|---|
 | [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Shadows of the Galaxy (SHD) |
-| [GMC-4490](https://linear.app/gmc14/issue/GMC-4490) | Twilight of the Republic (TWI) |
-| [GMC-4491](https://linear.app/gmc14/issue/GMC-4491) | Jump to Lightspeed (JTL) |
-| [GMC-4492](https://linear.app/gmc14/issue/GMC-4492) | Legends of the Force (LOF) |
-| [GMC-4493](https://linear.app/gmc14/issue/GMC-4493) | Intro Battle: Hoth (IBH) |
-| [GMC-4494](https://linear.app/gmc14/issue/GMC-4494) | Secrets of Power (SEC) |
-| [GMC-4495](https://linear.app/gmc14/issue/GMC-4495) | A Lawless Time (LAW) |
-| [GMC-4496](https://linear.app/gmc14/issue/GMC-4496) | Twin Suns 2026 (TS26) |
-| [GMC-4497](https://linear.app/gmc14/issue/GMC-4497) | Ashes of the Empire (ASH) |
-| [GMC-4498](https://linear.app/gmc14/issue/GMC-4498) | Homeworlds (HMW) |
-| [GMC-4499](https://linear.app/gmc14/issue/GMC-4499) | Icons 2027 (IC27) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Twilight of the Republic (TWI) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Jump to Lightspeed (JTL) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Legends of the Force (LOF) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Intro Battle: Hoth (IBH) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Secrets of Power (SEC) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | A Lawless Time (LAW) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Twin Suns 2026 (TS26) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Ashes of the Empire (ASH) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Homeworlds (HMW) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Icons 2027 (IC27) |
 | [GMC-4500](https://linear.app/gmc14/issue/GMC-4500) | Twin Suns, the multiplayer format |
 
 ## Not done

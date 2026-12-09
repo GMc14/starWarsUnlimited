@@ -9,7 +9,7 @@
  * (a target, "you may…") lights the cards that answer it, or gives buttons. Every card explains itself on hover or tap.
  */
 import rules, { legalCheck, secrets, newPh, listAbilities } from './rules.js';
-import { enter, card, data, power, maxHp, kwOf, baseLeft, baseHp, readyRes, isUnit, nameOf, CARDS } from './core.js';
+import { enter, card, data, power, maxHp, kwOf, baseLeft, baseHp, readyRes, isUnit, nameOf, CARDS, bountiesOf, capturedBy } from './core.js';
 import { GUESSES, deckProblems, decodeDeck, encodeDeck, parseSwuDb } from './data.js';
 import { REAL_ART } from './art-list.js';
 import { cardNames, createPlayback } from '../common/cards/playback.js?v=20261208';
@@ -27,6 +27,8 @@ const KW_HELP = {
   saboteur: 'Saboteur: when it attacks, it ignores Sentinel and defeats the defender\'s Shield tokens.',
   sentinel: 'Sentinel: units in its arena can\'t attack your non-Sentinel units or your base.',
   shielded: 'Shielded: enters play with a Shield token.',
+  hidden: 'Hidden: can\'t be attacked the phase it was played (a leader: deployed), unless it has Sentinel.',
+  untargetable: 'Can\'t be attacked now (unless it has Sentinel).',
   exploit: 'Exploit N: as you play it, you may defeat up to N of your units; it costs 2 less for each.',
 };
 
@@ -90,6 +92,10 @@ function cardInfo(id, u = -1) {
     const ks = Object.entries(kw).filter(([k]) => KW_HELP[k]).map(([k, v]) => KW_HELP[k].replace(' N', typeof v === 'number' ? ` ${v}` : ''));
     if (ks.length) h += `<br>${ks.map(esc).join('<br>')}`;
     if (c.ups.length) h += `<br>Upgrades: ${c.ups.map(x => esc(nameOf(x))).join(', ')}`;
+    const bs = bountiesOf(u);
+    if (bs.length) h += `<br>${bs.map(b => `Bounty: ${esc(b.label)}`).join('<br>')} (when it is defeated or captured, its opponent may collect it)`;
+    const cap = capturedBy(u);
+    if (cap.length) h += `<br>Guarding (captured): ${cap.map(x => esc(nameOf(x))).join(', ')}. They are rescued when this unit leaves play.`;
   }
   return h + `<br><a href="${dbUrl(id)}" target="_blank" rel="noopener">${id.replace('_', ' ')} on SWU-DB ↗</a>`;
 }
@@ -103,7 +109,8 @@ function cardHtml(o) {
   const wide = d.t === 'leader' && !(c && c.dep) || d.t === 'base';
   const stats = inPlay ? `<span class="sw-pw">${power(u)}</span><span class="sw-hp">${maxHp(u) - c.d}</span>` : d.t === 'unit' || (d.t === 'leader' && c && c.dep) ? `<span class="sw-pw">${d.p}</span><span class="sw-hp">${d.hp}</span>` : d.t === 'base' ? `<span class="sw-hp">${c ? d.hp - c.d : d.hp}</span>` : d.t === 'upgrade' && (d.p || d.hp) ? `<span class="sw-pw">+${d.p || 0}</span><span class="sw-hp">+${d.hp || 0}</span>` : '';
   const toks = c && inPlay ? `${c.sh ? `<span class="sw-tok sw-sh" title="Shield tokens">🛡${c.sh > 1 ? c.sh : ''}</span>` : ''}${c.ex ? `<span class="sw-tok sw-xp" title="Experience tokens">✦${c.ex}</span>` : ''}${c.d ? `<span class="sw-tok sw-dmg" title="Damage">${c.d}</span>` : ''}` : '';
-  const ups = c && c.ups && c.ups.length ? `<div class="sw-ups">${c.ups.map(x => `<span class="sw-up" ${helpData(cardInfo(card(x).id))}>${esc(nameOf(x))}</span>`).join('')}</div>` : '';
+  const capt = c && inPlay ? capturedBy(u) : [];
+  const ups = (c && c.ups && c.ups.length) || capt.length ? `<div class="sw-ups">${c.ups.map(x => `<span class="sw-up" ${helpData(cardInfo(card(x).id))}>${esc(nameOf(x))}</span>`).join('')}${capt.map(x => `<span class="sw-up sw-cap" ${helpData(`Captured, guarded by ${esc(nameOf(u))}: rescued when it leaves play.<hr>${cardInfo(card(x).id)}`)}>⛓ ${esc(nameOf(x))}</span>`).join('')}</div>` : '';
   const cost = d.t !== 'base' && d.t !== 'leader' && d.cost !== undefined ? `<span class="sw-cost">${d.cost}</span>` : '';
   const kw = inPlay ? Object.keys(kwOf(u)).filter(k => KW_HELP[k]).map(k => k[0].toUpperCase() + k.slice(1, 4)).join(' ') : '';
   return `<div class="sw-card sw-t-${d.t}${wide ? ' sw-wide' : ''}${c && c.x ? ' sw-ex' : ''} ${o.cls || ''}" ${o.attrs || ''} data-card="${esc(id)}" ${helpData(cardInfo(id, u))}>`
@@ -184,14 +191,15 @@ function litMap(st, ctx) {
     const atk = legal.filter(a => a.t === 'attack' && a.unit === sel);
     const up = legal.filter(a => a.t === 'play' && a.card === sel && a.to !== undefined);
     for (const a of atk) lit.set(a.target === 'base' ? `b${1 - ctx.seat}` : Number(a.target), { cls: 'sw-can sw-foe', tip: `${nameOf(sel)} attacks this`, fn: send(a) });
-    for (const a of up) lit.set(a.to, { cls: 'sw-can', tip: `Attach ${nameOf(sel)} here`, fn: send(a) });
+    for (const a of up) lit.set(a.to, { cls: 'sw-can', tip: a.pilot ? `Play ${nameOf(sel)} as a Pilot on this Vehicle` : `Attach ${nameOf(sel)} here`, fn: send(a) });
     lit.set(sel, { cls: 'sw-sel', tip: 'Chosen: tap again to choose something else', fn: () => { sel = -1; ctx.redraw(); } });
     if (atk.length || up.length) return lit;
     sel = -1; lit.clear();
   }
   for (const a of legal) {
-    if (a.t === 'play' && a.alt === undefined) {
-      if (a.to !== undefined) lit.set(a.card, { cls: 'sw-can', tip: `Play ${nameOf(a.card)}: then choose the unit it attaches to`, fn: () => { sel = a.card; ctx.redraw(); } });
+    if (a.t === 'play' && a.alt === undefined && !a.smug && card(a.card).z === 'hand') {
+      const pilot = data(a.card).t === 'unit' && legal.some(x => x.t === 'play' && x.card === a.card && x.pilot);   // Piloting: as a unit, or a Pilot on a Vehicle
+      if (a.to !== undefined || pilot) lit.set(a.card, { cls: 'sw-can', tip: pilot ? `Play ${nameOf(a.card)}: as a unit (button) or as a Pilot (then choose the Vehicle)` : `Play ${nameOf(a.card)}: then choose the unit it attaches to`, fn: () => { sel = a.card; ctx.redraw(); } });
       else lit.set(a.card, { cls: 'sw-can', tip: `Play ${nameOf(a.card)}`, fn: send(a) });
     } else if (a.t === 'attack' && !lit.has(a.unit)) lit.set(a.unit, { cls: 'sw-can', tip: `Attack with ${nameOf(a.unit)}: then choose what it attacks`, fn: () => { sel = a.unit; ctx.redraw(); } });
   }
@@ -214,11 +222,12 @@ function side(st, ctx, p, lit, me) {
   const base = z.base, bl = lit.get(`b${p}`);
   const init = g.init === p ? `<span class="sw-init" ${helpData('The initiative counter: this player acts first in the action phase and chooses first in the regroup phase. Taking it is an action: you then pass for the rest of the phase.')}>◆ Initiative</span>` : '';
   const passed = g.phase === 'action' && g.passed[p] ? '<span class="sw-chip">passed</span>' : '';
+  const force = g.force && g.force[p] ? `<span class="sw-init sw-force" ${helpData('The Force is with this player: their Force token. Cards that say "use the Force" spend it; "the Force is with you" gives it back (one at most).')}>✦ The Force</span>` : '';
   const res = `<span class="sw-chip" ${helpData('Resources: each card in play here pays 1 when exhausted. They ready in the regroup phase.')}>⬢ ${readyRes(p).length}/${z.res.length} ready</span>`;
   const counts = `<span class="sw-chip" ${helpData('Cards in hand')}>✋ ${z.hand.length}</span><span class="sw-chip" ${helpData('Cards left in the deck: drawing from an empty deck deals 3 damage to your base instead.')}>🂠 ${z.deck.length}</span><span class="sw-chip" ${helpData(`Discard pile: ${z.disc.map(u => esc(nameOf(u))).join(', ') || 'empty'}`)}>🗑 ${z.disc.length}</span>`;
   const lead = z.lead !== undefined ? zoneCard(z.lead, lit) : `<div class="sw-card sw-wide sw-gone" ${helpData(cardInfo(card(z.ldr).id, z.ldr))}><div class="sw-name">${esc(nameOf(z.ldr))}</div><div class="sw-muted">deployed</div></div>`;
   const baseCard = cardHtml({ u: base, cls: `sw-base ${bl ? bl.cls : ''}`, attrs: bl ? `${on(bl.fn)} data-tip="${esc(bl.tip)}"` : '' });
-  const row = `<div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} ${init} ${passed}<div class="sw-chips">${res}${counts}</div><div class="sw-baseleft" ${helpData('The base\'s HP left: at 0 its player loses.')}>♥ ${baseLeft(p)} / ${baseHp(p)}</div></div>${lead}${baseCard}</div>`;
+  const row = `<div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} ${init} ${force} ${passed}<div class="sw-chips">${res}${counts}</div><div class="sw-baseleft" ${helpData('The base\'s HP left: at 0 its player loses.')}>♥ ${baseLeft(p)} / ${baseHp(p)}</div></div>${lead}${baseCard}</div>`;
   const arena = k => `<div class="sw-arena sw-${k}"><div class="sw-arena-label">${k === 'space' ? 'Space' : 'Ground'}</div>${z[k].map(u => zoneCard(u, lit)).join('') || '<div class="sw-empty"></div>'}</div>`;
   const arenas = `<div class="sw-row sw-arenas">${arena('space')}${arena('ground')}</div>`;
   const hand = me ? `<div class="sw-row sw-hand">${z.hand.map(u => zoneCard(u, lit)).join('') || '<span class="sw-muted">No cards in hand</span>'}</div>`
@@ -257,7 +266,7 @@ function render(st, ctx) {
   h += `<div class="sw-mid">${lastHtml(st)}</div>`;
   h += side(st, ctx, me, lit, ctx.seat >= 0);
   if (mine) h += `<div class="sw-prompt">${esc(q.prompt || 'Your decision')}</div>${offBoard(st, ctx, lit)}`;
-  else if (ctx.canAct && g.step === 'act' && !playback.playing()) h += `<div class="sw-prompt">${sel >= 0 ? (data(sel).t === 'upgrade' ? `Choose the unit ${esc(nameOf(sel))} attaches to` : `Choose what ${esc(nameOf(sel))} attacks`) : 'Your action: play a lit card, attack with a lit unit, or use a button'}</div>`;
+  else if (ctx.canAct && g.step === 'act' && !playback.playing()) h += `<div class="sw-prompt">${sel >= 0 ? (data(sel).t === 'upgrade' ? `Choose the unit ${esc(nameOf(sel))} attaches to` : g.c[sel].z === 'hand' ? `Choose the Vehicle ${esc(nameOf(sel))} pilots, or play it as a unit` : `Choose what ${esc(nameOf(sel))} attacks`) : 'Your action: play a lit card, attack with a lit unit, or use a button'}</div>`;
   ctx.el.innerHTML = `<div class="sw">${h}</div>`;
   ctx.el.onclick = e => {
     const el = e.target.closest('[data-a]');
@@ -286,8 +295,14 @@ function controls(st, ctx) {
   if (g.step === 'rres') return [{ label: 'Resource nothing', action: { t: 'res' } }];
   if (g.step !== 'act') return [];
   const out = [];
-  if (sel >= 0) out.push({ label: 'Cancel', onClick: c => { sel = -1; c.redraw(); } });
+  if (sel >= 0) {
+    const asUnit = legal.find(x => x.t === 'play' && x.card === sel && x.to === undefined && x.alt === undefined && !x.smug);
+    if (asUnit && legal.some(x => x.t === 'play' && x.card === sel && x.pilot)) out.push({ label: `Play ${nameOf(sel)} as a unit`, action: asUnit, cls: 'sw-btn-go' });
+    out.push({ label: 'Cancel', onClick: c => { sel = -1; c.redraw(); } });
+  }
   for (const a of legal.filter(x => x.t === 'play' && x.alt !== undefined)) out.push({ label: `Play ${nameOf(a.card)} by discarding ${nameOf(a.alt)}`, action: a });
+  // Smuggle (a resource played for its smuggle cost) and cards played from the discard pile: buttons, one per host for an upgrade
+  for (const a of legal.filter(x => x.t === 'play' && (x.smug || card(x.card).z !== 'hand'))) out.push({ label: `${a.smug ? 'Smuggle' : 'Play from your discard pile:'} ${nameOf(a.card)}${a.to !== undefined ? ` onto ${nameOf(a.to)}` : ''}${a.smug > 1 ? ' (its gained Smuggle)' : ''}`, action: a, cls: 'sw-btn-act' });
   const abil = legal.filter(a => a.t === 'ability');
   if (abil.length) {
     const named = listAbilities(ctx.seat);
