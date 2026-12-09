@@ -43,6 +43,7 @@
 .sw-dmg { right: 2px; background: #c0392b; color: #fff; }
 .sw-ups { position: absolute; left: 0; right: 0; top: 54%; display: flex; flex-direction: column; gap: 1px; }
 .sw-up { font-size: 9px; background: #3b2f12e6; color: #ffd76e; padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw-up.sw-cap { background: #2a1430e6; color: #e7b6ff; }
 .sw-ex { transform: rotate(8deg); filter: brightness(.62); }
 .sw-gone { display: grid; place-items: center; text-align: center; opacity: .6; }
 .sw-gone .sw-name { position: static; }
