@@ -35,21 +35,21 @@
 
 luke 8/16, vader 5/16, sabine 13/16, boba 10/16, tarkin 4/16 (from `npm test`; no bot tuning).
 
-## Tickets (Linear project starWarsUnlimited), in release order
+## Tickets (Linear project starWarsUnlimited): every later set is one issue, GMC-4489, a checklist in release order
 
 | Ticket | Set |
 |---|---|
 | [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Shadows of the Galaxy (SHD) |
-| [GMC-4490](https://linear.app/gmc14/issue/GMC-4490) | Twilight of the Republic (TWI) |
-| [GMC-4491](https://linear.app/gmc14/issue/GMC-4491) | Jump to Lightspeed (JTL) |
-| [GMC-4492](https://linear.app/gmc14/issue/GMC-4492) | Legends of the Force (LOF) |
-| [GMC-4493](https://linear.app/gmc14/issue/GMC-4493) | Intro Battle: Hoth (IBH) |
-| [GMC-4494](https://linear.app/gmc14/issue/GMC-4494) | Secrets of Power (SEC) |
-| [GMC-4495](https://linear.app/gmc14/issue/GMC-4495) | A Lawless Time (LAW) |
-| [GMC-4496](https://linear.app/gmc14/issue/GMC-4496) | Twin Suns 2026 (TS26) |
-| [GMC-4497](https://linear.app/gmc14/issue/GMC-4497) | Ashes of the Empire (ASH) |
-| [GMC-4498](https://linear.app/gmc14/issue/GMC-4498) | Homeworlds (HMW) |
-| [GMC-4499](https://linear.app/gmc14/issue/GMC-4499) | Icons 2027 (IC27) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Twilight of the Republic (TWI) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Jump to Lightspeed (JTL) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Legends of the Force (LOF) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Intro Battle: Hoth (IBH) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Secrets of Power (SEC) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | A Lawless Time (LAW) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Twin Suns 2026 (TS26) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Ashes of the Empire (ASH) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Homeworlds (HMW) |
+| [GMC-4489](https://linear.app/gmc14/issue/GMC-4489) | Icons 2027 (IC27) |
 | [GMC-4500](https://linear.app/gmc14/issue/GMC-4500) | Twin Suns, the multiplayer format |
 
 ## Not done
