@@ -3,7 +3,7 @@
  * (https://swudb.com: Export → JSON), their lobby tiles, and the checks a deck must pass. Also GUESSES, the rulings
  * this version had to guess (the page's <!?> tag and GUESSES.md, written by guesses.mjs).
  */
-import { CARDS, REG } from './core.js';
+import { CARDS, REG, KW_ONLY } from './core.js';
 
 /** Spark of Rebellion two-player starter decks (Luke Skywalker vs Darth Vader), as printed. */
 export const STARTERS = {
@@ -60,7 +60,6 @@ export function parseSwuDb(text) {
   return { name: (j.metadata && j.metadata.name) || 'Imported deck', leader: fix(j.leader.id), base: fix(j.base.id), deck };
 }
 
-const KW_ONLY = /^((sentinel|saboteur|overwhelm|ambush|grit|shielded|raid \d+|restore \d+)\s*(\([^)]*\))?\s*)+$/i;
 /** Is a card's ability written in cards.js (or has it none but keywords)? */
 export const implemented = id => { const d = CARDS[id]; return !!d && (!!REG.abil[id] || !d.text || KW_ONLY.test(d.text.trim())); };
 /** What is wrong with a deck for this version (an empty list: it can be played). */
@@ -73,7 +72,7 @@ export function deckProblems(dk) {
   for (const [id, k] of Object.entries(dk.deck || {})) {
     const d = CARDS[id];
     if (!d) { missing.push(id); continue; }
-    if (d.t === 'leader' || d.t === 'base' || d.t === 'token') { out.push(`${d.n} cannot go in the deck.`); continue; }
+    if (d.t === 'leader' || d.t === 'base' || d.t === 'token' || d.t === 'tokenUnit') { out.push(`${d.n} cannot go in the deck.`); continue; }
     if (!implemented(id)) out.push(`${d.n} is not written yet in this version.`);
     total += k;
     const nm = d.n + (d.sub ? `, ${d.sub}` : '');

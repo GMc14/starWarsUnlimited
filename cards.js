@@ -16,7 +16,19 @@
  *   costSelf(u, p) / costMod(src, p, u, o) / extraCost(src, p, u) / noPenalty(src, p, u) / altCost(card)   costs
  *   grant: { attack(c), … }   an upgrade's "attached unit gains: …" (c.me is the attached unit)
  *   onAttach(c) / onDetach(c)  an upgrade becoming attached / unattached
- * A leader is { lead: { … its leader side … }, unit: { … its unit side, deployed(c) … } }; a base { epic(c) }.
+ *   Engine hooks added with Twilight of the Republic (core.js / rules.js):
+ *   coord: { … }  Coordinate: these entries are in force while the controller has 3 or more units (any key above)
+ *   giveAction(src, u) → [action entries] for unit u (Satine Kryze, Strategic Acumen); giveDefeated(src, u) → fn, a
+ *                 When Defeated u gains (Nala Se); giveSelf: { attack(src, u) → fn, … } triggered abilities u gains
+ *   upDefeated(c) an upgrade's own When Defeated (Roger Roger); host(h, p) which units an upgrade may attach to
+ *   twoDefenders  "can attack 2 units instead of 1"; tokensReady: your token units enter ready; blankLeaders: leaders
+ *                 lose their abilities (Brain Invaders); noBaseHeal: bases can't be healed; immune (an upgrade): the
+ *                 attached unit can't be defeated or returned to hand by enemy abilities (Shadowed Intentions)
+ *   Exploit N is read from the card text (or o.exploit / fx { k: 'exploit', p, n, req, once }) by rules.js playCard.
+ *   Tokens: createToken(p, id, n, { ready }), battleDroids(p, n), cloneTroopers(p, n) in core.js.
+ * A leader is { lead: { … its leader side … }, unit: { … its unit side, deployed(c) … } }; a base { epic(c) }. A
+ * double-sided leader (Chancellor Palpatine) has back: { … } for its flipped side (card.flip) and sides: [front, back]
+ * card data.
  * c = { me: the card's uid, p: its controller, ev: what triggered it }. Keywords printed at the start of a card's text
  * (Sentinel, Raid 2, …) come from the card data (core.js printedKw): cards with nothing else need no entry here.
  * Forceteki (github.com/SWU-Karabast/forceteki, server/game/cards/01_SOR) was the reference for each ruling.
@@ -27,6 +39,7 @@ import {
   power, remaining, isDamaged, kwOf, hasKw, resources, readyRes, hasInitiative, pickUnit, pickMany, yn, choose, num, ask1, pickPlayer,
   moveTo, shuffleDeck, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal,
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS, seatName,
+  KW_ONLY,
 } from './core.js';
 import { attackWith, playCard, canPlay, doAttack, attackTargets, deployLeader, pay } from './rules.js';
 
@@ -637,7 +650,7 @@ A.SOR_025 = { epic: c => { const t = pick(c, 'Deal 3 damage to a damaged non-lea
 A.SOR_028 = { epic: c => { const t = pick(c, 'Give a non-leader unit -4/-0 for this phase', all().filter(nonLeader), { hint: 'foe' }); if (t !== null) stFx(t, -4, 0); } };
 
 /** Cards whose text has an ability not written here (none in Spark of Rebellion): the deck builder refuses them. */
-export const UNIMPLEMENTED = new Set(Object.values(CARDS).filter(d => d.t !== 'token' && d.text && !A[d.id] && !/^((sentinel|saboteur|overwhelm|ambush|grit|shielded|raid \d+|restore \d+)\s*(\([^)]*\))?\s*)+$/i.test(d.text.trim())).map(d => d.id));
+export const UNIMPLEMENTED = new Set(Object.values(CARDS).filter(d => d.t !== 'token' && d.t !== 'tokenUnit' && d.text && !A[d.id] && !KW_ONLY.test(d.text.trim())).map(d => d.id));
 
 /**
  * The helpers a later set's file (cards-<set>.js, e.g. cards-shd.js) uses: import them from './cards.js'. Add a name
