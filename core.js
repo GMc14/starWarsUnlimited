@@ -767,7 +767,7 @@ export function capture(captor, t) {
   if (!isUnit(t) || isLeader(t) || !isUnit(captor)) return false;
   const a = abilOf(t);
   if (!abilLost(t) && a.captureInstead) { asActor(ctrlOf(t), () => a.captureInstead({ me: t, p: ctrlOf(t), ev: { by: captor } })); return false; }
-  if (protectedFrom(t)) { say(`${nameOf(t)} cannot be captured by enemy card abilities`); return false; }
+  if (protectedFrom(t) || immuneNow(t)) { say(`${nameOf(t)} cannot be captured by enemy card abilities`); return false; }   // Shadowed Intentions too
   const bounties = bountiesOf(t);
   const lki = leavePlay(t, 'out');
   const c = S.g.c[t];
