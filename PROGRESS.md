@@ -21,7 +21,13 @@
   (a deck's order, the other hand or face-down resources, a look at cards). Lasting peeks (../common/lib/known.js):
   cards seen in the other hand (Viper Probe Droid, Bodhi Rook, Spark of Rebellion) and units returned to their owner's hand
   stay face up to the seat that saw them, on later turns too, until they leave that hand; the log names them.
-- Tests: 49 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
+- 2026-12-09: every guess checked against Forceteki. Changed to match it: a unit's own abilities, Ambush and other
+  cards' reactions now share one trigger window the players order; General Krell's draw is each other unit's gained
+  When Defeated (units defeated with him draw); Smoke and Cinders discards for both players at once. Matched and
+  removed: card naming, Relentless, Snapshot Reflexes, Millennium Falcon. Kept: Premier only, the "You looked at"
+  reminder, bots (GUESSES.md). A 200-game random-deck stress run (every card played, 2765 takebacks
+  redone) found no errors.
+- Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.
 
@@ -48,5 +54,4 @@ luke 8/16, vader 5/16, sabine 13/16, boba 10/16, tarkin 4/16 (from `npm test`; n
 
 ## Not done
 
-- A unit's own When Played / On Attack abilities still resolve before other cards' reactions without asking (GUESSES.md); other simultaneous triggers are ordered by the players (../common/lib/triggers.js).
 - Browser and phone layout checks: the site-wide layout tickets cover them (no per-game ticket).

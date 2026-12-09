@@ -26,7 +26,7 @@ import {
   REG, G, card, data, nameOf, ctrlOf, ownerOf, other, P, say, isLeader, isUnit, units, hasTrait, isUnique, costOfCard, aspectsOf, hasAspect,
   power, remaining, isDamaged, kwOf, hasKw, resources, readyRes, hasInitiative, pickUnit, pickMany, yn, choose, num, ask1, pickPlayer,
   moveTo, shuffleDeck, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal,
-  giveExp, giveShield, exhaust, ready, defeat, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS, seatName,
+  giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS, seatName,
 } from './core.js';
 import { attackWith, playCard, canPlay, doAttack, attackTargets, deployLeader, pay } from './rules.js';
 
@@ -241,7 +241,7 @@ A.SOR_102 = {
   stat: (s, u) => (u !== s && ctrlOf(u) === ctrlOf(s) ? { kw: { restore: 1 } } : null),
   played: c => { const t = pick(c, 'Play a Heroism unit from your discard pile (it costs 3 less)', P(c.p).disc.filter(u => data(u).t === 'unit' && hasAspect(u, 'Heroism') && canPlay(c.p, u, { reduce: 3 })), { hint: 'best' }); if (t !== null) playCard(c.p, t, { reduce: 3 }); },
 };
-A.SOR_105 = { when: [{ ev: 'unitDefeated', if: c => c.ev.ctrl === c.p && c.ev.u !== c.me && !c.ev.lost, may: 'draw a card (General Krell)', run: c => draw(c.p, 1) }] };
+A.SOR_105 = { krell: true };   // each other friendly unit gains "When Defeated: you may draw a card" (core.js defeat)
 A.SOR_108 = { defeated: c => { const t = pick(c, 'You may give an Experience token to a unit', all(), { may: true, hint: 'ally' }); if (t !== null) giveExp(t); } };
 A.SOR_109 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'unit' && hasAspect(c.ev.u, 'Command'), run: c => healBase(c.p, 1) }] };
 A.SOR_110 = { action: [{ label: 'Attack with a unit, even if it is exhausted (not a base)', cost: { defeatSelf: 1 }, can: c => mine(c).some(u => u !== c.me && attackTargets(u, { noBase: true }).length), run: c => attackWith(c.p, { any: true, noBase: true }) }] };
@@ -370,7 +370,7 @@ A.SOR_249 = { stat: (s, u) => (u === s && units(ctrlOf(s)).some(x => x !== s && 
 const E = (id, fn) => { A[id] = { ...(A[id] || {}), event: fn }; };
 E('SOR_041', c => { const t = pickUnit(opp(c), 'Choose a unit you control: it is defeated', foes(c), { hint: 'sac' }); if (t !== null) defeat(t); });
 E('SOR_042', c => { const t = pickUnit(c.p, 'Search your deck for a card and draw it', P(c.p).deck.slice().reverse(), { hint: 'best' }); if (t !== null) { moveTo(t, 'hand'); say(`${seatName(c.p)} draws a card from their deck`); } shuffleDeck(c.p); });
-E('SOR_043', () => { for (const u of all()) defeat(u); });
+E('SOR_043', () => defeatAll(all()));
 E('SOR_055', c => {
   const t = pick(c, 'Give 2 Experience tokens to a friendly unit', mine(c), { hint: 'ally' }); if (t === null) return;
   giveExp(t, 2); if (hasForce(c.p)) giveShield(t);
@@ -460,7 +460,13 @@ E('SOR_170', c => { const h = pick(c, 'Defeat any number of upgrades on a unit',
 E('SOR_171', c => { const q = pickPlayer(c.p, 'Choose a player: they draw 2 cards', { hint: 'me' }); if (q !== null) draw(q, 2); });
 E('SOR_172', c => { const t = pick(c, 'Deal 4 damage to a unit', all(), { hint: 'foe' }); if (t !== null) damage(t, 4); });
 E('SOR_173', c => { const a = choose(c.p, 'Bombing Run: choose an arena', [['ground', 'Ground'], ['space', 'Space']]).slice(1); for (const u of all().filter(x => arenaOf(x) === a)) damage(u, 3, { defer: true }); sweep(); });
-E('SOR_174', () => { for (const q of [G().act, other(G().act)]) { const keep = pickMany(q, 'Keep a card', P(q).hand, 2, { min: Math.min(2, P(q).hand.length), hint: 'best' }); for (const u of P(q).hand.filter(x => !keep.includes(x))) discardFromHand(q, u); } });
+// Smoke and Cinders: each player chooses, then both discard together (Forceteki DiscardCardsFromHandSystem), so the second
+// to choose has not seen the first one's discards
+E('SOR_174', () => {
+  const order = [G().act, other(G().act)];
+  const keeps = order.map(q => (P(q).hand.length <= 2 ? P(q).hand.slice() : pickMany(q, 'Keep a card', P(q).hand, 2, { min: 2, hint: 'best' })));
+  order.forEach((q, i) => { for (const u of P(q).hand.filter(x => !keeps[i].includes(x))) discardFromHand(q, u); });
+});
 E('SOR_175', c => { draw(c.p, 1 + 1); const q = opp(c); if (ph().baseDmg[q] > 0) for (let k = 0; k < 2 && P(q).hand.length; k++) { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); discardFromHand(q, t); } });
 E('SOR_186', c => { const t = pick(c, 'Exhaust a unit: it cannot ready this round', all(), { hint: 'foe' }); if (t === null) return; exhaust(t); addFx({ k: 'noReady', u: t, until: 'round' }); });
 E('SOR_187', c => {

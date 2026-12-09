@@ -10,7 +10,7 @@
 import {
   CARDS, REG, enter, G, Need, card, data, nameOf, ctrlOf, other, P, say, isLeader, isUnit, units, allUnits, hasTrait, aspectsOf, calc, power, remaining,
   kwOf, hasKw, baseLeft, baseHp, resources, readyRes, hasInitiative, askRaw, resetAnswers, ask1, pickUnit, yn, newCard, moveTo, shuffleDeck, draw,
-  discardFromHand, addResource, expireFx, addFx, damage, damageBase, healBase, giveShield, exhaust, ready, sweep, defeat, emit, fireSelf, abilOf, abilLost,
+  discardFromHand, addResource, expireFx, addFx, damage, damageBase, healBase, giveShield, exhaust, ready, sweep, defeat, defeatAll, emit, fireSelf, selfItems, abilOf, abilLost,
   sources, rnd, choose, topCards, arenaOf, ph, End, checkOver, seatName,
 } from './core.js';
 import { refresh } from '../common/lib/known.js?v=20261208';
@@ -100,11 +100,11 @@ export function playCard(p, u, o = {}) {
     if (!(o.ready || abilOf(u).entersReady)) c.x = 1;
     if (o.fx) for (const f of o.fx) addFx({ ...f, u });
     if (hasKw(u, 'shielded')) giveShield(u);
-    fireSelf(u, 'played', { o });
+    // When Played, Ambush and other cards' "when a unit is played" reactions: one window (CR 7.6.10; Forceteki AmbushAbility)
+    const own = selfItems(u, 'played', { o });
+    if (hasKw(u, 'ambush')) own.push({ seat: p, key: `ambush:${u}`, label: `${d.n}: Ambush`, last: true, run: () => { if (isUnit(u) && hasKw(u, 'ambush')) ambush(u); } });
+    emit('played', { u, p, t: 'unit' }, own);
     sweep();
-    emit('played', { u, p, t: 'unit' });
-    sweep();
-    if (isUnit(u) && hasKw(u, 'ambush')) ambush(u);
   } else if (d.t === 'upgrade') {
     const hosts = upgradeHosts(p, u);
     const host0 = hosts;
@@ -185,9 +185,8 @@ export function doAttack(u, t, o = {}) {
   if (k.first) g.atk.o.first = true;
   if (k.restore) healBase(p, k.restore);
   if (t !== 'base' && (k.saboteur) && isUnit(t) && card(t).sh) { card(t).sh = 0; say(`${nameOf(t)}'s Shield tokens are defeated`); }
-  fireSelf(u, 'attack', { t });
-  if (t !== 'base' && isUnit(t)) fireSelf(t, 'defend', { by: u });
-  emit('attackBegins', { u, t });
+  // On Attack, the defender's When Attacked and reactions to the attack: one window
+  emit('attackBegins', { u, t }, [...selfItems(u, 'attack', { t }), ...(t !== 'base' && isUnit(t) ? selfItems(t, 'defend', { by: u }) : [])]);
   sweep();
   const aliveA = isUnit(u);
   const tUnit = t !== 'base' && isUnit(t);
@@ -423,7 +422,7 @@ function endAction() {
   const g = G();
   g.step = 'regroupStart';
   // end of the action phase: "this phase" effects expire, delayed ones fire
-  for (const f of g.fx.filter(f => f.k === 'defeatAtRegroup')) if (isUnit(f.u)) defeat(f.u);
+  defeatAll(g.fx.filter(f => f.k === 'defeatAtRegroup').map(f => f.u).filter(isUnit));
   for (const f of g.fx.filter(f => f.k === 'controlBack')) if (isUnit(f.u)) { card(f.u).ctrl !== f.p && returnControl(f.u, f.p); }
   g.fx = g.fx.filter(f => f.k !== 'defeatAtRegroup' && f.k !== 'controlBack');
   expireFx('phase');

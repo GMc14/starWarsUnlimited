@@ -47,11 +47,11 @@ damage, `cards.js` for abilities); tests are the named cases in `rules-test.js`.
 
 | Rule | Code | Test |
 |---|---|---|
-| Triggers resolve after the event; simultaneous ones: the active player chooses whose resolve first, each player picks which of theirs is next (7.6.10, ../common/lib/triggers.js); a unit's own abilities before other cards' reactions (UNCLEAR: GUESSES.md) | `core.js` `emit`, `fireSelf` | the card cases |
+| Triggers resolve after the event; simultaneous ones: the active player chooses whose resolve first, each player picks which of theirs is next (7.6.10, ../common/lib/triggers.js); a unit's own abilities (When Played, On Attack, When Attacked, When Defeated, Ambush) share the window with other cards' reactions, as in Forceteki's TriggerWindowBase | `core.js` `emit`, `selfItems`; `rules.js` `playCard`, `doAttack` | the card cases |
 | When Defeated uses last known information (the controller when it left play) | `core.js` `defeat` | "Superlaser Technician…" |
 
 ## Cards checked against Forceteki
 
 I Am Your Father (the unit's controller says no: the player draws 3), Relentless, Millennium Falcon (pays before the
-ready step), Snapshot Reflexes (an upgrade), General Krell (a guess: GUESSES.md), Boba Fett's leader (your own
+ready step), Snapshot Reflexes (an upgrade), General Krell (a gained When Defeated: units defeated with him still draw), Smoke and Cinders (both choose, then discard together), Regional Governor and Chimaera (every non-leader, non-base, non-token name), Boba Fett's leader (your own
 resources), Strafing Gunship (Sentinel per its own arena).

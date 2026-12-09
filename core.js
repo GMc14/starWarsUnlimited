@@ -323,7 +323,7 @@ export function sweep() {
     checkOver();
   const dead = allUnits().filter(u => isUnit(u) && remaining(u) <= 0 && !spared(u));
     if (!dead.length) break;
-    for (const u of dead) if (isUnit(u)) defeat(u);
+    defeatAll(dead);
   }
 }
 const spared = u => S.g.phase === 'action' && !abilLost(u) && abilOf(u).noHpDefeat;
@@ -340,16 +340,30 @@ export function leavePlay(u, dest) {
   } else moveTo(u, dest || 'disc');
   return lki;
 }
-export function defeat(u) {
+/**
+ * General Krell gives each other friendly unit "When Defeated: you may draw a card" (Forceteki: a gained ability), so a
+ * unit defeated at the same moment as Krell keeps it (last known information). How many Krells u gains it from, now.
+ */
+const krellsFor = u => (abilLost(u) ? 0 : units(ctrlOf(u)).filter(k => k !== u && abilOf(k).krell && !abilLost(k)).length);
+/** Units defeated at the same time: what they have gained is read before any of them leaves play. */
+export function defeatAll(list) {
+  const k = list.map(u => (isUnit(u) ? krellsFor(u) : 0));
+  list.forEach((u, i) => { if (isUnit(u)) defeat(u, { krells: k[i] }); });
+}
+export function defeat(u, o = {}) {
   if (!isUnit(u)) return;
+  const krells = o.krells ?? krellsFor(u);
   const lki = leavePlay(u);
   say(`${CARDS[lki.id].n} is defeated`);
   ph().defeated.push({ u, ctrl: lki.ctrl, own: lki.own });
   if (lki.ctrl !== S.g.act) { /* by anyone */ }
   ph().left.push({ u, ctrl: lki.ctrl });
   const a = lki.leader ? (REG.abil[lki.id] || EMPTY).unit : REG.abil[lki.id];
-  if (a && a.defeated && !lki.lost) runAbility(u, a.defeated, { lki }, lki.ctrl);
-  emit('unitDefeated', { u, ...lki });
+  // its own When Defeated (printed and gained) and other cards' reactions: one window
+  const own = [];
+  if (a && a.defeated && !lki.lost) own.push({ seat: lki.ctrl, key: `def:${u}`, label: `${CARDS[lki.id].n}: When Defeated`, run: () => runAbility(u, a.defeated, { lki }, lki.ctrl) });
+  for (let i = 0; i < krells; i++) own.push({ seat: lki.ctrl, key: `krell:${u}`, label: `${CARDS[lki.id].n}: draw a card (General Krell)`, run: () => { if (yn(lki.ctrl, `${CARDS[lki.id].n} (General Krell): draw a card?`)) draw(lki.ctrl, 1); } });
+  emit('unitDefeated', { u, ...lki }, own);
   emit('leavesPlay', { u, ...lki });
 }
 /** Return a non-leader unit to its owner's hand (a leader unit is defeated instead). */
@@ -387,16 +401,23 @@ export function runAbility(u, fn, evData, p) {
  * some, then each player picks which of theirs resolves next. Two triggers of the same ability on the same
  * card are never asked about between themselves.
  */
-export function emit(ev, d) {
-  if (S.g.emitting > 6) return;
-  const list = [];
-  for (const s of sources()) {
+/**
+ * One trigger window (CR 7.6.9–10, as Forceteki's TriggerWindowBase): every ability that triggers on this event — the
+ * unit's own (When Played, On Attack, When Attacked, Ambush: `own`, from selfItems) and other cards' reactions — is put
+ * together; the active player chooses whose resolve first and each player orders their own (common/lib/triggers.js).
+ * own: [{ seat, key, label, run }], listed first so the bots keep the printed order.
+ */
+export function emit(ev, d, own = []) {
+  const list = own.slice();
+  if (!(S.g.emitting > 6)) for (const s of sources()) {
     if (abilLost(s) && isUnit(s)) continue;
     const ws = abilOf(s).when;
     if (!ws) continue;
     ws.forEach((w, wi) => { if (w.ev === ev && (!w.if || w.if({ me: s, p: ctrlOf(s), ev: d }))) list.push({ s, w, seat: ctrlOf(s), key: `${s}:${wi}`, label: w.may ? `${nameOf(s)}: ${w.may}` : nameOf(s) }); });
   }
   if (!list.length) return;
+  // Ambush is a triggered ability like the rest, but list it last so that the bots' default keeps it after the others
+  list.sort((a, b) => (a.last ? 1 : 0) - (b.last ? 1 : 0));
   const first = S.g.act ?? 0;
   const ordered = list.length === 1 ? list : orderTriggers(list, {
     n: 2, first, chooser: first, names: S.seats.map(x => x.name),
@@ -404,23 +425,32 @@ export function emit(ev, d) {
   });
   S.g.emitting = (S.g.emitting || 0) + 1;
   try {
-    for (const { s, w } of ordered) {
+    for (const it of ordered) {
+      if (it.run) { it.run(); if (own.length) sweep(); continue; }
+      const { s, w } = it;
       const p = ctrlOf(s);
       if (w.may && !yn(p, `${nameOf(s)}: ${w.may}?`, { src: s })) continue;
       w.run({ me: s, p, ev: d });
+      if (own.length) sweep();
     }
   } finally { S.g.emitting--; }
 }
-/** A unit's own triggered abilities of one kind (played, attack, defend, completes, combat), with upgrade-granted ones. */
-export function fireSelf(u, key, d) {
-  if (!isUnit(u) && key !== 'played') return;
+const SELF_NAMES = { played: 'When Played', attack: 'On Attack', defend: 'When Attacked', combat: 'When it deals combat damage', completes: 'When it completes an attack' };
+/** A unit's own triggered abilities of one kind (played, attack, defend, completes, combat), with upgrade-granted ones, as trigger-window items. */
+export function selfItems(u, key, d) {
+  if (!isUnit(u) && key !== 'played') return [];
   const p = ctrlOf(u);
   const list = [];
   const a = abilOf(u);
   if (a[key] && !abilLost(u)) list.push(a[key]);
   for (const up of S.g.c[u].ups) { const g = abilOf(up).grant; if (g && g[key]) list.push(g[key]); }
   for (const f of S.g.fx) if (f.k === 'grant' && f.u === u && f.key === key) list.push(GRANTS[f.name]);
-  for (const fn of list) { if (isUnit(u) || key === 'played') fn({ me: u, p, ev: d || {} }); }
+  return list.map((fn, i) => ({ seat: p, key: `self:${u}:${key}:${i}`, label: `${nameOf(u)}: ${SELF_NAMES[key] || key}`, run: () => { if (isUnit(u) || key === 'played') fn({ me: u, p, ev: d || {} }); } }));
+}
+/** A unit's own triggered abilities of one kind, resolved now in a window of their own (the controller orders several). */
+export function fireSelf(u, key, d) {
+  const items = selfItems(u, key, d);
+  if (items.length > 1) emit(`self:${key}`, d, items); else if (items.length) items[0].run();
 }
 /** Granted abilities for lasting effects: name → fn (filled by cards.js). */
 export const GRANTS = {};

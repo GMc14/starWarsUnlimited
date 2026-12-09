@@ -410,7 +410,7 @@ test('two of one player\'s triggers at once: they choose which resolves next', (
   attack(st, 'AT-ST', 'R2-D2');
   assert.equal(st.g.ask.seat, 0);
   assert.match(ask(st), /which resolves next/);
-  assert.deepEqual(st.g.ask.opts.map(o => o.label), ['General Krell: draw a card (General Krell)', 'Agent Kallus']);
+  assert.deepEqual(st.g.ask.opts.map(o => o.label), ['R2-D2: draw a card (General Krell)', 'Agent Kallus']);
   ans(st, 'Agent Kallus');
   assert.match(ask(st), /Agent Kallus: draw/); ans(st, 'Yes');
   assert.match(ask(st), /General Krell/); ans(st, 'Yes');
@@ -423,6 +423,35 @@ test('General Krell: another friendly unit defeated, you may draw', () => {
   attack(st, 'AT-ST', 'Battlefield Marine');
   assert.match(ask(st), /General Krell/); ans(st, 'Yes');
   assert.equal(st.g.p[0].hand.length, 1);
+});
+
+test('General Krell: units defeated at the same moment as Krell still draw (Forceteki: a gained When Defeated)', () => {
+  const st = table({ 0: { leader: 'Darth Vader', base: 'Command Center', hand: ['Superlaser Blast'], res: 12 }, 1: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['General Krell', 'Battlefield Marine', 'R2-D2'], deck: ['Alliance X-Wing', 'Alliance X-Wing'] } });
+  play(st, 'Superlaser Blast');
+  let draws = 0;
+  for (let k = 0; k < 6 && st.g.ask; k++) {
+    if (/General Krell\): draw/.test(ask(st))) { draws++; ans(st, 'Yes'); } else ans(st, st.g.ask.opts[0].v);
+  }
+  assert.equal(draws, 2, 'the Marine and R2-D2 each draw; Krell himself does not');
+  assert.equal(st.g.p[1].hand.length, 2);
+});
+
+test('General Krell: defeated alone, no draw', () => {
+  const st = table({ 0: { leader: 'Darth Vader', base: 'Command Center', ground: ['AT-ST'] }, 1: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['General Krell'] } });
+  card(uid(st, 'General Krell', 1)).d = 3;
+  attack(st, 'AT-ST', 'General Krell');
+  assert.equal(st.g.ask, null);
+  assert.equal(st.g.p[1].hand.length, 0);
+});
+
+test('Smoke and Cinders: both players choose, then both discard at once (Forceteki DiscardCardsFromHandSystem)', () => {
+  const st = table({ 0: { leader: 'Sabine Wren', base: 'Command Center', hand: ['Smoke and Cinders', 'R2-D2', 'Alliance X-Wing', 'Battlefield Marine', 'Wampa'] }, 1: { leader: 'Darth Vader', base: 'Command Center', hand: ['AT-ST', 'Admiral Motti', 'TIE/ln Fighter', 'Gideon Hask'] } });
+  play(st, 'Smoke and Cinders');
+  for (let k = 0; k < 6 && st.g.ask && st.g.ask.seat === 0; k++) ans(st, st.g.ask.opts[0].v);
+  assert.equal(st.g.ask && st.g.ask.seat, 1, 'Ben chooses next');
+  assert.equal(st.g.p[0].hand.length, 4, 'Ann has not discarded yet');
+  for (let k = 0; k < 6 && st.g.ask; k++) ans(st, st.g.ask.opts[0].v);
+  assert.equal(st.g.p[0].hand.length, 2); assert.equal(st.g.p[1].hand.length, 2);
 });
 
 test('Superlaser Technician: defeated, it may go into play as a ready resource', () => {
@@ -466,6 +495,30 @@ test('Vanquish defeats a non-leader unit; Waylay returns one to hand', () => {
   st.g.act = 0;
   play(st, 'Waylay');
   assert.ok(st.g.p[1].hand.some(u => nameOf(u) === 'Admiral Motti'));
+});
+
+test('one trigger window: When Played, Ambush and other cards\' reactions are ordered by their player (Forceteki AmbushAbility)', () => {
+  const st = table({ 0: { leader: 'Darth Vader', base: 'Command Center', ground: ['Colonel Yularen'], hand: ['Rogue Squadron Skirmisher'], disc: ['Admiral Motti'] }, 1: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['Battlefield Marine'] } });
+  card(st.g.p[0].base).d = 5;
+  play(st, 'Rogue Squadron Skirmisher');
+  const q = st.g.ask;
+  assert.equal(q.seat, 0);
+  assert.deepEqual(q.opts.map(o => o.label), ['Rogue Squadron Skirmisher: When Played', 'Colonel Yularen', 'Rogue Squadron Skirmisher: Ambush']);
+  ans(st, 'Rogue Squadron Skirmisher: Ambush');              // Ambush first, before the When Played
+  ans(st, 'Colonel Yularen');
+  assert.match(ask(st), /Ambush/, 'Ambush resolves first');
+  assert.ok(st.g.p[0].disc.some(u => nameOf(u) === 'Admiral Motti'), 'the When Played has not resolved yet');
+});
+
+test('one trigger window: On Attack and the defender\'s When Attacked; the active player chooses whose resolve first', () => {
+  const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['SOR_056'] }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['SOR_196'] } });
+  card(uid(st, 'Chewbacca', 1)).x = 1;
+  attack(st, 'Bendu', 'Chewbacca');
+  assert.equal(st.g.ask.seat, 0);
+  assert.deepEqual(st.g.ask.opts.map(o => o.label), ['Yours first', "Ben's first"]);
+  ans(st, "Ben's first");
+  const i = st.log.findIndex(l => /Chewbacca readies/.test(l));
+  assert.ok(i >= 0, 'Chewbacca readied');
 });
 
 // ---------------------------------------------------------------------------------------------

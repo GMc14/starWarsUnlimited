@@ -15,7 +15,7 @@ export const tekiLink = path => `https://github.com/SWU-Karabast/forceteki/blob/
 export function guessesMd() {
   const line = (g, n) => {
     const cards = (g.cards || []).map(k => `[${CARDS[k] ? CARDS[k].n : k}](${dbLink(k)})`).join(', ');
-    return `${n}. **${g.what}**: ${g.why}.\n   Look up: ${g.lookUp}.${cards ? `\n   Cards: ${cards}.` : ''}\n   Forceteki: [${g.teki}](${tekiLink(g.teki)}).`;
+    return `${n}. **${g.what}**: ${g.why}.\n   Look up: ${g.lookUp}.${cards ? `\n   Cards: ${cards}.` : ''}\n   Forceteki: ${g.checked ? `${g.checked} ` : ''}([${g.teki}](${tekiLink(g.teki)})).`;
   };
   const general = GUESSES.filter(g => !(g.cards || []).length), cards = GUESSES.filter(g => (g.cards || []).length);
   return [
@@ -30,10 +30,7 @@ export function guessesMd() {
     '',
     ...general.map((g, i) => line(g, i + 1)),
     '',
-    `## Cards (${cards.length})`,
-    '',
-    ...cards.map((g, i) => line(g, i + 1)),
-    '',
+    ...(cards.length ? [`## Cards (${cards.length})`, '', ...cards.map((g, i) => line(g, i + 1)), ''] : ['Every card guess has been settled against Forceteki (2026-12-09).', '']),
   ].join('\n');
 }
 
