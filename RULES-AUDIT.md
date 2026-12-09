@@ -50,6 +50,28 @@ damage, `cards.js` for abilities); tests are the named cases in `rules-test.js`.
 | Triggers resolve after the event; simultaneous ones: the active player chooses whose resolve first, each player picks which of theirs is next (7.6.10, ../common/lib/triggers.js); a unit's own abilities (When Played, On Attack, When Attacked, When Defeated, Ambush) share the window with other cards' reactions, as in Forceteki's TriggerWindowBase | `core.js` `emit`, `selfItems`; `rules.js` `playCard`, `doAttack` | the card cases |
 | When Defeated uses last known information (the controller when it left play) | `core.js` `defeat` | "Superlaser Technician…" |
 
+## Twilight of the Republic (TWI): the rules it brings
+
+Tests are the named cases in `set-tests/twi-test.js`.
+
+| Rule | Code | Test |
+|---|---|---|
+| Exploit N: while playing, defeat up to N of your units, 2 less each; asked as "Trigger Exploit" / "Play without Exploit", and forced (the fewest units that make it affordable) when the resources alone are short (Forceteki ExploitCostAdjuster) | `exploitOf`, `payExploit`, `canPlay` | "Exploit: …" (two cases) |
+| The units defeated by Exploit: their When Defeated and reactions share the card's When Played window (events: after the event resolves) | `core.js` `holdTriggers`; `playCard` | "Exploit's defeats resolve with When Played…" |
+| Coordinate: the ability or keyword is on while its controller has 3 or more units, this one included | `core.js` `coordinated`, `abilOf` (`coord`) | "Coordinate: Echo…", "Ki-Adi-Mundi…" |
+| Battle Droid (1/1) and Clone Trooper (2/2) tokens: enter exhausted unless a card says ready; leave the game when they leave play; never in a deck | `core.js` `createToken`, `moveTo`; `data.js` `deckProblems` | "TWI tokens…", "Tokens leave the game…" |
+| A unit that can attack 2 units: the second defender is any other legal target, the damage is simultaneous, Overwhelm sums the excess (Darth Maul) | `doAttack` | "Darth Maul…" |
+| Enter play as a copy (Clone): printed attributes of the copied unit, plus the Clone trait, not unique; it is Clone again when it leaves | `playCard` (`preEnter`), `core.js` `data`, `traitsOf`, `isUnique`, `moveTo` | "Clone enters play as a copy…" |
+| A double-sided leader (Chancellor Palpatine // Darth Sidious): one side's name, aspects, traits and abilities at a time | `core.js` `data` (`sides`), `abilOf` (`back`) | "Chancellor Palpatine flips…" |
+| Leaders lose their abilities except epic actions and can't gain any (Brain Invaders) | `core.js` `abilLost`, `selfItems` | "Brain Invaders…" |
+| An ability on every unit, enemy units too (Satine Kryze); an action an upgrade gives (Strategic Acumen) | `listAbilities` (`giveAction`) | "Satine Kryze…" |
+| Playing a card from a discard pile for this phase (Aid from the Innocent): once, as the card is a new object after it moves | `exec` `play`, `discPlay` | the random-deck run |
+| An upgrade's host is chosen before its cost is paid (Grievous's Wheel Bike costs less on General Grievous) | `playCard`, `canPlay` | "Grievous's Wheel Bike…" |
+| "Can't be defeated or returned to hand by enemy card abilities" (Shadowed Intentions): the rules' own defeats (0 HP) still happen | `core.js` `immuneNow`, `defeat`, `bounce` | — |
+
+Read from the printed text where Forceteki differs: Sabine Wren, You Can Count On Me deals her 2 damage to "a ground
+unit" (Forceteki: an enemy ground unit).
+
 ## Cards checked against Forceteki
 
 I Am Your Father (the unit's controller says no: the player draws 3), Relentless, Millennium Falcon (pays before the
@@ -69,3 +91,19 @@ cards, so they hold for every later set too).
 | Cards played from the discard pile (fx `playDisc`, a card's own `fromDisc`) | `rules.js` `discPlay`, `legalActions` | "A card may be played from the discard pile…" |
 | "Can't be captured, damaged, or defeated by enemy card abilities": the controller of the ability resolving (core.js `asActor`); combat damage and having no HP left are not abilities | `core.js` `protectedFrom`, `damage`, `defeat`, `capture` | "A unit protected from enemy card abilities…" |
 | "At the start of the regroup phase" (delayed effects, triggers, "you lose the game"); "can't ready"; "loses its current abilities and can't gain abilities"; "when a unit is dealt combat damage"; attacks recorded per phase | `rules.js` `endAction`, `doAttack`; `core.js` `cantReady`, `abilLost`, `calc` | the card cases |
+
+## Legends of the Force mechanics
+
+The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-lof.js`, the test cases in `set-tests/lof-test.js`.
+
+| Rule | Code | Test |
+|---|---|---|
+| The Force token: "the Force is with you" gives a player the token (never a second one); "use the Force" spends it, counts for the phase (Avar Kriss) and is an event ("when you use the Force": Yoda, The Father); "you may use the Force. If you do" asks only a player who has it; action costs { force: 1 } (Forceteki UseTheForceSystem, TheForceIsWithYouSystem) | `core.js` `createForce`, `useForce`, `mayUseForce`, `forceWith`; `rules.js` `abilityUsable`, `useAbility` | "the Force: …", "Mother Talzin …", "Yoda and The Father …" |
+| Hidden: can't be attacked the phase it was played, or (a leader) deployed, unless it has Sentinel (Forceteki HiddenAbility: wasPlayedDeployedOrCreatedThisPhase) | `core.js` `calc`, `enteredThisPhase`; `rules.js` `deployLeader` | "Hidden: …", "Third Sister …" |
+| Force bases ("when a friendly Force unit attacks"), base action abilities (Mystic Monastery, Tomb of Eilram: exhaust a friendly unit as a cost), "when the regroup phase starts" | `rules.js` `listAbilities`, `useAbility`, `endAction` | "the Force bases …", "Temple of Destruction …" |
+| Traits that change (Nameless Terror: enemy units lose Force; Mythosaur: leaders gain Mandalorian; Jedi Trials) | `core.js` `traitsOf` | "Nameless Terror …", "Mythosaur …" |
+| "Can't be exhausted / returned to hand by enemy card abilities" (kw `noEnemyExhaust`, `noEnemyBounce`, judged by the ability's controller, `actor()`) | `core.js` `exhaust`, `bounce` | "Kylo Ren's Lightsaber …", "Mythosaur …" |
+| Damage prevention: constant (`lessDamage`: Malakili), one-time ({ k: 'prevent' }: Shien Flurry); "can't be defeated by having no remaining HP" for a phase (The Tragedy of Plagueis) | `core.js` `damage`, `spared` | "Malakili …", "Shien Flurry …", "The Tragedy of Plagueis …" |
+| Printed power and HP replaced by an upgrade (Size Matters Not); Raid doubled (Marchion Ro); "can't ready" while in space (Leia Organa); moving to the other arena | `core.js` `calc`, `cantReady`, `moveArena` | the card cases |
+| Delayed effects on an event (Premonition of Doom: the next time you take the initiative); the next unit played gains keywords (Third Sister); cards played from the discard pile for free (Sifo-Dyas, through SHD's `discPlay`); a When Played ability used again (Qui-Gon Jinn's Aethersprite); "when you draw this card in the action phase" (Rey); "when a unit attacks and defeats a unit" | `core.js` `emit` (DELAYED), `playedAgain`, `draw`; `rules.js` `playCard`, `doAttack` | the card cases |
+| Upgrade hosts with several words ("a friendly unit", "a Jedi non-Vehicle unit", "a Force unit") | `rules.js` `upgradeHosts` | "upgrade hosts …" |

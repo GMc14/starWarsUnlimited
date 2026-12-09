@@ -623,7 +623,7 @@ E('SHD_109', c => {
   }
 });
 E('SHD_127', c => searchTop(c.p, 10, u => ['Bounty Hunter', 'Item', 'Transport'].some(t => hasTrait(u, t)), 1));
-E('SHD_128', c => { attackWith(c.p, { prompt: 'Attack with a unit (the first of two)' }); const first = G().lastAttacker; attackWith(c.p, { filter: u => u !== first, prompt: 'Attack with another unit' }); });
+E('SHD_128', c => { if (!attackWith(c.p, { prompt: 'Attack with a unit (the first of two)' })) return; const first = G().lastAttacker; attackWith(c.p, { filter: u => u !== first, prompt: 'Attack with another unit' }); });
 E('SHD_129', c => { playFromHand(c.p, { filter: x => data(x).t === 'unit', fx: [{ k: 'kw', kw: { ambush: true }, until: 'phase' }], prompt: 'Play a unit from your hand (it gains Ambush for this phase)' }); });
 E('SHD_130', c => { const t = pick(c, 'Give a unit +4/+4 for this phase', all(), { hint: 'ally' }); if (t !== null) stFx(t, 4, 4); });
 E('SHD_131', c => {

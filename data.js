@@ -79,8 +79,12 @@ export function deckProblems(dk) {
     byName.set(nm, (byName.get(nm) || 0) + k);
   }
   if (missing.length) out.push(`Not in this version yet (later sets come as lobby options): ${missing.join(', ')}.`);
-  if (total < 50) out.push(`The deck has ${total} cards; it needs at least 50.`);
-  for (const [nm, k] of byName) if (k > 3) out.push(`${k} copies of ${nm}: at most 3.`);
+  // "Your minimum deck size is increased by 10 cards" (Data Vault) and the like: the base's REG entry minDeck
+  const min = 50 + (((B && REG.abil[dk.base]) || {}).minDeck || 0);
+  if (total < min) out.push(`The deck has ${total} cards; it needs at least ${min}.`);
+  // "A deck can have up to 15 copies of this card" (Swarming Vulture Droid): REG copies
+  const most = nm => { const d = Object.values(CARDS).find(x => x.n + (x.sub ? `, ${x.sub}` : '') === nm && REG.abil[x.id] && REG.abil[x.id].copies); return d ? REG.abil[d.id].copies : 3; };
+  for (const [nm, k] of byName) if (k > most(nm)) out.push(`${k} copies of ${nm}: at most ${most(nm)}.`);
   return out;
 }
 
@@ -91,5 +95,7 @@ export function deckProblems(dk) {
 export const GUESSES = [
   { what: 'Premier only', why: 'two players, Premier rules; Twin Suns (three or more players) is not here yet (a ticket in the game\'s Linear project)', lookUp: 'CR 12 "Twin Suns"', teki: 'core/Game.ts', checked: 'is two-player too ("TODO TWIN SUNS" in Game.ts): a scope decision' },
   { what: 'Cards you look at', why: 'a card an ability lets you look at in your own deck (Thrawn, a search) stays listed under "You looked at" in your hidden panel until the round ends; cards seen in the other hand stay face up there while they stay in it', lookUp: 'nothing: a reminder on the page, not a rule', teki: 'cards/01_SOR/units/ViperProbeDroid.ts', checked: 'shows the hand once and keeps no list: this reminder is the page\'s own' },
+  { what: 'Chancellor Palpatine // Darth Sidious: each side\'s traits', cards: ['TWI_017'], why: 'the card data lists both sides\' traits together (Force, Separatist, Sith, Republic, Official); here the Palpatine side is Republic, Official and the Sidious side Force, Separatist, Sith, as the printed sides show', lookUp: 'the printed card, both faces', teki: 'core/card/DoubleSidedLeaderCard.ts', checked: 'Forceteki keeps a trait list per side (getPrintedTraits: printedTraits or backsidePrintedTraits), from card data this version does not have; which trait sits on which side is read from the faces\' names' },
+  { what: '"When you use the Force" triggers', why: 'they resolve at once, inside the ability that used the Force (Yoda, The Father, Avar Kriss\'s count), as this engine resolves every trigger; the rules wait until that ability has resolved', lookUp: 'CR 7.6 (when triggered abilities resolve)', teki: 'gameSystems/UseTheForceSystem.ts', checked: 'emits onForceUsed as an event of the ability\'s own window', cards: ['LOF_101', 'LOF_260'] },
   { what: 'Bots', why: 'the medium bot plays by rules of thumb (keep the hand, play the most expensive card it can, deploy its leader at once, attack what it can defeat, else the base); the easy bot answers at random. No tuning', lookUp: 'nothing: bot behaviour, not a rule', teki: 'core/Game.ts', checked: 'has no bots to compare with' },
 ];
