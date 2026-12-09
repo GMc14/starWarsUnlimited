@@ -79,8 +79,12 @@ export function deckProblems(dk) {
     byName.set(nm, (byName.get(nm) || 0) + k);
   }
   if (missing.length) out.push(`Not in this version yet (later sets come as lobby options): ${missing.join(', ')}.`);
-  if (total < 50) out.push(`The deck has ${total} cards; it needs at least 50.`);
-  for (const [nm, k] of byName) if (k > 3) out.push(`${k} copies of ${nm}: at most 3.`);
+  // "Your minimum deck size is increased by 10 cards" (Data Vault) and the like: the base's REG entry minDeck
+  const min = 50 + (((B && REG.abil[dk.base]) || {}).minDeck || 0);
+  if (total < min) out.push(`The deck has ${total} cards; it needs at least ${min}.`);
+  // "A deck can have up to 15 copies of this card" (Swarming Vulture Droid): REG copies
+  const most = nm => { const d = Object.values(CARDS).find(x => x.n + (x.sub ? `, ${x.sub}` : '') === nm && REG.abil[x.id] && REG.abil[x.id].copies); return d ? REG.abil[d.id].copies : 3; };
+  for (const [nm, k] of byName) if (k > most(nm)) out.push(`${k} copies of ${nm}: at most ${most(nm)}.`);
   return out;
 }
 

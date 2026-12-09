@@ -1,5 +1,5 @@
 /** cards-data.js — the cards of the sets in play, written by swu-data.mjs from SWU-DB (npm run data). Do not edit by hand. */
-/** Keyed `<set>_<number>`. t: unit | leader | base | event | upgrade | token. asp: aspects. tr: traits. ar: arenas. p/hp: power and HP (a leader's are its unit side). u: unique. epic: a leader's epic action. back: a leader's unit side text. */
+/** Keyed `<set>_<number>`. t: unit | leader | base | event | upgrade | token. asp: aspects. tr: traits. ar: arenas. p/hp: power and HP (a leader's are its unit side). up: [power, HP] as an upgrade (Piloting, a pilot leader). u: unique. epic: a leader's epic action. back: a leader's unit side text. */
 export const SETS = [["SOR","Spark of Rebellion"],["SHD","Shadows of the Galaxy"],["TWI","Twilight of the Republic"],["JTL","Jump to Lightspeed"],["LOF","Legends of the Force"],["IBH","Intro Battle: Hoth"],["SEC","Secrets of Power"],["LAW","A Lawless Time"],["TS26","Twin Suns 2026"],["ASH","Ashes of the Empire"],["HMW","Homeworlds"],["IC27","Icons 2027"]];
 export const PLAYABLE = ["SOR","LOF"];
 export const CARDS = {
