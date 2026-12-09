@@ -9,7 +9,7 @@
  * (a target, "you may…") lights the cards that answer it, or gives buttons. Every card explains itself on hover or tap.
  */
 import rules, { legalCheck, secrets, newPh, listAbilities } from './rules.js';
-import { enter, card, data, power, maxHp, kwOf, baseLeft, baseHp, readyRes, isUnit, nameOf, CARDS } from './core.js';
+import { enter, card, data, power, maxHp, kwOf, baseLeft, baseHp, readyRes, isUnit, nameOf, CARDS, bountiesOf, capturedBy } from './core.js';
 import { GUESSES, deckProblems, decodeDeck, encodeDeck, parseSwuDb } from './data.js';
 import { REAL_ART } from './art-list.js';
 import { cardNames, createPlayback } from '../common/cards/playback.js?v=20261208';
@@ -87,6 +87,10 @@ function cardInfo(id, u = -1) {
     const ks = Object.entries(kw).filter(([k]) => KW_HELP[k]).map(([k, v]) => KW_HELP[k].replace(' N', typeof v === 'number' ? ` ${v}` : ''));
     if (ks.length) h += `<br>${ks.map(esc).join('<br>')}`;
     if (c.ups.length) h += `<br>Upgrades: ${c.ups.map(x => esc(nameOf(x))).join(', ')}`;
+    const bs = bountiesOf(u);
+    if (bs.length) h += `<br>${bs.map(b => `Bounty: ${esc(b.label)}`).join('<br>')} (when it is defeated or captured, its opponent may collect it)`;
+    const cap = capturedBy(u);
+    if (cap.length) h += `<br>Guarding (captured): ${cap.map(x => esc(nameOf(x))).join(', ')}. They are rescued when this unit leaves play.`;
   }
   return h + `<br><a href="${dbUrl(id)}" target="_blank" rel="noopener">${id.replace('_', ' ')} on SWU-DB ↗</a>`;
 }
@@ -100,7 +104,8 @@ function cardHtml(o) {
   const wide = d.t === 'leader' && !(c && c.dep) || d.t === 'base';
   const stats = inPlay ? `<span class="sw-pw">${power(u)}</span><span class="sw-hp">${maxHp(u) - c.d}</span>` : d.t === 'unit' || (d.t === 'leader' && c && c.dep) ? `<span class="sw-pw">${d.p}</span><span class="sw-hp">${d.hp}</span>` : d.t === 'base' ? `<span class="sw-hp">${c ? d.hp - c.d : d.hp}</span>` : d.t === 'upgrade' && (d.p || d.hp) ? `<span class="sw-pw">+${d.p || 0}</span><span class="sw-hp">+${d.hp || 0}</span>` : '';
   const toks = c && inPlay ? `${c.sh ? `<span class="sw-tok sw-sh" title="Shield tokens">🛡${c.sh > 1 ? c.sh : ''}</span>` : ''}${c.ex ? `<span class="sw-tok sw-xp" title="Experience tokens">✦${c.ex}</span>` : ''}${c.d ? `<span class="sw-tok sw-dmg" title="Damage">${c.d}</span>` : ''}` : '';
-  const ups = c && c.ups && c.ups.length ? `<div class="sw-ups">${c.ups.map(x => `<span class="sw-up" ${helpData(cardInfo(card(x).id))}>${esc(nameOf(x))}</span>`).join('')}</div>` : '';
+  const capt = c && inPlay ? capturedBy(u) : [];
+  const ups = (c && c.ups && c.ups.length) || capt.length ? `<div class="sw-ups">${c.ups.map(x => `<span class="sw-up" ${helpData(cardInfo(card(x).id))}>${esc(nameOf(x))}</span>`).join('')}${capt.map(x => `<span class="sw-up sw-cap" ${helpData(`Captured, guarded by ${esc(nameOf(u))}: rescued when it leaves play.<hr>${cardInfo(card(x).id)}`)}>⛓ ${esc(nameOf(x))}</span>`).join('')}</div>` : '';
   const cost = d.t !== 'base' && d.t !== 'leader' && d.cost !== undefined ? `<span class="sw-cost">${d.cost}</span>` : '';
   const kw = inPlay ? Object.keys(kwOf(u)).filter(k => KW_HELP[k]).map(k => k[0].toUpperCase() + k.slice(1, 4)).join(' ') : '';
   return `<div class="sw-card sw-t-${d.t}${wide ? ' sw-wide' : ''}${c && c.x ? ' sw-ex' : ''} ${o.cls || ''}" ${o.attrs || ''} data-card="${esc(id)}" ${helpData(cardInfo(id, u))}>`
@@ -187,7 +192,7 @@ function litMap(st, ctx) {
     sel = -1; lit.clear();
   }
   for (const a of legal) {
-    if (a.t === 'play' && a.alt === undefined) {
+    if (a.t === 'play' && a.alt === undefined && !a.smug && !a.disc) {
       if (a.to !== undefined) lit.set(a.card, { cls: 'sw-can', tip: `Play ${nameOf(a.card)}: then choose the unit it attaches to`, fn: () => { sel = a.card; ctx.redraw(); } });
       else lit.set(a.card, { cls: 'sw-can', tip: `Play ${nameOf(a.card)}`, fn: send(a) });
     } else if (a.t === 'attack' && !lit.has(a.unit)) lit.set(a.unit, { cls: 'sw-can', tip: `Attack with ${nameOf(a.unit)}: then choose what it attacks`, fn: () => { sel = a.unit; ctx.redraw(); } });
@@ -285,6 +290,8 @@ function controls(st, ctx) {
   const out = [];
   if (sel >= 0) out.push({ label: 'Cancel', onClick: c => { sel = -1; c.redraw(); } });
   for (const a of legal.filter(x => x.t === 'play' && x.alt !== undefined)) out.push({ label: `Play ${nameOf(a.card)} by discarding ${nameOf(a.alt)}`, action: a });
+  // Smuggle (a resource played for its smuggle cost) and cards played from the discard pile: buttons, one per host for an upgrade
+  for (const a of legal.filter(x => x.t === 'play' && (x.smug || x.disc))) out.push({ label: `${a.smug ? 'Smuggle' : 'Play from your discard pile:'} ${nameOf(a.card)}${a.to !== undefined ? ` onto ${nameOf(a.to)}` : ''}${a.smug > 1 ? ` (smuggle cost ${a.smug})` : ''}`, action: a, cls: 'sw-btn-act' });
   const abil = legal.filter(a => a.t === 'ability');
   if (abil.length) {
     const named = listAbilities(ctx.seat);

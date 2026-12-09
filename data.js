@@ -67,8 +67,8 @@ export const implemented = id => { const d = CARDS[id]; return !!d && (!!REG.abi
 export function deckProblems(dk) {
   const out = [];
   const L = CARDS[dk.leader], B = CARDS[dk.base];
-  if (!L || L.t !== 'leader') out.push(`The leader (${dk.leader}) is not a Spark of Rebellion leader.`);
-  if (!B || B.t !== 'base') out.push(`The base (${dk.base}) is not a Spark of Rebellion base.`);
+  if (!L || L.t !== 'leader') out.push(`The leader (${dk.leader}) is not a leader in this version.`);
+  if (!B || B.t !== 'base') out.push(`The base (${dk.base}) is not a base in this version.`);
   let total = 0; const byName = new Map(); const missing = [];
   for (const [id, k] of Object.entries(dk.deck || {})) {
     const d = CARDS[id];

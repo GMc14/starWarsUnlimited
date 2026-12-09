@@ -55,3 +55,17 @@ damage, `cards.js` for abilities); tests are the named cases in `rules-test.js`.
 I Am Your Father (the unit's controller says no: the player draws 3), Relentless, Millennium Falcon (pays before the
 ready step), Snapshot Reflexes (an upgrade), General Krell (a gained When Defeated: units defeated with him still draw), Smoke and Cinders (both choose, then discard together), Regional Governor and Chimaera (every non-leader, non-base, non-token name), Boba Fett's leader (your own
 resources), Strafing Gunship (Sentinel per its own arena).
+
+## Shadows of the Galaxy mechanics (CR 7.5, 8)
+
+The engine part of each is in `core.js` / `rules.js`; the test cases are in `set-tests/shd-test.js` (made-up test
+cards, so they hold for every later set too).
+
+| Rule | Code | Test |
+|---|---|---|
+| Bounty: when the unit is defeated or captured, the opponent of its controller may collect it (optional, CR 7.5.13.E); printed, gained from upgrades (grant.bounty) and lasting effects; a unit that lost its abilities has none; "bounty collected" is an event (Bossk) | `core.js` `bountiesOf`, `collectBounty`, `defeat`, `capture` | "Bounty: …" |
+| Capture: a non-leader unit leaves play (upgrades defeated, tokens and damage gone) and is guarded by the captor; when the guard leaves play its captured cards are rescued: they enter play exhausted under their owner's control (Forceteki CaptureSystem, RescueSystem) | `core.js` `capture`, `leavePlay`, `rescue` | "Capture: …", "Rescue: …" |
+| Smuggle: a resource with Smuggle may be played for its smuggle cost (aspect penalty from the cost's own icons, plus any extra cost); it pays first, and the top card of the deck replaces it, exhausted (Forceteki PlayCardAction) | `rules.js` `printedSmuggle`, `smuggleOpts`, `paySmuggle`, `playCost`, `legalActions` | "Smuggle: …" |
+| Cards played from the discard pile (fx `playDisc`, a card's own `fromDisc`) | `rules.js` `discPlay`, `legalActions` | "A card may be played from the discard pile…" |
+| "Can't be captured, damaged, or defeated by enemy card abilities": the controller of the ability resolving (core.js `asActor`); combat damage and having no HP left are not abilities | `core.js` `protectedFrom`, `damage`, `defeat`, `capture` | "A unit protected from enemy card abilities…" |
+| "At the start of the regroup phase" (delayed effects, triggers, "you lose the game"); "can't ready"; "loses its current abilities and can't gain abilities"; "when a unit is dealt combat damage"; attacks recorded per phase | `rules.js` `endAction`, `doAttack`; `core.js` `cantReady`, `abilLost`, `calc` | the card cases |
