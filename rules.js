@@ -20,6 +20,7 @@ import { deckFor, DECK_TILES, SAMPLE_KEYS } from './data.js';
 import './cards.js';
 // later sets, in release order: one file each (cards-shd.js, cards-twi.js, …), registered after Spark of Rebellion
 import './cards-lof.js';
+import './cards-ibh.js';
 
 import { botMove } from './bot.js';
 

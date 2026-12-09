@@ -85,3 +85,10 @@ The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-lo
 | Printed power and HP replaced by an upgrade (Size Matters Not); Raid doubled (Marchion Ro); "can't ready" while in space (Leia Organa); moving to the other arena | `core.js` `calc`, `cantReady`, `moveArena` | the card cases |
 | Delayed effects on an event (Premonition of Doom: the next time you take the initiative); the next unit played gains keywords (Third Sister); cards played from the discard pile for free (Sifo-Dyas, through SHD's `discPlay`); a When Played ability used again (Qui-Gon Jinn's Aethersprite); "when you draw this card in the action phase" (Rey); "when a unit attacks and defeats a unit" | `core.js` `emit` (DELAYED), `playedAgain`, `draw`; `rules.js` `playCard`, `doAttack` | the card cases |
 | Upgrade hosts with several words ("a friendly unit", "a Jedi non-Vehicle unit", "a Force unit") | `rules.js` `upgradeHosts` | "upgrade hosts …" |
+
+## Intro Battle: Hoth
+
+No new rule: every card uses the engine as it was. Checked against Forceteki (server/game/cards/06_IBH): "if you control
+a <aspect> unit" counts the unit itself (hasSomeArenaUnit); Leia Organa's On Attack and I'll Cover For You take exactly
+two units when there are two (TargetMode.ExactlyVariable); Watch This exhausts only enemy units in the returned unit's
+arena; You Have Failed Me readies only if the defeat happened (ifYouDo). Tests: `set-tests/ibh-test.js`.

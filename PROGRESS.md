@@ -31,6 +31,11 @@
   file; Guardian of the Whills reuses SOR's entry), the Force token and "use the Force", Hidden, and the engine pieces
   the set needed (RULES-AUDIT.md). 34 LOF cases in `set-tests/lof-test.js`, including bot games with random LOF decks;
   a 150-game random LOF deck stress run found no errors. No official LOF starter deck is known, so no new lobby tile.
+- 2026-12-10: Intro Battle: Hoth (IBH) playable: all 104 cards (`cards-ibh.js`, each written from its Forceteki file). The
+  set is two fixed decks, now lobby tiles: Leia Organa (IBH_001–052) and Darth Vader (IBH_053–104). Most cards are
+  printed two or three times in the set; repeats reuse the first printing's entry, and no card reprints an earlier set.
+  No new mechanic. SWU-DB numbers IBH cards 1–104, so `swu-data.mjs` pads every id to three digits (IBH_001). 22 IBH
+  cases in `set-tests/ibh-test.js`; the bot matches now include both Hoth decks.
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.

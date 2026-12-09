@@ -5,10 +5,13 @@
  */
 import { CARDS, REG, KW_ONLY } from './core.js';
 
-/** Spark of Rebellion two-player starter decks (Luke Skywalker vs Darth Vader), as printed. */
+/** The two-player starter decks, as printed: Spark of Rebellion (Luke Skywalker vs Darth Vader) and Intro Battle: Hoth (Leia Organa vs Darth Vader). */
 export const STARTERS = {
     luke: { leader: 'SOR_005', base: 'SOR_029', deck: {'SOR_218': 2, 'SOR_195': 1, 'SOR_059': 1, 'SOR_194': 1, 'SOR_046': 3, 'SOR_239': 1, 'SOR_066': 1, 'SOR_198': 1, 'SOR_063': 1, 'SOR_240': 3, 'SOR_220': 2, 'SOR_196': 1, 'SOR_045': 1, 'SOR_222': 2, 'SOR_078': 3, 'SOR_242': 1, 'SOR_069': 1, 'SOR_237': 3, 'SOR_217': 1, 'SOR_049': 1, 'SOR_189': 3, 'SOR_241': 1, 'SOR_053': 3, 'SOR_244': 1, 'SOR_044': 2, 'SOR_236': 3, 'SOR_238': 3, 'SOR_048': 1, 'SOR_074': 2} },
     vader: { leader: 'SOR_010', base: 'SOR_023', deck: {'SOR_128': 3, 'SOR_226': 3, 'SOR_129': 1, 'SOR_079': 1, 'SOR_130': 2, 'SOR_227': 2, 'SOR_228': 2, 'SOR_229': 3, 'SOR_230': 1, 'SOR_083': 3, 'SOR_084': 3, 'SOR_232': 2, 'SOR_088': 1, 'SOR_135': 1, 'SOR_225': 2, 'SOR_132': 3, 'SOR_231': 1, 'SOR_086': 1, 'SOR_089': 1, 'SOR_123': 1, 'SOR_139': 1, 'SOR_233': 3, 'SOR_172': 3, 'SOR_126': 1, 'SOR_234': 1, 'SOR_092': 1, 'SOR_136': 3} },
+    // Intro Battle: Hoth's two fixed decks: every card of the set once, IBH_001–052 for Leia Organa, IBH_053–104 for Darth Vader
+    hothLeia: { leader: 'IBH_001', base: 'IBH_002', deck: {'IBH_003': 1, 'IBH_004': 1, 'IBH_005': 1, 'IBH_006': 1, 'IBH_007': 1, 'IBH_008': 1, 'IBH_009': 1, 'IBH_010': 1, 'IBH_011': 1, 'IBH_012': 1, 'IBH_013': 1, 'IBH_014': 1, 'IBH_015': 1, 'IBH_016': 1, 'IBH_017': 1, 'IBH_018': 1, 'IBH_019': 1, 'IBH_020': 1, 'IBH_021': 1, 'IBH_022': 1, 'IBH_023': 1, 'IBH_024': 1, 'IBH_025': 1, 'IBH_026': 1, 'IBH_027': 1, 'IBH_028': 1, 'IBH_029': 1, 'IBH_030': 1, 'IBH_031': 1, 'IBH_032': 1, 'IBH_033': 1, 'IBH_034': 1, 'IBH_035': 1, 'IBH_036': 1, 'IBH_037': 1, 'IBH_038': 1, 'IBH_039': 1, 'IBH_040': 1, 'IBH_041': 1, 'IBH_042': 1, 'IBH_043': 1, 'IBH_044': 1, 'IBH_045': 1, 'IBH_046': 1, 'IBH_047': 1, 'IBH_048': 1, 'IBH_049': 1, 'IBH_050': 1, 'IBH_051': 1, 'IBH_052': 1} },
+    hothVader: { leader: 'IBH_053', base: 'IBH_054', deck: {'IBH_055': 1, 'IBH_056': 1, 'IBH_057': 1, 'IBH_058': 1, 'IBH_059': 1, 'IBH_060': 1, 'IBH_061': 1, 'IBH_062': 1, 'IBH_063': 1, 'IBH_064': 1, 'IBH_065': 1, 'IBH_066': 1, 'IBH_067': 1, 'IBH_068': 1, 'IBH_069': 1, 'IBH_070': 1, 'IBH_071': 1, 'IBH_072': 1, 'IBH_073': 1, 'IBH_074': 1, 'IBH_075': 1, 'IBH_076': 1, 'IBH_077': 1, 'IBH_078': 1, 'IBH_079': 1, 'IBH_080': 1, 'IBH_081': 1, 'IBH_082': 1, 'IBH_083': 1, 'IBH_084': 1, 'IBH_085': 1, 'IBH_086': 1, 'IBH_087': 1, 'IBH_088': 1, 'IBH_089': 1, 'IBH_090': 1, 'IBH_091': 1, 'IBH_092': 1, 'IBH_093': 1, 'IBH_094': 1, 'IBH_095': 1, 'IBH_096': 1, 'IBH_097': 1, 'IBH_098': 1, 'IBH_099': 1, 'IBH_100': 1, 'IBH_101': 1, 'IBH_102': 1, 'IBH_103': 1, 'IBH_104': 1} },
   };
 /** Sample built decks from Spark of Rebellion alone. */
 export const SAMPLES = {
@@ -20,6 +23,8 @@ const DECKS = { ...STARTERS, ...SAMPLES };
 const NAMES = {
   luke: ['Starter: Luke Skywalker', 'The two-player starter deck: Luke Skywalker, Administrator\'s Tower, Vigilance, Cunning and Heroism. Rebels, shields and the Millennium Falcon.', '🟦'],
   vader: ['Starter: Darth Vader', 'The two-player starter deck: Darth Vader, Command Center, Aggression, Command and Villainy. Stormtroopers, TIE fighters and I Am Your Father.', '🟥'],
+  hothLeia: ['Intro Battle: Hoth: Leia Organa', 'The Intro Battle: Hoth deck: Leia Organa and Echo Caverns, Command, Cunning and Heroism. Rebels defending Echo Base, the Millennium Falcon and an Ion Cannon.', '🟦'],
+  hothVader: ['Intro Battle: Hoth: Darth Vader', 'The Intro Battle: Hoth deck: Darth Vader and Forward Command Post, Aggression, Vigilance and Villainy. Snowtroopers, AT-ATs and the Avenger.', '🟥'],
   sabine: ['Sample: Sabine Wren aggro', 'A built deck: Sabine Wren and Kestro City, cheap Aggression and Heroism units that hit the base early and often.', '🟧'],
   boba: ['Sample: Boba Fett cunning', 'A built deck: Boba Fett and Jedha City, bounty hunters, tricks and exhausting the opponent\'s units.', '🟨'],
   tarkin: ['Sample: Grand Moff Tarkin command', 'A built deck: Grand Moff Tarkin and Echo Base, Imperial troopers that grow with Experience tokens and resources.', '🟩'],
