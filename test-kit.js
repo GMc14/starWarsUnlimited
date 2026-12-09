@@ -24,7 +24,7 @@ const FILLER = id('Underworld Thug');
 /**
  * A table set up by hand, in round 1 of the action phase with Ann (seat 0) to act and holding the initiative.
  * spec: { 0: { leader, base, ground, space, hand, deck, res (number of ready resources), disc }, 1: { … } }; cards by name
- * (or [name, type]); units come in ready.
+ * (or [name, type], or an id such as 'TWI_138' when a later set reuses a name); units come in ready.
  */
 function table(spec = {}) {
   const st = newMatch(game, { seats, seed: 5, options: { deck0: 'luke', deck1: 'vader' } });
@@ -35,7 +35,7 @@ function table(spec = {}) {
   for (const p of [0, 1]) {
     const s = spec[p] || {}, z = g.p[p];
     for (const k of ['hand', 'ground', 'space', 'res', 'disc']) z[k] = [];
-    const mk = (nm, zone) => { const u = newCard(Array.isArray(nm) ? id(...nm) : nm.startsWith('SOR_') ? nm : id(nm), p); g.c[u].z = zone; g.c[u].ent = 0; return u; };
+    const mk = (nm, zone) => { const u = newCard(Array.isArray(nm) ? id(...nm) : /^[A-Z]{3}_\w+$/.test(nm) ? nm : id(nm), p); g.c[u].z = zone; g.c[u].ent = 0; return u; };
     if (s.leader) { const u = mk([s.leader, 'leader'], 'lead'); z.lead = u; z.ldr = u; }
     if (s.base) { const u = mk([s.base, 'base'], 'base'); z.base = u; }
     for (const nm of s.ground || []) { const u = mk(nm, 'ground'); z.ground.push(u); }

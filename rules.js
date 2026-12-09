@@ -17,6 +17,7 @@ import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS } from './data.js';
 import './cards.js';
 // later sets, in release order: one file each (cards-shd.js, cards-twi.js, …), registered after Spark of Rebellion
+import './cards-twi.js';
 
 import { botMove } from './bot.js';
 
@@ -88,10 +89,11 @@ export function pay(p, n) {
 export function canPlay(p, u, o = {}) {
   const d = data(u);
   if (d.t === 'leader' || d.t === 'base') return false;
-  if (readyRes(p).length < playCost(p, u, o) - exploitMax(p, u, o)) return false;
   if (units(other(p)).some(x => card(x).named === d.n && !abilLost(x))) return false;
-  if (d.t === 'upgrade' && !upgradeHosts(p, u).length) return false;
-  return true;
+  const afford = to => readyRes(p).length >= playCost(p, u, { ...o, ...(to !== undefined ? { to } : {}) }) - exploitMax(p, u, o);
+  // an upgrade's cost can depend on its host (Grievous's Wheel Bike): playable when some host is affordable
+  if (d.t === 'upgrade') return (o.to !== undefined ? [o.to] : upgradeHosts(p, u)).some(afford);
+  return afford();
 }
 /** Units an upgrade may attach to ("Attach to a non-VEHICLE unit" etc.). */
 export function upgradeHosts(p, u) {
@@ -108,6 +110,8 @@ export function upgradeHosts(p, u) {
 /** Play card u from p's hand (or elsewhere with o.from): o = { free, reduce, ready, to, alt, noPenalty }. */
 export function playCard(p, u, o = {}) {
   const d = data(u);
+  // an upgrade's host is chosen first: its cost can depend on it (Grievous's Wheel Bike)
+  if (d.t === 'upgrade' && o.to === undefined) o = { ...o, to: pickUnit(p, `Attach ${d.n} to`, upgradeHosts(p, u), { hint: 'ally' }) };
   let cost = playCost(p, u, o);
   const ex = payExploit(p, u, o, cost);
   cost = Math.max(0, cost - 2 * ex.n);
@@ -131,7 +135,9 @@ export function playCard(p, u, o = {}) {
     emit('played', info, ex.held);
     sweep();
   } else if (d.t === 'unit') {
-    moveTo(u, d.ar[0], p);
+    const pre = abilOf(u).preEnter;   // "enter play as a copy of …" (Clone): decided before it enters
+    if (pre) as(u, p, () => pre({ me: u, p, ev: o }));
+    moveTo(u, data(u).ar[0], p);
     const c = g.c[u]; c.ent = g.round;
     if (!(o.ready || abilOf(u).entersReady)) c.x = 1;
     if (o.fx) for (const f of o.fx) addFx({ ...f, u });
@@ -142,9 +148,7 @@ export function playCard(p, u, o = {}) {
     emit('played', info, own);
     sweep();
   } else if (d.t === 'upgrade') {
-    const hosts = upgradeHosts(p, u);
-    const host0 = hosts;
-    let host = o.to !== undefined ? o.to : pickUnit(p, `Attach ${d.n} to`, hosts, { hint: 'ally' });
+    const host = o.to;
     attach(u, host, p);
     emit('played', { ...info, host }, ex.held);
     sweep();
@@ -154,7 +158,8 @@ export function playCard(p, u, o = {}) {
 const discPlay = (p, u) => G().fx.find(f => f.k === 'playFromDisc' && f.p === p && f.u === u && card(u).z === 'disc');
 function consumeCostFx(p, u) {
   const g = G();
-  g.fx = g.fx.filter(f => !(f.k === 'cost' && f.p === p && f.once && costReq(f.req, u)));
+  for (const f of g.fx) if (f.k === 'cost' && f.p === p && f.left && costReq(f.req, u)) f.left--;   // "each of the next 3 … cards"
+  g.fx = g.fx.filter(f => !(f.k === 'cost' && f.p === p && ((f.once && costReq(f.req, u)) || f.left === 0)));
 }
 export function attach(u, host, p) {
   const g = G();
@@ -198,7 +203,7 @@ const pickTarget = (p, u, ts) => {
   const v = ask1(p, `${nameOf(u)} attacks:`, ts.map(t => t === 'base' ? { v: 'base', label: `${seatName(other(p))}'s base` } : { v: `c${t}`, u: t, label: nameOf(t) }), { hint: 'foe' });
   return v === 'base' ? 'base' : Number(v.slice(1));
 };
-export const canAttack = (u, o = {}) => isUnit(u) && (o.any || !card(u).x) && !abilBlocksAttack(u) && attackTargets(u, o).length > 0;
+export const canAttack = (u, o = {}) => isUnit(u) && (o.any || !card(u).x) && !abilBlocksAttack(u) && !G().fx.some(f => f.k === 'noAttack' && f.u === u) && attackTargets(u, o).length > 0;
 const abilBlocksAttack = u => sources().some(s => abilOf(s).cantAttack && abilOf(s).cantAttack(s, u));
 /** "Attack with a unit": the player picks the attacker and its target; returns false when nothing can attack. */
 export function attackWith(p, o = {}) {
@@ -208,7 +213,7 @@ export function attackWith(p, o = {}) {
   if (u === null) return false;
   const ts = attackTargets(u, o);
   const t = pickTarget(p, u, ts);
-  doAttack(u, t, { ...o, p: (o.p || 0) + (o.bonusFn ? o.bonusFn(u) : 0) });
+  doAttack(u, t, { ...o, p: (o.p || 0) + (o.bonusFn ? o.bonusFn(u) : 0) + (o.bonusT ? o.bonusT(u, t) : 0), ...(o.kwFn ? { kw: { ...(o.kw || {}), ...o.kwFn(u, t) } } : {}) });
   return true;
 }
 /** Resolve one attack (rules 6.3): exhaust, begin, combat damage, end. o: { p, kw, first, defeatSelf, sab, noBase }. */
@@ -224,6 +229,7 @@ export function doAttack(u, t, o = {}) {
   g.atk = { u, t, ...(t2 !== undefined ? { t2 } : {}), o: Object.fromEntries(Object.entries(o).filter(([k, v]) => ['p', 'kw', 'first', 'defeatSelf', 'sab', 'noBase', 'dp'].includes(k) && v !== undefined)) };
   g.lastAttacker = u;
   ph().attacked.push(u);
+  (ph().attackers = ph().attackers || []).push({ u, p, sep: hasTrait(u, 'Separatist') });
   exhaust(u);
   say(`${nameOf(u)} attacks ${t === 'base' ? `${seatName(q)}'s base` : nameOf(t)}${t2 !== undefined ? ` and ${nameOf(t2)}` : ''}`);
   const k = kwOf(u);
@@ -437,7 +443,7 @@ function exec(a) {
       }
       break;
     }
-    case 'play': { g.prevPass = 0; const f = discPlay(p, a.card); playCard(p, a.card, { to: a.to, alt: a.alt, ...(f ? { reduce: f.n } : {}) }); rotate(); break; }
+    case 'play': { g.prevPass = 0; const f = discPlay(p, a.card); if (f) g.fx = g.fx.filter(x => x !== f);   /* once: the card is a new object after it moves */ playCard(p, a.card, { to: a.to, alt: a.alt, ...(f ? { reduce: f.n } : {}) }); rotate(); break; }
     case 'attack': g.prevPass = 0; doAttack(a.unit, a.target === 'base' ? 'base' : Number(a.target), {}); rotate(); break;
     case 'ability': g.prevPass = 0; useAbility(p, a.id); rotate(); break;
     case 'init': {

@@ -17,4 +17,9 @@ rulings) and the Comprehensive Rules, change the code if needed, and take the en
    Look up: nothing: bot behaviour, not a rule.
    Forceteki: has no bots to compare with ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
 
-Every card guess has been settled against Forceteki (2026-12-09).
+## Cards (1)
+
+1. **Chancellor Palpatine // Darth Sidious: each side's traits**: the card data lists both sides' traits together (Force, Separatist, Sith, Republic, Official); here the Palpatine side is Republic, Official and the Sidious side Force, Separatist, Sith, as the printed sides show.
+   Look up: the printed card, both faces.
+   Cards: [Chancellor Palpatine // Darth Sidious](https://swudb.com/card/TWI/017).
+   Forceteki: Forceteki keeps a trait list per side (getPrintedTraits: printedTraits or backsidePrintedTraits), from card data this version does not have; which trait sits on which side is read from the faces' names ([core/card/DoubleSidedLeaderCard.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/card/DoubleSidedLeaderCard.ts)).

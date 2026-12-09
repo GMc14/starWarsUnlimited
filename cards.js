@@ -41,7 +41,7 @@ import {
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS, seatName,
   KW_ONLY,
 } from './core.js';
-import { attackWith, playCard, canPlay, doAttack, attackTargets, deployLeader, pay } from './rules.js';
+import { attackWith, playCard, canPlay, doAttack, attackTargets, deployLeader, pay, canAttack } from './rules.js';
 
 const A = REG.abil;
 const opp = c => other(c.p);
@@ -389,7 +389,7 @@ E('SOR_055', c => {
   giveExp(t, 2); if (hasForce(c.p)) giveShield(t);
   if (canAttackU(t) && yn(c.p, `Attack with ${nameOf(t)}?`)) attackWith(c.p, { filter: u => u === t });
 });
-const canAttackU = u => isUnit(u) && !card(u).x && attackTargets(u).length > 0;
+const canAttackU = u => canAttack(u);
 E('SOR_058', c => chooseTwo(c, [
   ['Discard 6 cards from an opponent\'s deck', () => { const d = discardTop(opp(c), 6); say(`${d.length} cards are discarded from ${seatName(opp(c))}'s deck`); }],
   ['Heal 5 damage from a base', () => { const t = pickUnitOrBase(c.p, 'Heal 5 damage from a base', [], { hint: 'heal' }); if (t !== null) healBase(Number(t.slice(1)), 5); }],
