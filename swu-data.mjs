@@ -35,8 +35,8 @@ export function record(c) {
   const r = { id: `${c.Set}_${c.Number}`, n: c.Name, t: TYPES[c.Type] || c.Type.toLowerCase() };
   if (c.Subtitle) r.sub = c.Subtitle;
   if (c.Unique) r.u = 1;
-  // SWU-DB files Snapshot Reflexes (an upgrade, as Forceteki has it) under Event; Legends of the Force's Learned events
-  // (Niman Strike, Three Lessons, …) are events, and their text never names an attached unit
+  // SWU-DB files Snapshot Reflexes (an upgrade, as Forceteki has it) under Event; Encouraging Leadership (TWI) and
+  // Legends of the Force's Learned events (Niman Strike, Three Lessons, …) are real events: their text never names an attached unit
   if (r.t === 'event' && (c.Traits || []).some(x => /^learned$/i.test(x)) && /attached unit/i.test(plain(c.FrontText))) r.t = 'upgrade';
   r.asp = c.Aspects || [];
   if (c.Traits && c.Traits.length) r.tr = c.Traits.map(s => s.toLowerCase().replace(/(^|\s)\w/g, m => m.toUpperCase()));
@@ -60,6 +60,7 @@ export const CROP = {
   event: [0.08, 0.52, 0.94, 0.92],
   leader: [0.07, 0.08, 0.45, 0.80],
   base: [0.06, 0.17, 0.95, 0.82],
+  tokenUnit: [0.08, 0.12, 0.94, 0.63],
 };
 const ART_WIDTH = 360;
 

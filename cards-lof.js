@@ -9,7 +9,7 @@
  *   Hidden      a keyword: the unit can't be attacked the phase it was played (a leader: deployed), unless it has
  *               Sentinel (core.js calc).
  *   and: changing traits (traits(src, u), { k: 'trait' } effects), "can't be exhausted / returned to hand by enemy
- *   card abilities" (kw.noEnemyExhaust / noEnemyBounce, asActor), damage prevention (prevent(src, u, n, o),
+ *   card abilities" (kw.noEnemyExhaust / noEnemyBounce, asActor), damage prevention (lessDamage(src, u, n, o),
  *   { k: 'prevent' }), "can't be defeated by having no remaining HP" ({ k: 'noHpDefeat' }), printed power and HP
  *   overridden (printed), Raid doubled (kw.raidX2), "can't ready" (kw.noReady), base action abilities, delayed effects
  *   (DELAYED), the next unit played gaining keywords ({ k: 'nextUnit' }), cards played from the discard pile
@@ -258,7 +258,7 @@ A.LOF_105 = { stat: (s, u) => {
 A.LOF_106 = { attack: c => { const t = pick(c, 'You may give another unit +5/+5 for this phase', all().filter(u => u !== c.me), { may: true, hint: 'ally' }); if (t !== null) stFx(t, 5, 5); } };
 A.LOF_108 = {
   costMod: (s, p, u) => (ctrlOf(s) === p && unitCard(u) && hasTrait(u, 'Creature') && !ph().played[p].some(x => x !== u && unitCard(x) && hasTrait(x, 'Creature')) ? -1 : 0),
-  prevent: (s, u, n, o) => (o.by !== undefined && card(o.by) && ctrlOf(u) === ctrlOf(s) && ctrlOf(o.by) === ctrlOf(s) && hasTrait(o.by, 'Creature') ? 0 : n),
+  lessDamage: (s, u, n, o) => (o.src !== undefined && o.src !== null && card(o.src) && isUnit(o.src) && ctrlOf(u) === ctrlOf(s) && ctrlOf(o.src) === ctrlOf(s) && hasTrait(o.src, 'Creature') ? 0 : n),
 };
 A.LOF_111 = { played: c => { if (mine(c).some(u => force(u) && canAttackU(u)) && yn(c.p, 'Attack with a Force unit (+2/+0)?')) attackWith(c.p, { filter: force, p: 2, prompt: 'Attack with a Force unit (+2/+0)' }); } };
 A.LOF_114 = { played: c => { const t = pick(c, 'You may give another friendly unit Overwhelm for this phase', other1(c, mine(c)), { may: true, hint: 'ally' }); if (t !== null) kwFx(t, { overwhelm: true }); } };
@@ -330,7 +330,7 @@ A.LOF_165 = { played: asajj, attack: asajj };
 A.LOF_166 = { combat: c => { if (c.ev.toBase && yn(c.p, 'Blockade Runner: give it an Experience token?')) giveExp(c.me); } };
 A.LOF_167 = { played: c => { if (!hasInitiative(c.p)) return; const ts = pickMany(c.p, 'Deal 1 damage to a unit', all(), 3, { hint: 'foe' }); for (const u of ts) damage(u, 1, { defer: true }); sweep(); } };
 A.LOF_169 = { stat: (s, u) => (ctrlOf(u) === ctrlOf(s) && hasTrait(u, 'Droid') ? { kw: { raid: 2 } } : null) };
-A.LOF_170 = { attack: c => { for (const u of all().filter(x => x !== c.me)) damage(u, 3, { defer: true, by: c.me }); sweep(); } };
+A.LOF_170 = { attack: c => { for (const u of all().filter(x => x !== c.me)) damage(u, 3, { defer: true, src: c.me }); sweep(); } };
 
 // Cunning
 A.LOF_178 = { action: [{ label: 'Exhaust a unit', cost: exhForce, run: c => { const t = pick(c, 'Exhaust a unit', all(), { hint: 'foe' }); if (t !== null) exhaust(t); } }] };
@@ -487,7 +487,7 @@ E('LOF_127', c => { for (const u of mine(c).filter(x => hasTrait(x, 'Creature'))
 E('LOF_128', c => {
   const f = pick(c, 'Choose a friendly non-Vehicle unit', mine(c).filter(u => !hasTrait(u, 'Vehicle')), { hint: 'ally' }); if (f === null) return;
   const n = remaining(f);
-  const t = pick(c, `${nameOf(f)} deals ${n} damage to an enemy unit`, foes(c), { hint: 'foe' }); if (t !== null) damage(t, n, { by: f });
+  const t = pick(c, `${nameOf(f)} deals ${n} damage to an enemy unit`, foes(c), { hint: 'foe' }); if (t !== null) damage(t, n, { src: f });
 });
 E('LOF_141', c => { for (const u of foes(c).filter(x => !hasTrait(x, 'Vehicle'))) damage(u, 2, { defer: true }); sweep(); if (forceUnit(c.p)) draw(c.p, 1); });
 E('LOF_152', c => { for (const u of mine(c).filter(force)) kwFx(u, { raid: 1, saboteur: true }); say('Each friendly Force unit gains Raid 1 and Saboteur for this phase'); });

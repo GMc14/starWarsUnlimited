@@ -547,9 +547,9 @@ test('deck import: SWU-DB JSON, checks, and the lobby value round trip', () => {
   const st = newMatch(game, { seats, seed: 3, options: { deck0: v, deck1: 'vader' } });
   assert.equal(nameOf(st.g.p[0].ldr), 'Luke Skywalker');
   assert.match(parseSwuDb('nope').error, /JSON/);
-  const bad = { ...d, deck: { ...d.deck, SOR_046: 4, SHD_010: 1 } };
+  const bad = { ...d, deck: { ...d.deck, SOR_046: 4, NOPE_010: 1 } };
   const probs = deckProblems(bad).join(' ');
-  assert.match(probs, /4 copies/); assert.match(probs, /SHD_010/);
+  assert.match(probs, /4 copies/); assert.match(probs, /NOPE_010/);
   assert.match(deckProblems({ ...d, deck: { SOR_046: 3 } }).join(' '), /at least 50/);
 });
 

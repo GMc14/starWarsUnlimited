@@ -3,7 +3,7 @@
  * (https://swudb.com: Export → JSON), their lobby tiles, and the checks a deck must pass. Also GUESSES, the rulings
  * this version had to guess (the page's <!?> tag and GUESSES.md, written by guesses.mjs).
  */
-import { CARDS, REG } from './core.js';
+import { CARDS, REG, KW_ONLY } from './core.js';
 
 /** Spark of Rebellion two-player starter decks (Luke Skywalker vs Darth Vader), as printed. */
 export const STARTERS = {
@@ -60,20 +60,19 @@ export function parseSwuDb(text) {
   return { name: (j.metadata && j.metadata.name) || 'Imported deck', leader: fix(j.leader.id), base: fix(j.base.id), deck };
 }
 
-const KW_ONLY = /^((sentinel|saboteur|overwhelm|ambush|grit|shielded|hidden|raid \d+|restore \d+)\s*(\([^)]*\))?\s*)+$/i;
 /** Is a card's ability written in cards.js (or has it none but keywords)? */
 export const implemented = id => { const d = CARDS[id]; return !!d && (!!REG.abil[id] || !d.text || KW_ONLY.test(d.text.trim())); };
 /** What is wrong with a deck for this version (an empty list: it can be played). */
 export function deckProblems(dk) {
   const out = [];
   const L = CARDS[dk.leader], B = CARDS[dk.base];
-  if (!L || L.t !== 'leader') out.push(`The leader (${dk.leader}) is not a Spark of Rebellion leader.`);
-  if (!B || B.t !== 'base') out.push(`The base (${dk.base}) is not a Spark of Rebellion base.`);
+  if (!L || L.t !== 'leader') out.push(`The leader (${dk.leader}) is not a leader in this version.`);
+  if (!B || B.t !== 'base') out.push(`The base (${dk.base}) is not a base in this version.`);
   let total = 0; const byName = new Map(); const missing = [];
   for (const [id, k] of Object.entries(dk.deck || {})) {
     const d = CARDS[id];
     if (!d) { missing.push(id); continue; }
-    if (d.t === 'leader' || d.t === 'base' || d.t === 'token') { out.push(`${d.n} cannot go in the deck.`); continue; }
+    if (d.t === 'leader' || d.t === 'base' || d.t === 'token' || d.t === 'tokenUnit') { out.push(`${d.n} cannot go in the deck.`); continue; }
     if (!implemented(id)) out.push(`${d.n} is not written yet in this version.`);
     total += k;
     const nm = d.n + (d.sub ? `, ${d.sub}` : '');
@@ -92,5 +91,6 @@ export function deckProblems(dk) {
 export const GUESSES = [
   { what: 'Premier only', why: 'two players, Premier rules; Twin Suns (three or more players) is not here yet (a ticket in the game\'s Linear project)', lookUp: 'CR 12 "Twin Suns"', teki: 'core/Game.ts', checked: 'is two-player too ("TODO TWIN SUNS" in Game.ts): a scope decision' },
   { what: 'Cards you look at', why: 'a card an ability lets you look at in your own deck (Thrawn, a search) stays listed under "You looked at" in your hidden panel until the round ends; cards seen in the other hand stay face up there while they stay in it', lookUp: 'nothing: a reminder on the page, not a rule', teki: 'cards/01_SOR/units/ViperProbeDroid.ts', checked: 'shows the hand once and keeps no list: this reminder is the page\'s own' },
+  { what: '"When you use the Force" triggers', why: 'they resolve at once, inside the ability that used the Force (Yoda, The Father, Avar Kriss\'s count), as this engine resolves every trigger; the rules wait until that ability has resolved', lookUp: 'CR 7.6 (when triggered abilities resolve)', teki: 'gameSystems/UseTheForceSystem.ts', checked: 'emits onForceUsed as an event of the ability\'s own window', cards: ['LOF_101', 'LOF_260'] },
   { what: 'Bots', why: 'the medium bot plays by rules of thumb (keep the hand, play the most expensive card it can, deploy its leader at once, attack what it can defeat, else the base); the easy bot answers at random. No tuning', lookUp: 'nothing: bot behaviour, not a rule', teki: 'core/Game.ts', checked: 'has no bots to compare with' },
 ];

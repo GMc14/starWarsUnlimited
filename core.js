@@ -12,7 +12,8 @@
  * State (st = the table's match state): everything of the game is st.g (the table's own fields — seats, log, rng,
  * options — stay outside it).
  *   g.c[uid]   a card: { id, own, ctrl, z, x (exhausted), d (damage), sh, ex (Shield, Experience tokens), ups: [uid],
- *              on (host of an upgrade), dep (leader deployed as a unit), eu (epic action used), ent (round it entered) }
+ *              on (host of an upgrade), dep (leader deployed as a unit), eu (epic action used), ent (round it entered),
+ *              cap: [uid] (the cards this unit guards), guard (the unit guarding a captured card: z 'cap') }
  *   g.p[p]     { deck (top = end), hand, disc, res, ground, space, lead (leader uid), base (base uid) }
  *   g.fx       lasting effects { k, u?, p?, until: 'attack' | 'phase' | 'round', … }
  *   g.ph       per-phase facts the cards ask about (what was defeated, played, attacked, …)
@@ -24,8 +25,8 @@ import { orderTriggers } from '../common/lib/triggers.js?v=20261208';
 import { see } from '../common/lib/known.js?v=20261208';
 export { CARDS };
 
-/** Ability registry filled by cards.js: REG.abil[cardId] (see cards.js for the shape). */
-export const REG = { abil: {} };
+/** Ability registry filled by cards.js: REG.abil[cardId] (see cards.js for the shape); REG.delayed[name](f) runs a delayed "at the start of the regroup phase" effect. */
+export const REG = { abil: {}, delayed: {} };
 let S = null, R = null, AI = 0;
 export const enter = (st, rng) => { S = st; R = rng || null; return st.g; };
 export const G = () => S.g;
@@ -36,7 +37,8 @@ export class End { }
 export const checkOver = () => { if ([0, 1].some(p => S.g.c[S.g.p[p].base].d >= CARDS[S.g.c[S.g.p[p].base].id].hp)) throw new End(); };
 
 export const card = u => S.g.c[u];
-export const data = u => CARDS[S.g.c[u].id];
+/** A card's printed data: a double-sided leader's face-up side (REG.abil[id].sides, Chancellor Palpatine). */
+export const data = u => { const c = S.g.c[u], a = REG.abil[c.id]; return a && a.sides ? a.sides[c.flip ? 1 : 0] : CARDS[c.id]; };
 export const nameOf = u => data(u).n;
 export const ctrlOf = u => S.g.c[u].ctrl;
 export const ownerOf = u => S.g.c[u].own;
@@ -45,20 +47,24 @@ export const P = p => S.g.p[p];
 export const say = text => S.log.push(text);
 export const seatName = p => S.seats[p].name;
 export const isLeader = u => data(u).t === 'leader';
+/** A token unit (Battle Droid, Clone Trooper, …): created by abilities, removed from the game when it leaves play. */
+export const isToken = u => data(u).t === 'tokenUnit';
 export const isUnit = u => !!S.g.c[u] && (S.g.c[u].z === 'ground' || S.g.c[u].z === 'space') && !S.g.c[u].on;
 export const inPlay = u => isUnit(u);
 export const arenaOf = u => S.g.c[u].z;
 export const units = p => [...S.g.p[p].ground, ...S.g.p[p].space];
 export const allUnits = () => [...units(S.g.act ?? 0), ...units(other(S.g.act ?? 0))];
 /**
- * A card's traits now: printed, plus what lasting effects ({ k: 'trait', u, add?, del? }) and constant abilities
- * (`traits(src, u)` → { add?: [...], del?: [...] }) give or take away while it is a unit in play.
+ * A card's traits now: printed ('Clone' too for a Clone's copy), traits an attached upgrade gives (Foundling:
+ * abilOf(up).trait), and, for a unit in play or a leader, what lasting effects ({ k: 'trait', u, add?, del? }) and
+ * constant abilities (`traits(src, u)` → { add?: [...], del?: [...] }) give or take away.
  */
 export function traitsOf(u) {
-  const pr = data(u).tr || [];
-  if (!isUnit(u) && !(S.g.c[u] && S.g.c[u].z === 'lead')) return pr;
-  if (tdepth > 2) return pr;
-  let out = pr.slice();
+  const c = S.g.c[u];
+  let out = c.orig ? [...(data(u).tr || []), 'Clone'] : (data(u).tr || []).slice();
+  for (const up of c.ups || []) { const t = (REG.abil[S.g.c[up].id] || EMPTY).trait; if (t) out.push(t); }
+  if (!isUnit(u) && c.z !== 'lead') return out;
+  if (tdepth > 2) return out;
   const apply = r => { if (!r) return; for (const t of r.add || []) if (!out.some(x => x.toUpperCase() === t.toUpperCase())) out.push(t); for (const t of r.del || []) out = out.filter(x => x.toUpperCase() !== t.toUpperCase()); };
   tdepth++;
   try { for (const s of sources()) { const fn = abilOf(s).traits; if (fn) apply(fn(s, u)); } } finally { tdepth--; }
@@ -67,9 +73,11 @@ export function traitsOf(u) {
 }
 let tdepth = 0;
 export const hasTrait = (u, t) => traitsOf(u).some(x => x.toUpperCase() === t.toUpperCase());
-export const isUnique = u => !!data(u).u;
+export const isUnique = u => !S.g.c[u].orig && !!data(u).u;
 export const costOfCard = u => data(u).cost || 0;
 export const aspectsOf = u => data(u).asp || [];
+/** Coordinate (TWI): its abilities are in force while the controller has 3 or more units in play. */
+export const coordinated = p => [...S.g.p[p].ground, ...S.g.p[p].space].length >= 3;
 export const hasAspect = (u, a) => aspectsOf(u).includes(a);
 export const isNonLeader = u => !isLeader(u);
 export const ph = () => S.g.ph;
@@ -77,7 +85,9 @@ export const ph = () => S.g.ph;
 // ---------------------------------------------------------------------------------------------
 // Keywords, power and HP
 // ---------------------------------------------------------------------------------------------
-const KW_START = /^((?:(?:sentinel|saboteur|overwhelm|ambush|grit|shielded|hidden|raid \d+|restore \d+)\s*)+)/i;
+const KW_START = /^((?:(?:sentinel|saboteur|overwhelm|ambush|grit|shielded|hidden|raid \d+|restore \d+|exploit \d+)\s*)+)/i;
+/** A card text with nothing but keywords this engine reads from the data (cards like that need no entry in cards*.js). */
+export const KW_ONLY = /^((sentinel|saboteur|overwhelm|ambush|grit|shielded|hidden|raid \d+|restore \d+|exploit \d+)\s*(\([^)]*\))?\s*)+$/i;
 const kwCache = new Map();
 /** The keywords printed on a card's text (the side that is in play): { sentinel: true, raid: 2, … }. */
 export function printedKw(id, deployed) {
@@ -98,14 +108,39 @@ export function printedKw(id, deployed) {
 }
 const mergeKw = (a, b) => { for (const [k, v] of Object.entries(b || {})) a[k] = typeof v === 'number' ? (a[k] || 0) + v : (a[k] || v); };
 
-export const abilLost = u => S.g.fx.some(f => f.k === 'noAbil' && f.u === u);
+/** Leaders lose their abilities (Brain Invaders: every leader, but not its epic actions). */
+const leadersBlank = () => [0, 1].some(p => [...S.g.p[p].ground, ...S.g.p[p].space].some(x => { const a = REG.abil[S.g.c[x].id]; return a && a.blankLeaders && !S.g.fx.some(f => f.k === 'noAbil' && f.u === x); }));
+/** A card that has lost its abilities: a lasting effect, every leader (Brain Invaders), or an attached upgrade that blanks it (Imprisoned: abilOf(up).blank). */
+export const abilLost = u => S.g.fx.some(f => f.k === 'noAbil' && f.u === u) || (S.g.c[u] && CARDS[S.g.c[u].id].t === 'leader' && leadersBlank()) || !!(S.g.c[u] && S.g.c[u].ups && S.g.c[u].ups.some(up => (REG.abil[S.g.c[up].id] || EMPTY).blank));
 const EMPTY = {};
-/** The abilities in force on a card now (a leader: its leader side, or its unit side once deployed). */
+/** a's abilities with b's added (Coordinate): stat functions add up, lists join, the rest b fills in where a has none. */
+function mergeAbil(a, b) {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    if (!(k in a)) out[k] = v;
+    else if (Array.isArray(v)) out[k] = [...a[k], ...v];
+    else if (k === 'stat') out[k] = (s, u) => { const r = a.stat(s, u) || {}, q = v(s, u) || {}; return { p: (r.p || 0) + (q.p || 0), h: (r.h || 0) + (q.h || 0), kw: { ...(r.kw || {}), ...(q.kw || {}) } }; };
+    else if (typeof v === 'function' && typeof a[k] === 'function') out[k] = (...x) => { a[k](...x); v(...x); };
+    else out[k] = v;
+  }
+  return out;
+}
+const merged = new WeakMap();
+/** with its Coordinate part (entry.coord) while the controller has 3 or more units. */
+function withCoord(a, u) {
+  if (!a || !a.coord || !coordinated(S.g.c[u].ctrl)) return a || EMPTY;
+  if (!merged.has(a)) merged.set(a, mergeAbil(a, a.coord));
+  return merged.get(a);
+}
+/** The abilities in force on a card now (a leader: its leader side, its other side once flipped, or its unit side once deployed). */
 export function abilOf(u) {
   const a = REG.abil[S.g.c[u].id];
   if (!a) return EMPTY;
-  if (data(u).t === 'leader') return (S.g.c[u].dep ? a.unit : a.lead) || EMPTY;
-  return a;
+  if (CARDS[S.g.c[u].id].t === 'leader') {
+    if (leadersBlank()) return EMPTY;
+    return withCoord(S.g.c[u].dep ? a.unit : S.g.c[u].flip ? a.back : a.lead, u);
+  }
+  return withCoord(a, u);
 }
 /** Every card whose constant abilities apply: units, a leader's face-up side, upgrades. */
 export function sources() {
@@ -125,12 +160,13 @@ export function calc(u) {
   const c = S.g.c[u], d = CARDS[c.id];
   let p = d.p || 0, h = d.hp || 0;
   for (const up of c.ups) { const pr = (REG.abil[S.g.c[up].id] || EMPTY).printed; if (pr) { p = pr.p; h = pr.h; } }   // Size Matters Not
-  const kw = abilLost(u) ? {} : { ...printedKw(c.id, c.dep) };
+  const lost = abilLost(u);   // it lost its abilities: nothing gives it keywords either ("can't gain abilities")
+  const kw = lost ? {} : { ...printedKw(c.id, c.dep) };
   p += c.ex; h += c.ex;
   for (const up of c.ups) { p += CARDS[S.g.c[up].id].p || 0; h += CARDS[S.g.c[up].id].hp || 0; }
   for (const f of S.g.fx) {
     if (f.u !== u) continue;
-    if (f.k === 'st') { p += f.p || 0; h += f.h || 0; } else if (f.k === 'kw') mergeKw(kw, f.kw); else if (f.k === 'noKw') delete kw[f.name];
+    if (f.k === 'st') { p += f.p || 0; h += f.h || 0; } else if (f.k === 'kw') { if (!lost) mergeKw(kw, f.kw); } else if (f.k === 'noKw') delete kw[f.name];
   }
   const atk = S.g.atk;
   if (depth < 3) {
@@ -141,16 +177,20 @@ export function calc(u) {
         if (!fn) continue;
         const r = fn(s, u);
         if (!r) continue;
-        p += r.p || 0; h += r.h || 0; if (r.kw) mergeKw(kw, r.kw);
+        p += r.p || 0; h += r.h || 0; if (r.kw && !lost) mergeKw(kw, r.kw);
       }
     } finally { depth--; }
   }
   for (const f of S.g.fx) if (f.k === 'noKw' && f.u === u) delete kw[f.name];
+  if (c.dep && abilLost(u)) for (const k of Object.keys(kw)) delete kw[k];   // a blank leader unit can't gain abilities either
+  if (atk && atk.u === u && atk.o.kw) mergeKw(kw, atk.o.kw);
   if (kw.grit) p += c.d;
   // Hidden (Legends of the Force): can't be attacked the phase it was played or deployed, unless it has Sentinel
   if (kw.hidden && enteredThisPhase(u)) kw.untargetable = true;
-  if (atk && atk.u === u) { p += (atk.o.p || 0) + (kw.raid || 0) * (kw.raidX2 ? 2 : 1); if (atk.o.kw) mergeKw(kw, atk.o.kw); }
-  if (atk && atk.t === u && atk.o.dp) p += atk.o.dp;
+  if (atk && atk.u === u) p += (atk.o.p || 0) + (kw.raid || 0) * (kw.raidX2 ? 2 : 1);
+  if (atk && (atk.t === u || (atk.t2 === u)) && atk.o.dp) p += atk.o.dp;
+  // "each enemy unit gets -4/-0 while attacking that unit" (I Have the High Ground)
+  if (atk && atk.u === u) for (const f of S.g.fx) if (f.k === 'vsAttacker' && (f.t === atk.t || f.t === atk.t2) && S.g.c[f.t] && S.g.c[f.t].ctrl !== c.ctrl) p += f.p || 0;
   return { p: Math.max(0, p), h, kw };
 }
 /** Was u played (from anywhere) or deployed (a leader) this phase? Hidden asks this (Forceteki wasPlayedDeployedOrCreatedThisPhase). */
@@ -194,10 +234,8 @@ export function mayUseForce(p, prompt, o = {}) { return forceWith(p) && yn(p, pr
 // ---------------------------------------------------------------------------------------------
 // Whose card ability is resolving: "can't be exhausted / returned to hand by enemy card abilities"
 // ---------------------------------------------------------------------------------------------
-let ACT;
-/** Run fn as an ability controlled by p (the rules' and the engine's ability runners do this). */
-export function asActor(p, fn) { const o = ACT; ACT = p; try { return fn(); } finally { ACT = o; } }
-const byEnemy = u => ACT !== undefined && ACT !== S.g.c[u].ctrl;
+/** Is the ability resolving now (actor(), see as() below) an enemy's of u's controller? */
+const byEnemy = u => { const a = actor(); return a.p !== undefined && a.p !== S.g.c[u].ctrl; };
 
 // ---------------------------------------------------------------------------------------------
 // Decisions
@@ -209,6 +247,11 @@ export function askRaw(q) {
   throw new Need(q);
 }
 export const resetAnswers = () => { AI = 0; };
+/**
+ * "Can't be captured, damaged, or defeated by enemy card abilities" (Lurking TIE Phantom: abilOf(u).enemyProof): is the
+ * ability resolving now (actor(), see as()) an enemy's? Combat damage and having no HP left are not abilities.
+ */
+const protectedFrom = u => { const a = actor(); return a.p !== undefined && a.p !== S.g.c[u].ctrl && !abilLost(u) && !!abilOf(u).enemyProof; };
 const cv = u => `c${u}`;
 const label = u => nameOf(u);
 /** Choose one of opts [{ v, label?, u? }]; returns its v (or null when there is nothing / "none" was chosen). */
@@ -257,20 +300,24 @@ export function newCard(id, own) {
 }
 function removeFromZone(u) {
   const c = S.g.c[u];
+  if (c.z === 'cap' && c.guard !== undefined && S.g.c[c.guard]) S.g.c[c.guard].cap = (S.g.c[c.guard].cap || []).filter(x => x !== u);
+  c.guard = undefined;
   const z = S.g.p[c.ctrl];
   for (const k of ['deck', 'hand', 'disc', 'res', 'ground', 'space']) { const i = z[k].indexOf(u); if (i >= 0) z[k].splice(i, 1); }
   for (const p of [0, 1]) for (const k of ['deck', 'hand', 'disc', 'res', 'ground', 'space']) { const i = S.g.p[p][k].indexOf(u); if (i >= 0) S.g.p[p][k].splice(i, 1); }
 }
-/** Put a card in a zone of its owner (or ctrl for arenas): hand, disc, deck (top), deckBottom, res, ground, space. */
+/** Put a card in a zone of its owner (or of p for arenas and resources): hand, disc, deck (top), deckBottom, res, ground, space. */
 const HIDDEN_ZONES = ['deck', 'hand', 'res', 'out'];
 export function moveTo(u, zone, p) {
   const c = S.g.c[u];
+  if (CARDS[c.orig || c.id].t === 'tokenUnit' && zone !== 'ground' && zone !== 'space') zone = 'out';   // a token unit that leaves play is removed from the game
   // a face-up card going back to its owner's hand: the other seat saw it and keeps knowing it (common/lib/known.js)
   if (zone === 'hand' && !HIDDEN_ZONES.includes(c.z)) see(S.g, c.own ? 0 : 1, u, `hand:${c.own}`);
   removeFromZone(u);
   const owner = p === undefined ? c.own : p;
   c.x = 0; c.d = 0; c.sh = 0; c.ex = 0;
-  if (zone === 'ground' || zone === 'space') { c.ctrl = owner; c.z = zone; S.g.p[owner][zone].push(u); return; }
+  if (zone === 'ground' || zone === 'space' || zone === 'res') { c.ctrl = owner; c.z = zone; S.g.p[owner][zone].push(u); if (zone === 'res' && c.orig) { c.id = c.orig; delete c.orig; } return; }
+  if (c.orig) { c.id = c.orig; delete c.orig; }   // a Clone stops being a copy when it leaves play
   c.ctrl = c.own;
   if (zone === 'out') { c.z = 'out'; return; }
   if (zone === 'deckBottom') { c.z = 'deck'; S.g.p[c.own].deck.unshift(u); return; }
@@ -284,6 +331,7 @@ export function draw(p, n = 1) {
     const d = S.g.p[p].deck;
     if (!d.length) { say(`${S.seats[p].name} cannot draw: 3 damage to their base`); damageBase(p, 3, { src: null }); continue; }
     const u = d.pop(); S.g.c[u].z = 'hand'; S.g.p[p].hand.push(u); out.push(u);
+    if (S.g.phase === 'action' && S.g.ph) { S.g.ph.drawn = S.g.ph.drawn || [0, 0]; S.g.ph.drawn[p]++; }
   }
   if (out.length) say(`${S.seats[p].name} draws ${out.length === 1 ? 'a card' : out.length + ' cards'}`);
   // "When you draw this card during the action phase" (Rey, With Palpatine's Power): onDraw on the card drawn
@@ -294,9 +342,16 @@ export function draw(p, n = 1) {
   return out;
 }
 export const topCards = (p, n) => S.g.p[p].deck.slice(-n).reverse();
-export function discardFromHand(p, u) { moveTo(u, 'disc'); say(`${S.seats[p].name} discards ${nameOf(u)}`); }
+/** Discard a card from p's hand: ph().discarded remembers it, and "when a player discards a card from their hand" triggers. */
+export function discardFromHand(p, u) {
+  moveTo(u, 'disc'); say(`${S.seats[p].name} discards ${nameOf(u)}`);
+  (ph().discarded ||= []).push({ u, p, from: 'hand' });
+  emit('discarded', { u, p, from: 'hand' });
+}
 /** Discard the top n of p's deck; returns the uids. */
-export function discardTop(p, n) { const out = []; for (let k = 0; k < n && S.g.p[p].deck.length; k++) { const u = S.g.p[p].deck.pop(); moveTo(u, 'disc'); out.push(u); } return out; }
+export function discardTop(p, n) { const out = []; for (let k = 0; k < n && S.g.p[p].deck.length; k++) { const u = S.g.p[p].deck.pop(); moveTo(u, 'disc'); out.push(u); (ph().discarded ||= []).push({ u, p, from: 'deck' }); } return out; }
+/** Take control of a resource (it keeps its ready / exhausted state). */
+export function controlResource(u, p) { const c = S.g.c[u]; if (c.z !== 'res' || c.ctrl === p) return; const x = c.x; removeFromZone(u); c.ctrl = p; c.z = 'res'; S.g.p[p].res.push(u); c.x = x; say(`${S.seats[p].name} takes control of a resource`); }
 export function putOnBottom(u) { moveTo(u, 'deckBottom'); }
 export function addResource(p, u, o = {}) { moveTo(u, 'res', p); S.g.c[u].x = o.ready ? 0 : 1; }
 
@@ -322,7 +377,7 @@ export function damageBase(p, n, o = {}) {
   return n;
 }
 export function healBase(p, n) {
-  if (S.g.fx.some(f => f.k === 'noHeal')) return 0;
+  if (S.g.fx.some(f => f.k === 'noHeal') || sources().some(x => abilOf(x).noBaseHeal)) return 0;   // Wolffe; Confederate Tri-Fighter
   const b = S.g.c[S.g.p[p].base];
   const h = Math.min(n, b.d); b.d -= h;
   if (h) say(`${S.seats[p].name}'s base heals ${h}`);
@@ -330,29 +385,73 @@ export function healBase(p, n) {
 }
 /** Deal n damage to a unit; Shield tokens prevent it. o.defer: do not sweep for defeats yet. Returns damage dealt. */
 /**
- * Deal n damage to a unit; Shield tokens prevent it. o.defer: do not sweep for defeats yet. o.by: the unit dealing it
- * (combat damage and abilities that name a source), for prevention (`prevent(src, u, n, o)` → n, and { k: 'prevent', u, n }
- * lasting effects: "the next time it would be dealt damage, prevent N of it"). Returns damage dealt.
+ * Deal n damage to a unit; prevention effects (fx 'noCombatDmg' for combat damage, 'reduceDmg' by f.n; constant
+ * abilities `lessDamage(src, u, n, o)` → the damage left; a one-time { k: 'prevent', u, n }: "the next time it would be
+ * dealt damage, prevent N of it") and a Shield token prevent it. o.defer: do not sweep for defeats yet. o.combat: combat
+ * damage. o.src: the unit dealing it (default: the unit whose ability is resolving). Returns damage dealt; a
+ * 'unitDamaged' event follows.
  */
 export function damage(u, n, o = {}) {
   if (n <= 0 || !isUnit(u)) return 0;
   const c = S.g.c[u];
-  for (const s of sources()) { const fn = abilOf(s).prevent; if (fn && n > 0) { const m = fn(s, u, n, o); if (m < n) { say(`${nameOf(s)} prevents ${n - Math.max(0, m)} damage to ${nameOf(u)}`); n = Math.max(0, m); } } }
-  if (n <= 0) return 0;
-  if (c.sh > 0) { c.sh--; say(`${nameOf(u)}'s Shield prevents ${n} damage`); return 0; }
+  if (!o.combat && protectedFrom(u)) { say(`${nameOf(u)} cannot be damaged by enemy card abilities`); return 0; }
+  // Maul: damage that would be dealt to the attacker during this attack is dealt to the chosen unit instead
+  const atk = S.g.atk;
+  if (atk && atk.redirect !== undefined && atk.u === u && atk.redirect !== u && isUnit(atk.redirect) && !o.redirected) { say(`${nameOf(atk.redirect)} takes the damage for ${nameOf(u)}`); return damage(atk.redirect, n, { ...o, redirected: true }); }
+  if (o.combat && S.g.fx.some(f => f.k === 'noCombatDmg' && f.u === u)) { say(`${nameOf(u)} takes no combat damage`); return 0; }
+  for (const f of S.g.fx) if (f.k === 'reduceDmg' && f.u === u) n -= f.n;
+  // upgrades that prevent part of the damage (Boba Fett's Armor: abilOf(up).prevent(up, u, n) → how much)
+  for (const up of c.ups) { const pv = (REG.abil[S.g.c[up].id] || EMPTY).prevent; if (pv && n > 0) { const k = Math.min(n, pv(up, u, n) || 0); if (k) { n -= k; say(`${nameOf(up)} prevents ${k} damage`); } } }
+  // constant abilities that prevent damage (Malakili): lessDamage(src, u, n, { src: the unit dealing it }) → what is left
+  const by = o.src !== undefined ? o.src : actor().src;
+  for (const s of sources()) { const fn = abilOf(s).lessDamage; if (fn && n > 0) { const m = fn(s, u, n, { ...o, src: by }); if (m < n) { say(`${nameOf(s)} prevents ${n - Math.max(0, m)} damage to ${nameOf(u)}`); n = Math.max(0, m); } } }
+  if (n <= 0) { say(`The damage to ${nameOf(u)} is prevented`); return 0; }
+  // a Shield token prevents it; one that is defeated later (Jetpack: c.jsh of them) is used last
+  if (c.sh > 0) { if (c.jsh && c.sh <= c.jsh) c.jsh--; c.sh--; say(`${nameOf(u)}'s Shield prevents ${n} damage`); return 0; }
   const pf = S.g.fx.find(f => f.k === 'prevent' && f.u === u);
   if (pf) { S.g.fx = S.g.fx.filter(f => f !== pf); const k = Math.min(n, pf.n); n -= k; say(`${k} damage to ${nameOf(u)} is prevented`); if (n <= 0) return 0; }
   c.d += n;
   say(`${nameOf(u)} takes ${n} damage`);
+  const src = o.src !== undefined ? o.src : actor().src;
+  emit('unitDamaged', { u, n, ctrl: c.ctrl, src, by: src !== undefined && src !== null && S.g.c[src] ? S.g.c[src].ctrl : undefined, srcUnit: src !== undefined && src !== null && isUnit(src), combat: !!o.combat });
   if (!o.defer) sweep();
   return n;
 }
 export function heal(u, n) {
   if (!isUnit(u)) return 0;
   const c = S.g.c[u]; const h = Math.min(n, c.d); c.d -= h;
-  if (h) say(`${nameOf(u)} heals ${h}`);
+  if (h) { say(`${nameOf(u)} heals ${h}`); if (S.g.ph) (S.g.ph.healed = S.g.ph.healed || []).push(u); }
   return h;
 }
+/** Create n token units (TWI_T01 Battle Droid, TWI_T02 Clone Trooper, …) for p; exhausted unless o.ready or a "tokens enter ready" ability. */
+export function createToken(p, id, n = 1, o = {}) {
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const u = newCard(id, p);
+    moveTo(u, CARDS[id].ar ? CARDS[id].ar[0] : 'ground', p);
+    S.g.c[u].ent = S.g.round;
+    const ready = o.ready || sources().some(s => S.g.c[s].ctrl === p && abilOf(s).tokensReady);
+    S.g.c[u].x = ready ? 0 : 1;
+    out.push(u);
+  }
+  if (n > 0) say(`${S.seats[p].name} creates ${n === 1 ? `a ${CARDS[id].n} token` : `${n} ${CARDS[id].n} tokens`}`);
+  return out;
+}
+export const BATTLE_DROID = 'TWI_T01', CLONE_TROOPER = 'TWI_T02';
+export const battleDroids = (p, n = 1, o) => createToken(p, BATTLE_DROID, n, o);
+export const cloneTroopers = (p, n = 1, o) => createToken(p, CLONE_TROOPER, n, o);
+
+// ---------------------------------------------------------------------------------------------
+// Who is acting: the card whose ability resolves now and its controller (Jango Fett, Shadowed Intentions)
+// ---------------------------------------------------------------------------------------------
+const ACT = [];
+export const actor = () => ACT[ACT.length - 1] || {};
+/** Run fn as card src's ability controlled by p. */
+export function as(src, p, fn) { ACT.push({ src, p }); try { return fn(); } finally { ACT.pop(); } }
+/** Run fn as an ability controlled by p (no source card). */
+export const asActor = (p, fn) => as(undefined, p, fn);
+/** "Can't be defeated or returned to hand by enemy card abilities" (Shadowed Intentions on u): is the resolving ability an enemy's? */
+export const immuneNow = u => { const a = actor(); return a.p !== undefined && a.p !== S.g.c[u].ctrl && [...S.g.c[u].ups].some(x => abilOf(x).immune); };
 export function giveExp(u, n = 1) { if (isUnit(u)) { S.g.c[u].ex += n; say(`${nameOf(u)} gets ${n === 1 ? 'an Experience token' : n + ' Experience tokens'}`); } }
 export function giveShield(u, n = 1) { if (isUnit(u)) { S.g.c[u].sh += n; say(`${nameOf(u)} gets a Shield token`); } }
 export const exhaust = u => {
@@ -360,8 +459,11 @@ export const exhaust = u => {
   if (isUnit(u) && byEnemy(u) && kwOf(u).noEnemyExhaust) { say(`${nameOf(u)} can't be exhausted by enemy card abilities`); return; }
   S.g.c[u].x = 1;
 };
-/** A unit with kw.noReady ("can't ready") stays exhausted. */
-export function ready(u) { if (S.g.c[u] && S.g.c[u].x) { if (isUnit(u) && kwOf(u).noReady) return; S.g.c[u].x = 0; } }
+/** A card that can't ready: a lasting effect (k 'noReady'), an attached upgrade (Frozen in Carbonite: abilOf(up).noReady) or kw.noReady (Leia Organa in space). */
+export const cantReady = u => S.g.fx.some(f => f.k === 'noReady' && f.u === u) || (S.g.c[u].ups || []).some(up => (REG.abil[S.g.c[up].id] || EMPTY).noReady) || (isUnit(u) && !!kwOf(u).noReady);
+export function ready(u) { if (S.g.c[u] && S.g.c[u].x && !cantReady(u)) { S.g.c[u].x = 0; } }
+/** Has the unit any upgrade (an upgrade card or a token)? */
+export const isUpgraded = u => isUnit(u) && (S.g.c[u].ups.length > 0 || S.g.c[u].ex > 0 || S.g.c[u].sh > 0);
 /** Every upgrade-like thing on a unit: { k: 'up' | 'ex' | 'sh', u: host, up?: uid }. */
 export function upgradesOn(u) {
   const c = S.g.c[u]; const out = [];
@@ -381,7 +483,7 @@ export function detach(up, zone) {
 }
 export function defeatUpgrade(it) {
   const c = S.g.c[it.u];
-  if (it.k === 'up') { detach(it.up, 'disc'); say(`${nameOf(it.up)} is defeated`); } else if (it.k === 'ex') c.ex--; else c.sh--;
+  if (it.k === 'up') { detach(it.up, 'disc'); say(`${nameOf(it.up)} is defeated`); const items = upgradeDefeatedItems([it.up]); if (items.length) emit('upgradeDefeated', { up: it.up }, items); } else if (it.k === 'ex') c.ex--; else { c.sh--; if (c.jsh > c.sh) c.jsh = c.sh; }
   sweep();
 }
 
@@ -394,21 +496,24 @@ export function sweep() {
     checkOver();
   const dead = allUnits().filter(u => isUnit(u) && remaining(u) <= 0 && !spared(u));
     if (!dead.length) break;
-    defeatAll(dead);
+    defeatAll(dead, { rule: true });
   }
 }
 const spared = u => (S.g.phase === 'action' && !abilLost(u) && abilOf(u).noHpDefeat) || S.g.fx.some(f => f.k === 'noHpDefeat' && f.u === u);
 /** Take a unit out of play without triggers; returns what it was: { u, ctrl, own, id }. Upgrades go to the discard pile. */
 export function leavePlay(u, dest) {
   const c = S.g.c[u];
-  const lki = { u, ctrl: c.ctrl, own: c.own, id: c.id, leader: isLeader(u), unique: isUnique(u), lost: abilLost(u) };
-  for (const up of c.ups.slice()) { S.g.c[up].on = undefined; moveTo(up, 'disc'); }
+  const lki = { u, ctrl: c.ctrl, own: c.own, id: c.id, leader: isLeader(u), unique: isUnique(u), lost: abilLost(u), token: isToken(u), p: power(u), cost: costOfCard(u), tr: traitsOf(u), asp: aspectsOf(u), n: nameOf(u), ups: [], upgraded: isUpgraded(u), arena: c.z, x: c.x };
+  for (const up of c.ups.slice()) { S.g.c[up].on = undefined; moveTo(up, 'disc'); lki.ups.push(up); }
   c.ups = [];
+  const captives = (c.cap || []).slice();
+  c.cap = [];
   S.g.fx = S.g.fx.filter(f => f.u !== u && f.src !== u);   // f.src: "while this unit is in play" effects (BD-1)
   if (isLeader(u) && c.dep) {
     removeFromZone(u); c.dep = 0; c.z = 'lead'; c.x = 1; c.d = 0; c.sh = 0; c.ex = 0; c.ctrl = c.own;
     S.g.p[c.own].lead = u;
   } else moveTo(u, dest || 'disc');
+  for (const r of captives) rescue(r);   // the cards it guarded are rescued
   return lki;
 }
 /**
@@ -416,36 +521,65 @@ export function leavePlay(u, dest) {
  * unit defeated at the same moment as Krell keeps it (last known information). How many Krells u gains it from, now.
  */
 const krellsFor = u => (abilLost(u) ? 0 : units(ctrlOf(u)).filter(k => k !== u && abilOf(k).krell && !abilLost(k)).length);
-/** Units defeated at the same time: what they have gained is read before any of them leaves play. */
-export function defeatAll(list) {
-  const k = list.map(u => (isUnit(u) ? krellsFor(u) : 0));
-  list.forEach((u, i) => { if (isUnit(u)) defeat(u, { krells: k[i] }); });
+/**
+ * When Defeated abilities u has gained, read while it is still in play (last known information): from its upgrades
+ * (grant.defeated: Clone Cohort), lasting effects (fx 'grant' key 'defeated': Pyrrhic Assault) and other cards
+ * (giveDefeated(src, u): Nala Se). Each is fn(c) with c.me = u.
+ */
+function gainedDefeated(u) {
+  if (abilLost(u)) return [];
+  const out = [];
+  for (const up of S.g.c[u].ups) { const g = abilOf(up).grant; if (g && g.defeated) out.push(g.defeated); }
+  for (const f of S.g.fx) if (f.k === 'grant' && f.u === u && f.key === 'defeated' && GRANTS[f.name]) out.push(GRANTS[f.name]);
+  for (const s of sources()) { const g = abilOf(s).giveDefeated; if (g && (s !== u || abilOf(s).giveDefeatedSelf)) { const fn = g(s, u); if (fn) out.push(fn); } }
+  return out;
 }
+/** Units defeated at the same time: what they have gained is read before any of them leaves play. o.rule: by the rules (no HP left), not an ability. */
+export function defeatAll(list, o = {}) {
+  const k = list.map(u => (isUnit(u) ? krellsFor(u) : 0));
+  const gd = list.map(u => (isUnit(u) ? gainedDefeated(u) : []));
+  const bs = list.map(u => (isUnit(u) ? bountiesOf(u) : []));
+  list.forEach((u, i) => { if (isUnit(u)) defeat(u, { ...o, krells: k[i], gained: gd[i], bounties: bs[i] }); });
+}
+/** Defeat a unit (o.rule: by the rules, not an ability). Returns false if it could not be (Shadowed Intentions). */
 export function defeat(u, o = {}) {
-  if (!isUnit(u)) return;
+  if (!isUnit(u)) return false;
+  if (!o.rule && (immuneNow(u) || protectedFrom(u))) { say(`${nameOf(u)} can't be defeated by an enemy ability`); return false; }
   const krells = o.krells ?? krellsFor(u);
+  const gained = o.gained ?? gainedDefeated(u);
+  const bounties = o.bounties ?? bountiesOf(u);
   const lki = leavePlay(u);
-  say(`${CARDS[lki.id].n} is defeated`);
-  ph().defeated.push({ u, ctrl: lki.ctrl, own: lki.own });
-  if (lki.ctrl !== S.g.act) { /* by anyone */ }
+  say(`${lki.n} is defeated`);
+  ph().defeated.push({ u, ctrl: lki.ctrl, own: lki.own, id: lki.id, token: lki.token, asp: lki.asp, tr: lki.tr });
   ph().left.push({ u, ctrl: lki.ctrl });
   const a = lki.leader ? (REG.abil[lki.id] || EMPTY).unit : REG.abil[lki.id];
   // its own When Defeated (printed and gained) and other cards' reactions: one window
   const own = [];
-  if (a && a.defeated && !lki.lost) own.push({ seat: lki.ctrl, key: `def:${u}`, label: `${CARDS[lki.id].n}: When Defeated`, run: () => runAbility(u, a.defeated, { lki }, lki.ctrl) });
-  for (let i = 0; i < krells; i++) own.push({ seat: lki.ctrl, key: `krell:${u}`, label: `${CARDS[lki.id].n}: draw a card (General Krell)`, run: () => { if (yn(lki.ctrl, `${CARDS[lki.id].n} (General Krell): draw a card?`)) draw(lki.ctrl, 1); } });
+  if (a && a.defeated && !lki.lost) own.push({ seat: lki.ctrl, src: u, key: `def:${u}`, label: `${lki.n}: When Defeated`, run: () => runAbility(u, a.defeated, { lki }, lki.ctrl) });
+  gained.forEach((fn, i) => own.push({ seat: lki.ctrl, src: u, key: `gdef:${u}:${i}`, label: `${lki.n}: When Defeated (gained)`, run: () => runAbility(u, fn, { lki }, lki.ctrl) }));
+  for (let i = 0; i < krells; i++) own.push({ seat: lki.ctrl, key: `krell:${u}`, label: `${lki.n}: draw a card (General Krell)`, run: () => { if (yn(lki.ctrl, `${lki.n} (General Krell): draw a card?`)) draw(lki.ctrl, 1); } });
+  own.push(...upgradeDefeatedItems(lki.ups));
+  own.push(...bountyItems(lki, bounties));
   emit('unitDefeated', { u, ...lki }, own);
   emit('leavesPlay', { u, ...lki });
+  return true;
 }
-/** Return a non-leader unit to its owner's hand (a leader unit is defeated instead). */
+/** Upgrades that went to the discard pile with their unit: their own When Defeated (upDefeated: Roger Roger). */
+function upgradeDefeatedItems(ups) {
+  return ups.filter(up => S.g.c[up].z === 'disc' && (REG.abil[S.g.c[up].id] || EMPTY).upDefeated)
+    .map(up => ({ seat: S.g.c[up].own, src: up, key: `updef:${up}`, label: `${nameOf(up)}: When Defeated`, run: () => runAbility(up, REG.abil[S.g.c[up].id].upDefeated, {}, S.g.c[up].own) }));
+}
+/** Return a non-leader unit to its owner's hand (a leader unit is defeated instead). Returns false if it could not be. */
 export function bounce(u) {
-  if (!isUnit(u)) return;
-  if (byEnemy(u) && kwOf(u).noEnemyBounce) { say(`${nameOf(u)} can't be returned to hand by enemy card abilities`); return; }
-  if (isLeader(u)) { defeat(u); return; }
+  if (!isUnit(u)) return false;
+  if (immuneNow(u)) { say(`${nameOf(u)} can't be returned to hand by an enemy ability`); return false; }
+  if (byEnemy(u) && kwOf(u).noEnemyBounce) { say(`${nameOf(u)} can't be returned to hand by enemy card abilities`); return false; }
+  if (isLeader(u)) return defeat(u);
   const lki = leavePlay(u, 'hand');
-  say(`${CARDS[lki.id].n} returns to hand`);
+  say(`${lki.n} returns to hand`);
   ph().left.push({ u, ctrl: lki.ctrl });
-  emit('leavesPlay', { u, ...lki });
+  emit('leavesPlay', { u, ...lki }, upgradeDefeatedItems(lki.ups));
+  return true;
 }
 /** Move a unit to the other arena, keeping everything on it. */
 export function moveArena(u, z) {
@@ -469,12 +603,90 @@ export function takeControl(u, p) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Bounty (Shadows of the Galaxy): "Bounty — …": when this unit is defeated or captured, the opponent of its controller
+// may collect it (CR 7.5.13; Forceteki BountyAbility: optional, and a "bounty collected" event for Bossk).
+// ---------------------------------------------------------------------------------------------
+/**
+ * The Bounties a unit has now: [{ label, run(c) }] from its own entry (abilOf(u).bounty, with an optional if(u): Synara
+ * San while exhausted), its upgrades (grant.bounty) and lasting effects (k 'grant', key 'bounty': GRANTS[name] is the
+ * { label, run }). A unit that lost its abilities has none. run gets c = { me: the unit's uid, p: the collector, ev: { lki } }.
+ */
+export function bountiesOf(u) {
+  if (!isUnit(u) || abilLost(u)) return [];
+  const out = [];
+  const a = abilOf(u).bounty;
+  if (a && (!a.if || a.if(u))) out.push(a);
+  for (const up of S.g.c[u].ups) { const g = (REG.abil[S.g.c[up].id] || EMPTY).grant; if (g && g.bounty) out.push(g.bounty); }
+  for (const f of S.g.fx) if (f.k === 'grant' && f.u === u && f.key === 'bounty' && GRANTS[f.name]) out.push(GRANTS[f.name]);
+  return out;
+}
+export const hasBounty = u => bountiesOf(u).length > 0;
+/** The trigger-window items for collecting the Bounties read from a unit that just left play. */
+function bountyItems(lki, list) {
+  const q = other(lki.ctrl);
+  return list.map((b, i) => ({ seat: q, key: `bounty:${lki.u}:${i}`, label: `Bounty on ${CARDS[lki.id].n}: ${b.label}`, run: () => collectBounty(q, lki, b) }));
+}
+/** Player q may collect Bounty b of the unit lki describes (o.must: no "may"). Returns whether it was collected. */
+export function collectBounty(q, lki, b, o = {}) {
+  if (!o.must && !yn(q, `Collect the Bounty on ${CARDS[lki.id].n}: ${b.label}?`, { yes: 'Collect it', no: 'No' })) return false;
+  say(`${S.seats[q].name} collects the Bounty on ${CARDS[lki.id].n}`);
+  asActor(q, () => b.run({ me: lki.u, p: q, ev: { lki } }));
+  emit('bountyCollected', { p: q, u: lki.u, lki, b });
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Capture (Shadows of the Galaxy): a unit captures an enemy non-leader unit, which leaves play and is guarded by it
+// (z 'cap', c.guard; the guard's c.cap). When the guard leaves play its captured cards are rescued: they enter play
+// exhausted under their owner's control (Forceteki CaptureSystem, RescueSystem).
+// ---------------------------------------------------------------------------------------------
+/** captor captures t; returns whether it did. A unit may replace being captured (IG-11: abilOf(t).captureInstead). */
+export function capture(captor, t) {
+  if (!isUnit(t) || isLeader(t) || !isUnit(captor)) return false;
+  const a = abilOf(t);
+  if (!abilLost(t) && a.captureInstead) { asActor(ctrlOf(t), () => a.captureInstead({ me: t, p: ctrlOf(t), ev: { by: captor } })); return false; }
+  if (protectedFrom(t)) { say(`${nameOf(t)} cannot be captured by enemy card abilities`); return false; }
+  const bounties = bountiesOf(t);
+  const lki = leavePlay(t, 'out');
+  const c = S.g.c[t];
+  c.z = 'cap'; c.guard = captor;
+  (S.g.c[captor].cap ||= []).push(t);
+  say(`${nameOf(captor)} captures ${CARDS[lki.id].n}`);
+  ph().left.push({ u: t, ctrl: lki.ctrl });
+  emit('captured', { u: t, ...lki, by: captor }, bountyItems(lki, bounties));
+  emit('leavesPlay', { u: t, ...lki });
+  return true;
+}
+/** The cards a unit guards. */
+export const capturedBy = u => (S.g.c[u] && S.g.c[u].cap) || [];
+/** Every captured card guarded by p's units. */
+export const capturedUnder = p => units(p).flatMap(capturedBy);
+/** Rescue a captured card: it enters play exhausted under its owner's control. */
+export function rescue(r) {
+  const c = S.g.c[r];
+  if (!c || c.z !== 'cap') return;
+  const ar = (CARDS[c.id].ar || ['ground'])[0];
+  moveTo(r, ar, c.own);
+  c.x = 1; c.ent = S.g.round;
+  say(`${nameOf(r)} is rescued`);
+}
+
+// ---------------------------------------------------------------------------------------------
 // Triggers
 // ---------------------------------------------------------------------------------------------
 /** Run one ability function for the card u as controller p; data goes to the function as c.ev. */
 export function runAbility(u, fn, evData, p) {
   const q = p !== undefined ? p : ctrlOf(u);
-  asActor(q, () => fn({ me: u, p: q, ev: evData || {} }));
+  as(u, q, () => fn({ me: u, p: q, ev: evData || {} }));
+}
+let HOLD = null;
+/**
+ * Run fn with every trigger it causes held back (Exploit: units defeated while paying a cost); returns the held
+ * trigger-window items, for the caller to put in the window of the played card (Forceteki: the same window).
+ */
+export function holdTriggers(fn) {
+  const was = HOLD; HOLD = [];
+  try { fn(); return HOLD; } finally { HOLD = was; }
 }
 /**
  * The `when` triggers of every source for ev. When several trigger together the players choose the order
@@ -494,7 +706,7 @@ export function emit(ev, d, own = []) {
     if (abilLost(s) && isUnit(s)) continue;
     const ws = abilOf(s).when;
     if (!ws) continue;
-    ws.forEach((w, wi) => { if (w.ev === ev && (!w.if || w.if({ me: s, p: ctrlOf(s), ev: d }))) list.push({ s, w, seat: ctrlOf(s), key: `${s}:${wi}`, label: w.may ? `${nameOf(s)}: ${w.may}` : nameOf(s) }); });
+    ws.forEach((w, wi) => { if (w.ev === ev && (!w.if || w.if({ me: s, p: ctrlOf(s), ev: d }))) list.push({ s, w, d, seat: ctrlOf(s), key: `${s}:${wi}`, label: w.may ? `${nameOf(s)}: ${w.may}` : nameOf(s) }); });
   }
   // delayed effects: { k: 'delayed', ev, p, name } lasting effects run DELAYED[name] once, on the next such event
   for (const f of S.g.fx) {
@@ -502,6 +714,12 @@ export function emit(ev, d, own = []) {
     if (dl && (!dl.if || dl.if(f, d))) list.push({ seat: f.p, key: `fx:${f.name}`, label: dl.label || f.name, run: () => { if (!S.g.fx.includes(f)) return; S.g.fx = S.g.fx.filter(x => x !== f); asActor(f.p, () => dl.run(f, d)); } });
   }
   if (!list.length) return;
+  if (HOLD) { HOLD.push(...list); return; }
+  emitItems(list, d, own.length > 0);
+}
+/** Resolve trigger-window items (emit's, and held ones added to a later window); sweep: check for defeats after each. */
+export function emitItems(list, d, sweepEach = true) {
+  const own = sweepEach ? [1] : [];
   // Ambush is a triggered ability like the rest, but list it last so that the bots' default keeps it after the others
   list.sort((a, b) => (a.last ? 1 : 0) - (b.last ? 1 : 0));
   const first = S.g.act ?? 0;
@@ -512,11 +730,11 @@ export function emit(ev, d, own = []) {
   S.g.emitting = (S.g.emitting || 0) + 1;
   try {
     for (const it of ordered) {
-      if (it.run) { it.run(); if (own.length) sweep(); continue; }
+      if (it.run) { as(it.src, it.seat, it.run); if (own.length) sweep(); continue; }
       const { s, w } = it;
       const p = ctrlOf(s);
       if (w.may && !yn(p, `${nameOf(s)}: ${w.may}?`, { src: s })) continue;
-      asActor(p, () => w.run({ me: s, p, ev: d }));
+      as(s, p, () => w.run({ me: s, p, ev: it.d || d }));
       if (own.length) sweep();
     }
   } finally { S.g.emitting--; }
@@ -529,12 +747,15 @@ export function selfItems(u, key, d) {
   const list = [];
   const a = abilOf(u);
   if (a[key] && !abilLost(u)) list.push(a[key]);
-  for (const up of S.g.c[u].ups) { const g = abilOf(up).grant; if (g && g[key]) list.push(g[key]); }
-  for (const f of S.g.fx) if (f.k === 'grant' && f.u === u && f.key === key) list.push(GRANTS[f.name]);
-  return list.map((fn, i) => ({ seat: p, key: `self:${u}:${key}:${i}`, label: `${nameOf(u)}: ${SELF_NAMES[key] || key}`, run: () => {
+  if (!abilLost(u)) {   // a unit that lost its abilities can't gain any (Brain Invaders, Imprisoned)
+    for (const up of S.g.c[u].ups) { const g = abilOf(up).grant; if (g && g[key]) list.push(g[key]); }
+    for (const f of S.g.fx) if (f.k === 'grant' && f.u === u && f.key === key) list.push(GRANTS[f.name]);
+    for (const s of sources()) { const g = abilOf(s).giveSelf; if (g && g[key]) { const fn = g[key](s, u); if (fn) list.push(fn); } }
+  }
+  return list.map((fn, i) => ({ seat: p, src: u, key: `self:${u}:${key}:${i}`, label: `${nameOf(u)}: ${SELF_NAMES[key] || key}`, run: () => {
     if (!(isUnit(u) || key === 'played')) return;
-    asActor(p, () => fn({ me: u, p, ev: d || {} }));
-    if (key === 'played') playedAgain(p, () => { if (isUnit(u)) asActor(p, () => fn({ me: u, p, ev: d || {} })); });
+    as(u, p, () => fn({ me: u, p, ev: d || {} }));
+    if (key === 'played') playedAgain(p, () => { if (isUnit(u)) as(u, p, () => fn({ me: u, p, ev: d || {} })); });
   } }));
 }
 /**

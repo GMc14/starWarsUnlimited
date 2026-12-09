@@ -17,4 +17,9 @@ rulings) and the Comprehensive Rules, change the code if needed, and take the en
    Look up: nothing: bot behaviour, not a rule.
    Forceteki: has no bots to compare with ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
 
-Every card guess has been settled against Forceteki (2026-12-09).
+## Cards (1)
+
+1. **"When you use the Force" triggers**: they resolve at once, inside the ability that used the Force (Yoda, The Father, Avar Kriss's count), as this engine resolves every trigger; the rules wait until that ability has resolved.
+   Look up: CR 7.6 (when triggered abilities resolve).
+   Cards: [Yoda](https://swudb.com/card/LOF/101), [The Father](https://swudb.com/card/LOF/260).
+   Forceteki: emits onForceUsed as an event of the ability's own window ([gameSystems/UseTheForceSystem.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/gameSystems/UseTheForceSystem.ts)).
