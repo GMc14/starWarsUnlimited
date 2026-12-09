@@ -27,6 +27,7 @@ const KW_HELP = {
   saboteur: 'Saboteur: when it attacks, it ignores Sentinel and defeats the defender\'s Shield tokens.',
   sentinel: 'Sentinel: units in its arena can\'t attack your non-Sentinel units or your base.',
   shielded: 'Shielded: enters play with a Shield token.',
+  exploit: 'Exploit N: as you play it, you may defeat up to N of your units; it costs 2 less for each.',
 };
 
 // ---------- page state ----------
@@ -70,17 +71,19 @@ if (typeof document !== 'undefined') {
 // ---------- cards ----------
 const dbUrl = id => `https://swudb.com/card/${id.replace('_', '/')}`;
 const aspHtml = asp => asp.map(a => `<i class="sw-asp" style="background:${ASPECT[a][0]}" title="${a}">${ASPECT[a][1]}</i>`).join('');
-const TYPE = { unit: 'Unit', leader: 'Leader', base: 'Base', event: 'Event', upgrade: 'Upgrade' };
+const TYPE = { unit: 'Unit', leader: 'Leader', base: 'Base', event: 'Event', upgrade: 'Upgrade', tokenUnit: 'Token unit' };
 /** The full description of a card: its printed face and, in play, its state now. */
 function cardInfo(id, u = -1) {
   const d = CARDS[id];
   let h = `<b>${esc(d.n)}</b>${d.sub ? ` — <i>${esc(d.sub)}</i>` : ''}<br><span class="sw-muted">${TYPE[d.t] || d.t}${d.cost !== undefined && d.t !== 'base' ? ` · cost ${d.cost}` : ''}${d.ar ? ` · ${d.ar[0]}` : ''}${d.tr ? ` · ${esc(d.tr.join(', '))}` : ''}</span> ${aspHtml(d.asp)}`;
-  if (d.t === 'unit' || d.t === 'leader') h += `<br>⚔ ${d.p} · ♥ ${d.hp}`;
+  if (d.t === 'unit' || d.t === 'tokenUnit' || (d.t === 'leader' && d.epic)) h += `<br>⚔ ${d.p} · ♥ ${d.hp}`;
   if (d.t === 'base') h += `<br>♥ ${d.hp}`;
   if (d.t === 'upgrade' && (d.p || d.hp)) h += `<br>+${d.p || 0}/+${d.hp || 0}`;
   if (d.text) h += `<br>${esc(d.text)}`;
   if (d.epic) h += `<br><b>Epic action:</b> ${esc(d.epic)}`;
-  if (d.back) h += `<br><b>Deployed as a unit:</b> ${esc(d.back)}`;
+  if (d.back) h += `<br><b>${d.t === 'leader' && !d.epic ? 'Other side' : 'Deployed as a unit'}:</b> ${esc(d.back)}`;
+  if (u >= 0 && card(u) && card(u).flip) h += `<hr>Flipped: ${esc(nameOf(u))} is face up (the other side's text above).`;
+  if (u >= 0 && card(u) && card(u).orig) h += `<hr>A Clone: a copy of this unit, with the Clone trait, not unique.`;
   if (u >= 0 && card(u) && isUnit(u)) {
     const c = card(u), kw = kwOf(u);
     h += `<hr>Now: ⚔ ${power(u)} · ♥ ${maxHp(u) - c.d} of ${maxHp(u)}${c.sh ? ` · 🛡 ${c.sh}` : ''}${c.ex ? ` · ✦ ${c.ex} Experience` : ''}${c.x ? ' · exhausted' : ' · ready'}`;
@@ -111,7 +114,7 @@ function cardHtml(o) {
   return `<div class="sw-card sw-t-${d.t}${wide ? ' sw-wide' : ''}${c && c.x ? ' sw-ex' : ''} ${o.cls || ''}" ${o.attrs || ''} data-card="${esc(id)}" ${helpData(cardInfo(id, u))}>`
     + `<div class="sw-art"${art ? ` style="background-image:url(${art})"` : ''}></div>`
     + `<div class="sw-top">${cost}<span class="sw-aspects">${aspHtml(d.asp)}</span></div>`
-    + `<div class="sw-name">${esc(d.n)}</div>${kw ? `<div class="sw-kw">${kw}</div>` : ''}${toks}<div class="sw-stats">${stats}</div>${ups}</div>`;
+    + `<div class="sw-name">${esc(u >= 0 ? nameOf(u) : d.n)}</div>${kw ? `<div class="sw-kw">${kw}</div>` : ''}${toks}<div class="sw-stats">${stats}</div>${ups}</div>`;
 }
 // ---------- what just happened (../common/cards/playback.js) ----------
 // Each new log line is a beat: a banner with the line, the faces of named cards no longer on the table,
@@ -192,7 +195,7 @@ function litMap(st, ctx) {
     sel = -1; lit.clear();
   }
   for (const a of legal) {
-    if (a.t === 'play' && a.alt === undefined && !a.smug && !a.disc) {
+    if (a.t === 'play' && a.alt === undefined && !a.smug && card(a.card).z === 'hand') {
       if (a.to !== undefined) lit.set(a.card, { cls: 'sw-can', tip: `Play ${nameOf(a.card)}: then choose the unit it attaches to`, fn: () => { sel = a.card; ctx.redraw(); } });
       else lit.set(a.card, { cls: 'sw-can', tip: `Play ${nameOf(a.card)}`, fn: send(a) });
     } else if (a.t === 'attack' && !lit.has(a.unit)) lit.set(a.unit, { cls: 'sw-can', tip: `Attack with ${nameOf(a.unit)}: then choose what it attacks`, fn: () => { sel = a.unit; ctx.redraw(); } });
@@ -291,7 +294,7 @@ function controls(st, ctx) {
   if (sel >= 0) out.push({ label: 'Cancel', onClick: c => { sel = -1; c.redraw(); } });
   for (const a of legal.filter(x => x.t === 'play' && x.alt !== undefined)) out.push({ label: `Play ${nameOf(a.card)} by discarding ${nameOf(a.alt)}`, action: a });
   // Smuggle (a resource played for its smuggle cost) and cards played from the discard pile: buttons, one per host for an upgrade
-  for (const a of legal.filter(x => x.t === 'play' && (x.smug || x.disc))) out.push({ label: `${a.smug ? 'Smuggle' : 'Play from your discard pile:'} ${nameOf(a.card)}${a.to !== undefined ? ` onto ${nameOf(a.to)}` : ''}${a.smug > 1 ? ` (smuggle cost ${a.smug})` : ''}`, action: a, cls: 'sw-btn-act' });
+  for (const a of legal.filter(x => x.t === 'play' && (x.smug || card(x.card).z !== 'hand'))) out.push({ label: `${a.smug ? 'Smuggle' : 'Play from your discard pile:'} ${nameOf(a.card)}${a.to !== undefined ? ` onto ${nameOf(a.to)}` : ''}${a.smug > 1 ? ' (its gained Smuggle)' : ''}`, action: a, cls: 'sw-btn-act' });
   const abil = legal.filter(a => a.t === 'ability');
   if (abil.length) {
     const named = listAbilities(ctx.seat);

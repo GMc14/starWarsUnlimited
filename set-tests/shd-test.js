@@ -113,7 +113,7 @@ test('A card may be played from the discard pile when it says so', () => {
   const st = table({ 0: { disc: ['Second Look'] } });
   const u = uid(st, 'Second Look', 0);
   const a = legalOf(st, 0).find(x => x.t === 'play' && x.card === u);
-  assert.ok(a && a.disc === 1);
+  assert.ok(a && a.alt === undefined);
   go(st, a);
   assert.ok(st.log.some(l => /plays Second Look/.test(l)));
 });
