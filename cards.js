@@ -82,9 +82,9 @@ function bottomRandom(list) {
   for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
   for (const u of l) if (card(u).z === 'deck') putOnBottom(u);
 }
-/** Play a card from p's hand that passes the filter, with o's discounts; returns its uid or null. */
+/** Play a card from p's hand that passes the filter, with o's discounts (o.upgrades: upgrades too); returns its uid or null. */
 function playFromHand(p, o = {}) {
-  const cands = P(p).hand.filter(u => data(u).t !== 'upgrade' && (!o.filter || o.filter(u)) && canPlay(p, u, o));
+  const cands = P(p).hand.filter(u => (o.upgrades || data(u).t !== 'upgrade') && (!o.filter || o.filter(u)) && canPlay(p, u, o));
   const u = pickUnit(p, o.prompt || 'Play a card from your hand', cands, { may: !!o.may, hint: 'play' });
   if (u === null) return null;
   playCard(p, u, o);
@@ -114,7 +114,7 @@ function divide(p, n, cands, prompt) {
   }
 }
 const pickUpgrade = (p, prompt, hosts, o = {}) => {
-  const opts = hosts.flatMap(h => upgradesOn(h).map(it => ({ v: it.v, u: h, label: `${nameOf(h)}: ${it.label}`, it })));
+  const opts = hosts.flatMap(h => upgradesOn(h).filter(it => !o.filter || o.filter(it)).map(it => ({ v: it.v, u: h, label: `${nameOf(h)}: ${it.label}`, it })));
   const v = ask1(p, prompt, opts, o);
   return v === null ? null : opts.find(x => x.v === v).it;
 };
@@ -637,7 +637,7 @@ A.SOR_025 = { epic: c => { const t = pick(c, 'Deal 3 damage to a damaged non-lea
 A.SOR_028 = { epic: c => { const t = pick(c, 'Give a non-leader unit -4/-0 for this phase', all().filter(nonLeader), { hint: 'foe' }); if (t !== null) stFx(t, -4, 0); } };
 
 /** Cards whose text has an ability not written here (none in Spark of Rebellion): the deck builder refuses them. */
-export const UNIMPLEMENTED = new Set(Object.values(CARDS).filter(d => d.t !== 'token' && d.text && !A[d.id] && !/^((sentinel|saboteur|overwhelm|ambush|grit|shielded|raid \d+|restore \d+)\s*(\([^)]*\))?\s*)+$/i.test(d.text.trim())).map(d => d.id));
+export const UNIMPLEMENTED = new Set(Object.values(CARDS).filter(d => d.t !== 'token' && d.text && !A[d.id] && !/^((sentinel|saboteur|overwhelm|ambush|grit|shielded|hidden|raid \d+|restore \d+)\s*(\([^)]*\))?\s*)+$/i.test(d.text.trim())).map(d => d.id));
 
 /**
  * The helpers a later set's file (cards-<set>.js, e.g. cards-shd.js) uses: import them from './cards.js'. Add a name

@@ -13,6 +13,7 @@
 .sw-chips { display: flex; flex-wrap: wrap; gap: 4px; font-weight: 400; }
 .sw-chip { background: var(--bt-chip); border-radius: 10px; padding: 1px 8px; font-size: 13px; }
 .sw-init { color: var(--bt-accent); font-size: 13px; }
+.sw-force { color: #6fb8ff; }
 .sw-baseleft { font-size: 20px; color: #ff8f80; }
 .sw-hand.sw-hidden { min-height: 0; }
 .sw-mid { min-height: 1.4em; }

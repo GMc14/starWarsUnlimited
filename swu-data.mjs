@@ -23,9 +23,9 @@ export const SETS = [
   ['ASH', 'Ashes of the Empire'], ['HMW', 'Homeworlds'], ['IC27', 'Icons 2027'],
 ];
 /** Sets whose abilities are written in cards.js. */
-export const PLAYABLE = ['SOR'];
+export const PLAYABLE = ['SOR', 'LOF'];
 const UA = 'starWarsUnlimited/0.1 (https://gmc14.com/games/starWarsUnlimited/)';
-const TYPES = { Unit: 'unit', Leader: 'leader', Base: 'base', Event: 'event', Upgrade: 'upgrade', 'Token Upgrade': 'token', 'Token Unit': 'tokenUnit' };
+const TYPES = { Unit: 'unit', Leader: 'leader', Base: 'base', Event: 'event', Upgrade: 'upgrade', 'Token Upgrade': 'token', 'Token Unit': 'tokenUnit', 'Force Token': 'token' };
 
 /** The text as plain text: no markup, one line. */
 export const plain = t => (t || '').replace(/<[^>]+>/g, '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
@@ -35,7 +35,9 @@ export function record(c) {
   const r = { id: `${c.Set}_${c.Number}`, n: c.Name, t: TYPES[c.Type] || c.Type.toLowerCase() };
   if (c.Subtitle) r.sub = c.Subtitle;
   if (c.Unique) r.u = 1;
-  if (r.t === 'event' && (c.Traits || []).some(x => /^learned$/i.test(x))) r.t = 'upgrade';   // SWU-DB files Snapshot Reflexes (an upgrade, as Forceteki has it) under Event
+  // SWU-DB files Snapshot Reflexes (an upgrade, as Forceteki has it) under Event; Legends of the Force's Learned events
+  // (Niman Strike, Three Lessons, …) are events, and their text never names an attached unit
+  if (r.t === 'event' && (c.Traits || []).some(x => /^learned$/i.test(x)) && /attached unit/i.test(plain(c.FrontText))) r.t = 'upgrade';
   r.asp = c.Aspects || [];
   if (c.Traits && c.Traits.length) r.tr = c.Traits.map(s => s.toLowerCase().replace(/(^|\s)\w/g, m => m.toUpperCase()));
   if (c.Arenas && c.Arenas.length) r.ar = c.Arenas.map(a => a.toLowerCase());

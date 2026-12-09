@@ -10,19 +10,20 @@
 import {
   CARDS, REG, enter, G, Need, card, data, nameOf, ctrlOf, other, P, say, isLeader, isUnit, units, allUnits, hasTrait, aspectsOf, calc, power, remaining,
   kwOf, hasKw, baseLeft, baseHp, resources, readyRes, hasInitiative, askRaw, resetAnswers, ask1, pickUnit, yn, newCard, moveTo, shuffleDeck, draw,
-  discardFromHand, addResource, expireFx, addFx, damage, damageBase, healBase, giveShield, exhaust, ready, sweep, defeat, defeatAll, emit, fireSelf, selfItems, abilOf, abilLost,
-  sources, rnd, choose, topCards, arenaOf, ph, End, checkOver, seatName,
+  discardFromHand, addResource, expireFx, addFx, damage, damageBase, healBase, giveShield, giveExp, exhaust, ready, sweep, defeat, defeatAll, emit, fireSelf, selfItems, abilOf, abilLost,
+  sources, rnd, choose, topCards, arenaOf, ph, End, checkOver, seatName, asActor, forceWith, useForce, printedKw, playedAgain,
 } from './core.js';
 import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS } from './data.js';
 import './cards.js';
 // later sets, in release order: one file each (cards-shd.js, cards-twi.js, …), registered after Spark of Rebellion
+import './cards-lof.js';
 
 import { botMove } from './bot.js';
 
 export const MIN_START = 6;
 
-export const newPh = () => ({ defeated: [], left: [], played: [[], []], attacked: [], baseDmg: [0, 0], dealt: [0, 0], cards: [[], []] });
+export const newPh = () => ({ defeated: [], left: [], played: [[], []], attacked: [], baseDmg: [0, 0], dealt: [0, 0], cards: [[], []], deployed: [], force: [0, 0] });
 
 // ---------------------------------------------------------------------------------------------
 // Costs and playing a card
@@ -47,8 +48,12 @@ export function playCost(p, u, o = {}) {
   for (const f of G().fx) if (f.k === 'cost' && f.p === p && costReq(f.req, u)) dec += -f.n;
   return Math.max(0, base + inc - dec);
 }
+/** The keywords a card has: in play, what it has now; elsewhere, what is printed on it. */
+export const keywordsOf = u => Object.keys(isUnit(u) ? kwOf(u) : printedKw(card(u).id)).filter(k => KEYWORDS.includes(k));
+const KEYWORDS = ['ambush', 'grit', 'hidden', 'overwhelm', 'raid', 'restore', 'saboteur', 'sentinel', 'shielded', 'bounty', 'smuggle', 'coordinate', 'exploit', 'piloting', 'plot'];
 function costReq(req, u) {
   if (!req) return true;
+  if (req.sharesKw && !keywordsOf(u).some(k => units(ctrlOf(u) ?? card(u).own).some(f => keywordsOf(f).includes(k)))) return false;
   if (req.notAsp && req.notAsp.some(a => aspectsOf(u).includes(a))) return false;
   if (req.type && data(u).t !== req.type) return false;
   if (req.unit && data(u).t !== 'unit') return false;
@@ -67,16 +72,21 @@ export function canPlay(p, u, o = {}) {
   if (d.t === 'upgrade' && !upgradeHosts(p, u).length) return false;
   return true;
 }
-/** Units an upgrade may attach to ("Attach to a non-VEHICLE unit" etc.). */
+/**
+ * Units an upgrade may attach to: "Attach to a [friendly] [non-]<Trait> … unit" (Attach to a non-Vehicle unit, a friendly
+ * unit, a Jedi non-Vehicle unit, a Force unit…): each word before "unit" is a condition.
+ */
 export function upgradeHosts(p, u) {
-  const m = /^Attach to an? (non-)?([A-Z]+)? ?unit/i.exec(data(u).text || '');
-  return [...units(p), ...units(other(p))].filter(h => {
-    if (!m || !m[2]) return true;
-    const has = hasTrait(h, m[2]);
-    return m[1] ? !has : has;
-  });
+  const m = /^Attach to an? ([^.]*?)\s*unit\b/i.exec(data(u).text || '');
+  const words = m ? m[1].split(/\s+/).filter(Boolean) : [];
+  return [...units(p), ...units(other(p))].filter(h => words.every(w => {
+    if (/^friendly$/i.test(w)) return ctrlOf(h) === p;
+    if (/^enemy$/i.test(w)) return ctrlOf(h) !== p;
+    const non = /^non-(.+)$/i.exec(w);
+    return non ? !hasTrait(h, non[1]) : hasTrait(h, w);
+  }));
 }
-/** Play card u from p's hand (or elsewhere with o.from): o = { free, reduce, ready, to, alt, noPenalty }. */
+/** Play card u from p's hand (or elsewhere): o = { free, reduce, ready, to, alt, noPenalty, fx (lasting effects on the unit as it enters), ex / sh (tokens it enters with) }. */
 export function playCard(p, u, o = {}) {
   const d = data(u);
   const cost = playCost(p, u, o);
@@ -93,7 +103,7 @@ export function playCard(p, u, o = {}) {
     const blocked = g.evRound[p] !== g.round && sources().some(s => abilOf(s).eventBlock && abilOf(s).eventBlock(s, p));   // Relentless
     g.evRound[p] = g.round;
     if (blocked) say(`${d.n} loses all abilities (Relentless)`);
-    else if (ev) ev({ me: u, p, ev: o });
+    else if (ev) asActor(p, () => ev({ me: u, p, ev: o }));
     emit('played', { u, p, t: 'event' });
     sweep();
   } else if (d.t === 'unit') {
@@ -101,7 +111,12 @@ export function playCard(p, u, o = {}) {
     const c = g.c[u]; c.ent = g.round;
     if (!(o.ready || abilOf(u).entersReady)) c.x = 1;
     if (o.fx) for (const f of o.fx) addFx({ ...f, u });
+    // "the next unit you play this phase gains …" (Third Sister, Deceptive Shade): { k: 'nextUnit', p, kw }
+    const nx = g.fx.find(f => f.k === 'nextUnit' && f.p === p);
+    if (nx) { g.fx = g.fx.filter(f => f !== nx); addFx({ k: 'kw', u, kw: nx.kw, until: 'phase' }); }
     if (hasKw(u, 'shielded')) giveShield(u);
+    if (o.ex) giveExp(u, o.ex);
+    if (o.sh) giveShield(u, o.sh);
     // When Played, Ambush and other cards' "when a unit is played" reactions: one window (CR 7.6.10; Forceteki AmbushAbility)
     const own = selfItems(u, 'played', { o });
     if (hasKw(u, 'ambush')) own.push({ seat: p, key: `ambush:${u}`, label: `${d.n}: Ambush`, last: true, run: () => { if (isUnit(u) && hasKw(u, 'ambush')) ambush(u); } });
@@ -112,7 +127,7 @@ export function playCard(p, u, o = {}) {
     const host0 = hosts;
     let host = o.to !== undefined ? o.to : pickUnit(p, `Attach ${d.n} to`, hosts, { hint: 'ally' });
     attach(u, host, p);
-    emit('played', { u, p, t: 'upgrade' });
+    emit('played', { u, p, t: 'upgrade', host });
     sweep();
   }
 }
@@ -120,17 +135,25 @@ function consumeCostFx(p, u) {
   const g = G();
   g.fx = g.fx.filter(f => !(f.k === 'cost' && f.p === p && f.once && costReq(f.req, u)));
 }
-export function attach(u, host, p) {
+/** Attach upgrade u to host; o.noPlayed: moved, not played (its When Played does not trigger). */
+export function attach(u, host, p, o = {}) {
   const g = G();
   moveTo(u, 'out'); g.c[u].z = 'up'; g.c[u].on = host; g.c[u].ctrl = p;
   removeLists(u);
   g.c[host].ups.push(u);
   say(`${nameOf(u)} attaches to ${nameOf(host)}`);
   const a = abilOf(u);
-  if (a.played) a.played({ me: u, p, ev: { host } });
-  if (a.onAttach) a.onAttach({ me: u, p, ev: { host } });
+  if (a.played && !o.noPlayed) { asActor(p, () => a.played({ me: u, p, ev: { host } })); playedAgain(p, () => { if (card(u).on === host) asActor(p, () => a.played({ me: u, p, ev: { host } })); }); }
+  if (a.onAttach) asActor(p, () => a.onAttach({ me: u, p, ev: { host } }));
   g.c[host].upPlayed = g.round;
   sweep();
+}
+/** Move an upgrade already in play to another host (Jocasta Nu): not played, so no When Played. */
+export function moveUpgrade(up, host) {
+  const g = G(), from = g.c[up].on, p = g.c[up].ctrl;
+  if (from !== undefined && g.c[from]) g.c[from].ups = g.c[from].ups.filter(x => x !== up);
+  g.c[up].on = undefined;
+  attach(up, host, p, { noPlayed: true });
 }
 const removeLists = u => { for (const q of [0, 1]) for (const k of ['deck', 'hand', 'disc', 'res', 'ground', 'space']) { const i = G().p[q][k].indexOf(u); if (i >= 0) G().p[q][k].splice(i, 1); } };
 /** "After you play this unit, it may ready and attack an enemy unit." */
@@ -172,13 +195,18 @@ export function attackWith(p, o = {}) {
   if (u === null) return false;
   const ts = attackTargets(u, o);
   const t = pickTarget(p, u, ts);
+  // "for this attack, it gains: On Attack …" (Force Speed): a granted ability that lasts for the attack
+  if (o.grant) addFx({ k: 'grant', u, key: 'attack', name: o.grant, until: 'attack' });
   doAttack(u, t, { ...o, p: (o.p || 0) + (o.bonusFn ? o.bonusFn(u) : 0) });
   return true;
 }
-/** Resolve one attack (rules 6.3): exhaust, begin, combat damage, end. o: { p, kw, first, defeatSelf, sab, noBase }. */
+/**
+ * Resolve one attack (rules 6.3): exhaust, begin, combat damage, end. o: { p, kw, first, defeatSelf, sab, noBase, dp,
+ * hpDmg (it deals damage equal to its remaining HP instead of its power: Babu Frik) }.
+ */
 export function doAttack(u, t, o = {}) {
   const g = G(), p = ctrlOf(u), q = other(p);
-  g.atk = { u, t, o: Object.fromEntries(Object.entries(o).filter(([k, v]) => ['p', 'kw', 'first', 'defeatSelf', 'sab', 'noBase', 'dp'].includes(k) && v !== undefined)) };
+  g.atk = { u, t, o: Object.fromEntries(Object.entries(o).filter(([k, v]) => ['p', 'kw', 'first', 'defeatSelf', 'sab', 'noBase', 'dp', 'hpDmg'].includes(k) && v !== undefined)) };
   g.lastAttacker = u;
   ph().attacked.push(u);
   exhaust(u);
@@ -194,25 +222,25 @@ export function doAttack(u, t, o = {}) {
   const tUnit = t !== 'base' && isUnit(t);
   let dealtToUnit = 0, dealtToBase = 0, excess0 = 0;
   if (aliveA) {
-    const aP = power(u);
-    if (t === 'base') { if (aP > 0) { damageBase(q, aP, { by: p, src: u }); dealtToBase = aP; } } else if (tUnit) {
+    const aP = g.atk.o.hpDmg ? Math.max(0, remaining(u)) : power(u);
+    if (t === 'base') { if (aP > 0) { damageBase(q, aP, { by: p, src: u, combat: true }); dealtToBase = aP; } } else if (tUnit) {
       const exc = () => Math.max(0, aP - remaining(t));
       excess0 = exc();
       const shielded = card(t).sh > 0;
       if (g.atk.o.first) {
         const before = exc();
-        dealtToUnit = damage(t, aP, { defer: true });
-        if (hasKw(u, 'overwhelm') && !shielded && before > 0) { damageBase(q, before, { by: p, src: u }); dealtToBase = before; }
+        dealtToUnit = damage(t, aP, { defer: true, by: u });
+        if (hasKw(u, 'overwhelm') && !shielded && before > 0) { damageBase(q, before, { by: p, src: u, combat: true }); dealtToBase = before; }
         sweep();
-        if (isUnit(t) && isUnit(u)) damage(u, power(t), { defer: true });
+        if (isUnit(t) && isUnit(u)) damage(u, power(t), { defer: true, by: t });
       } else {
         const dP = power(t);
         const excess = exc();
-        dealtToUnit = damage(t, aP, { defer: true });
-        damage(u, dP, { defer: true });
-        if (hasKw(u, 'overwhelm') && !shielded && excess > 0) { damageBase(q, excess, { by: p, src: u }); dealtToBase = excess; }
+        dealtToUnit = damage(t, aP, { defer: true, by: u });
+        damage(u, dP, { defer: true, by: t });
+        if (hasKw(u, 'overwhelm') && !shielded && excess > 0) { damageBase(q, excess, { by: p, src: u, combat: true }); dealtToBase = excess; }
       }
-    } else if (hasKw(u, 'overwhelm') && aP > 0) { damageBase(q, aP, { by: p, src: u }); dealtToBase = aP; }
+    } else if (hasKw(u, 'overwhelm') && aP > 0) { damageBase(q, aP, { by: p, src: u, combat: true }); dealtToBase = aP; }
   }
   if (dealtToUnit || dealtToBase) {
     if (g.atk.o.defeatSelf && isUnit(u)) { sweep(); defeat(u); }
@@ -220,6 +248,8 @@ export function doAttack(u, t, o = {}) {
   }
   sweep();
   const defeatedT = t !== 'base' && !isUnit(t);
+  // "When a (friendly) unit attacks and defeats a unit" (Darth Revan, Drengir Spawn, Oggdo Bogdo)
+  if (defeatedT) emit('attackDefeats', { u, t, p, cost: data(t).cost || 0 });
   if (isUnit(u)) fireSelf(u, 'completes', { t, defeated: defeatedT, excess: excess0 });
   emit('attackEnds', { u, t });
   g.atk = null;
@@ -231,16 +261,19 @@ export function doAttack(u, t, o = {}) {
 // Leaders and action abilities
 // ---------------------------------------------------------------------------------------------
 const epicNeed = u => { const m = /(\d+) or more resources/.exec(data(u).epic || ''); return m ? Number(m[1]) : 99; };
+/** May p deploy this leader now? Its leader side's deployIf(p) when the epic action is not "N or more resources" (Avar Kriss). */
+const canDeploy = (u, p) => { const f = abilOf(u).deployIf; return f ? f(p) : resources(p) >= epicNeed(u); };
 /** Flip a leader into play as a unit (ready, in the ground arena). */
 export function deployLeader(u, p) {
   const g = G(), c = g.c[u];
   removeLists(u);
   c.dep = 1; c.z = 'ground'; c.x = 0; c.ent = g.round; c.ctrl = p;
   g.p[p].ground.push(u); g.p[p].lead = undefined;
+  ph().deployed = [...(ph().deployed || []), u];
   say(`${seatName(p)} deploys ${nameOf(u)}`);
   if (hasKw(u, 'shielded')) giveShield(u);
   const a = abilOf(u);
-  if (a.deployed) a.deployed({ me: u, p, ev: {} });
+  if (a.deployed) asActor(p, () => a.deployed({ me: u, p, ev: {} }));
   sweep();
 }
 /** The action abilities p can use now: [{ id, u, label, cost, run, can }]. */
@@ -250,13 +283,14 @@ export function listAbilities(p) {
   const lead = P(p).lead;
   if (lead !== undefined) {
     const c = card(lead);
-    if (!c.eu && resources(p) >= epicNeed(lead)) add(lead, { label: `Deploy ${nameOf(lead)}`, deploy: true, epic: true, cost: {}, run: () => { c.eu = 1; deployLeader(lead, p); } }, 'e');
+    if (!c.eu && canDeploy(lead, p)) add(lead, { label: `Deploy ${nameOf(lead)}`, deploy: true, epic: true, cost: {}, run: () => { c.eu = 1; deployLeader(lead, p); } }, 'e');
     (abilOf(lead).action || []).forEach((e, i) => add(lead, e, i));
   }
   for (const u of units(p)) if (!abilLost(u)) (abilOf(u).action || []).forEach((e, i) => add(u, e, i));
   const b = P(p).base, bc = card(b);
   const be = (REG.abil[bc.id] || {}).epic;
   if (be && !bc.eu) add(b, { label: `${nameOf(b)}: epic action`, epic: true, cost: {}, run: be.run || be }, 'e');
+  ((REG.abil[bc.id] || {}).action || []).forEach((e, i) => add(b, e, i));   // a base's action abilities (Legends of the Force)
   return out.filter(a => abilityUsable(p, a));
 }
 function abilityUsable(p, a) {
@@ -265,6 +299,8 @@ function abilityUsable(p, a) {
   if (c.exh && cc.x) return false;
   if (c.res && readyRes(p).length < c.res) return false;
   if (c.defeatFriendly && units(p).filter(x => x !== a.u).length === 0) return false;
+  if (c.force && !forceWith(p)) return false;
+  if (c.exhFriendly && !units(p).some(x => !card(x).x)) return false;
   if (a.can && !a.can({ me: a.u, p, ev: {} })) return false;
   return true;
 }
@@ -277,8 +313,10 @@ function useAbility(p, id) {
   if (c.res) pay(p, c.res);
   if (c.defeatSelf) defeat(a.u);
   if (c.defeatFriendly) { const t = pickUnit(p, 'Defeat a friendly unit', units(p).filter(x => x !== a.u), { hint: 'sac' }); defeat(t); }
+  if (c.exhFriendly) { const t = pickUnit(p, 'Exhaust a friendly unit', units(p).filter(x => !card(x).x), { hint: 'sac' }); exhaust(t); }
   say(`${seatName(p)} uses ${nameOf(a.u)}: ${a.label}`);
-  a.run({ me: a.u, p, ev: {} });
+  if (c.force) useForce(p);
+  asActor(p, () => a.run({ me: a.u, p, ev: {} }));
   sweep();
 }
 
@@ -299,7 +337,7 @@ function setup(st, rng) {
   const pick = (v, n) => v === 'random' ? SAMPLE_KEYS[Math.floor(rng() * SAMPLE_KEYS.length)] : v;
   st.g = {
     n: 1, c: {}, p: [0, 1].map(() => ({ deck: [], hand: [], disc: [], res: [], ground: [], space: [] })), fx: [], ph: newPh(), round: 0, phase: 'setup', step: 'first',
-    act: null, init: 0, passed: [0, 0], prevPass: 0, claimed: 0, pend: null, snap: null, ask: null, mull: 0, winner: -1, peek: [[], []], evRound: [0, 0], lastAttacker: -1,
+    act: null, init: 0, passed: [0, 0], prevPass: 0, claimed: 0, pend: null, snap: null, ask: null, mull: 0, winner: -1, peek: [[], []], evRound: [0, 0], lastAttacker: -1, force: [0, 0],
   };
   const g = st.g;
   enter(st, rng);
@@ -379,13 +417,15 @@ function exec(a) {
       }
       break;
     }
-    case 'play': g.prevPass = 0; playCard(p, a.card, { to: a.to, alt: a.alt }); rotate(); break;
+    case 'play': g.prevPass = 0; playCard(p, a.card, { to: a.to, alt: a.alt, ...discPlay(p, a.card) }); rotate(); break;
     case 'attack': g.prevPass = 0; doAttack(a.unit, a.target === 'base' ? 'base' : Number(a.target), {}); rotate(); break;
     case 'ability': g.prevPass = 0; useAbility(p, a.id); rotate(); break;
     case 'init': {
       const after = g.prevPass;   // right after the opponent passed: the phase ends (CR 1.15.5c)
       g.init = p; g.claimed = 1; g.passed[p] = 1; g.prevPass = 0;
       say(`${seatName(p)} takes the initiative`);
+      emit('takeInit', { p });
+      sweep();
       if (g.passed[other(p)] || after) endAction(); else g.act = other(p);
       break;
     }
@@ -397,6 +437,11 @@ function exec(a) {
     default: throw new Error(`unknown action ${a.t}`);
   }
 }
+/**
+ * Cards p may play from their discard pile now: { k: 'playFromDisc', p, u, free } lasting effects (Sifo-Dyas). Returns
+ * the play options for card u ({} when it is not one of them).
+ */
+const discPlay = (p, u) => { const f = G().fx.find(x => x.k === 'playFromDisc' && x.p === p && x.u === u && card(u).z === 'disc'); return f ? { free: !!f.free } : {}; };
 function rotate() {
   const g = G(), me = g.act, opp = other(me);
   sweep();
@@ -431,6 +476,8 @@ function endAction() {
   g.phase = 'regroup';
   say('— Regroup phase —');
   sweep();
+  emit('regroupStart', {});   // "When the regroup phase starts" (Vergence Temple, Dume)
+  sweep();
   for (const q of [g.init, other(g.init)]) draw(q, 2);
   g.step = 'res'; g.step = 'rres'; g.rseat = g.init;
 }
@@ -448,7 +495,7 @@ function endRegroup() {
   // ready everything: cards that do not ready are kept
   for (const q of [g.init, other(g.init)]) {
     for (const u of [...P(q).res, ...units(q), ...(P(q).lead !== undefined ? [P(q).lead] : [])]) {
-      if (g.fx.some(f => f.k === 'noReady' && f.u === u)) continue;
+      if (g.fx.some(f => f.k === 'noReady' && f.u === u) || (isUnit(u) && kwOf(u).noReady)) continue;
       card(u).x = 0;
     }
   }
@@ -488,6 +535,10 @@ function legalActions(st, seat) {
     if (d.t === 'upgrade') { if (canPlay(p, u)) for (const h of upgradeHosts(p, u)) if (readyRes(p).length >= playCost(p, u, { to: h })) out.push({ t: 'play', seat, card: u, to: h }); } else if (canPlay(p, u)) out.push({ t: 'play', seat, card: u });
     const alt = abilOf(u).altCost;
     if (alt && (d.t === 'event' || d.t === 'unit')) for (const a of P(p).hand.filter(x => x !== u && alt(x))) out.push({ t: 'play', seat, card: u, alt: a });
+  }
+  for (const f of g.fx.filter(x => x.k === 'playFromDisc' && x.p === p && card(x.u).z === 'disc')) {
+    const u = f.u, o = discPlay(p, u);
+    if (data(u).t === 'upgrade') { if (canPlay(p, u, o)) for (const h of upgradeHosts(p, u)) out.push({ t: 'play', seat, card: u, to: h }); } else if (canPlay(p, u, o)) out.push({ t: 'play', seat, card: u });
   }
   for (const u of units(p)) if (canAttack(u)) for (const t of attackTargets(u)) out.push({ t: 'attack', seat, unit: u, target: t === 'base' ? 'base' : String(t) });
   for (const a of listAbilities(p)) out.push({ t: 'ability', seat, id: a.id });

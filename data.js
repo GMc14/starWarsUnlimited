@@ -60,7 +60,7 @@ export function parseSwuDb(text) {
   return { name: (j.metadata && j.metadata.name) || 'Imported deck', leader: fix(j.leader.id), base: fix(j.base.id), deck };
 }
 
-const KW_ONLY = /^((sentinel|saboteur|overwhelm|ambush|grit|shielded|raid \d+|restore \d+)\s*(\([^)]*\))?\s*)+$/i;
+const KW_ONLY = /^((sentinel|saboteur|overwhelm|ambush|grit|shielded|hidden|raid \d+|restore \d+)\s*(\([^)]*\))?\s*)+$/i;
 /** Is a card's ability written in cards.js (or has it none but keywords)? */
 export const implemented = id => { const d = CARDS[id]; return !!d && (!!REG.abil[id] || !d.text || KW_ONLY.test(d.text.trim())); };
 /** What is wrong with a deck for this version (an empty list: it can be played). */
