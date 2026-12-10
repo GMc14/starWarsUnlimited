@@ -6,7 +6,8 @@
  *   art-list.js     the cards that have a picture in art/
  * Card text is never typed by hand: the fields come from the API (FrontText, BackText, EpicAction, Keywords).
  * Upgrade stats (a Pilot unit played with Piloting, a leader deployed as an upgrade: `up: [power, HP]`) are not in SWU-DB's
- * data: they come from the official card database (https://admin.starwarsunlimited.com/api/cards, upgradePower/upgradeHp).
+ * data, and its arenas are sometimes wrong: both come from the official card database
+ * (https://admin.starwarsunlimited.com/api/cards: upgradePower/upgradeHp, arenas).
  * Later sets: add the set's code to SETS and, once cards.js implements it, to PLAYABLE, then `npm run data`.
  *
  * Card art: each card's scan (the API's FrontArt) is fetched once, the picture cut out by card type (CROP) and saved as
@@ -25,7 +26,7 @@ export const SETS = [
   ['ASH', 'Ashes of the Empire'], ['HMW', 'Homeworlds'], ['IC27', 'Icons 2027'],
 ];
 /** Sets whose abilities are written in cards.js. */
-export const PLAYABLE = ['SOR', 'SHD', 'TWI', 'LOF', 'IBH', 'TS26'];
+export const PLAYABLE = ['SOR', 'SHD', 'TWI', 'JTL', 'LOF', 'IBH', 'TS26'];
 const UA = 'starWarsUnlimited/0.1 (https://gmc14.com/games/starWarsUnlimited/)';
 const TYPES = { Unit: 'unit', Leader: 'leader', Base: 'base', Event: 'event', Upgrade: 'upgrade', 'Token Upgrade': 'token', 'Token Unit': 'tokenUnit', 'Force Token': 'token' };
 
@@ -93,17 +94,23 @@ export async function fetchSet(code) {
   return all.filter(c => (c.VariantType || 'Normal') === 'Normal');
 }
 
-/** { '034': [2, 3], … }: the upgrade power and HP of a set's units and leaders that can be upgrades (Piloting, pilot leaders). */
-export async function fetchUpgradeStats(code) {
+/**
+ * What the official card database (https://admin.starwarsunlimited.com/api/cards) says that SWU-DB lacks or has wrong, by card
+ * number: { '034': { up: [2, 3], ar: ['ground'] }, … }. up: the upgrade power and HP of a unit or leader that can be an
+ * upgrade (Piloting, a pilot leader). ar: the arenas (SWU-DB lists Retrofitted Airspeeder, a ground unit, in space).
+ */
+export async function fetchOfficial(code) {
   const out = {};
   for (let page = 1, pages = 1; page <= pages; page++) {
-    const q = `filters[expansion][code][$eq]=${code}&filters[variantOf][id][$null]=true&filters[upgradePower][$notNull]=true&pagination[pageSize]=100&pagination[page]=${page}`;
+    const q = `filters[expansion][code][$eq]=${code}&filters[variantOf][id][$null]=true&populate[0]=type&populate[1]=arenas&pagination[pageSize]=100&pagination[page]=${page}`;
     const j = await getJson(`https://admin.starwarsunlimited.com/api/cards?${q.replace(/[[\]$]/g, encodeURIComponent)}`);
     pages = j.meta.pagination.pageCount;
     for (const c of j.data) {
       const a = c.attributes, type = a.type && a.type.data && a.type.data.attributes.name;
-      if (type !== 'Unit' && type !== 'Leader') continue;
-      out[String(a.cardNumber).padStart(3, '0')] = [Number(a.upgradePower), Number(a.upgradeHp)];
+      const r = out[String(a.cardNumber).padStart(3, '0')] = {};
+      if ((type === 'Unit' || type === 'Leader') && a.upgradePower !== null && a.upgradePower !== undefined) r.up = [Number(a.upgradePower), Number(a.upgradeHp)];
+      const ar = ((a.arenas && a.arenas.data) || []).map(x => x.attributes.name.toLowerCase());
+      if (ar.length) r.ar = ar;
     }
   }
   return out;
@@ -145,8 +152,14 @@ async function main() {
     if (!PLAYABLE.includes(code)) continue;
     const raw = await fetchSet(code);
     raw.sort((a, b) => num(a.Number).localeCompare(num(b.Number)));
-    const ups = await fetchUpgradeStats(code);
-    for (const c of raw) { const r = record(c); if (ups[num(c.Number)] && (r.t === 'unit' || r.t === 'leader')) r.up = ups[num(c.Number)]; cards[r.id] = r; }
+    const off = await fetchOfficial(code);
+    for (const c of raw) {
+      const r = record(c), o = off[num(c.Number)] || {};
+      if (o.up && (r.t === 'unit' || r.t === 'leader')) r.up = o.up;
+      // units only: the official database gives some leaders the wrong arena (Asajj Ventress, I Work Alone deploys to the ground)
+      if (o.ar && r.ar && r.t === 'unit' && o.ar.join() !== r.ar.join()) { console.log(`${r.id} ${r.n}: arena ${r.ar} → ${o.ar} (the official database)`); r.ar = o.ar; }
+      cards[r.id] = r;
+    }
     console.log(`${code}: ${raw.length} cards`);
   }
   const data = Object.fromEntries(Object.entries(cards).map(([k, r]) => { const { img, ...rest } = r; return [k, rest]; }));
