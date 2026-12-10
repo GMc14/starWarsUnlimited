@@ -38,14 +38,41 @@
   file; Guardian of the Whills reuses SOR's entry), the Force token and "use the Force", Hidden, and the engine pieces
   the set needed (RULES-AUDIT.md). 34 LOF cases in `set-tests/lof-test.js`, including bot games with random LOF decks;
   a 150-game random LOF deck stress run found no errors. No official LOF starter deck is known, so no new lobby tile.
+- 2026-12-10: Shadows of the Galaxy (SHD) playable: all 262 cards (`cards-shd.js`: 215 written, each from its
+  Forceteki file; 15 SOR reprints, 10 reusing their SOR entries and 5 keywords only; 20 keywords only and 12 with no
+  text), and the mechanics it first printed, in the engine for every later set: Bounty, Capture and rescue, Smuggle,
+  plays from the discard pile, units enemy abilities can't touch, "when this unit attacks and defeats a unit" (the
+  `defeats` key) and resources an opponent controls until a unit leaves play (DJ). TWI's Outflank, Take Captive and
+  Daring Raid now alias the SHD entries. 64 SHD cases in `set-tests/shd-test.js` (119 set cases in all, 54 rules
+  cases); a 430-game random SHD deck stress run found no errors. No official SHD starter deck is known, so no new
+  lobby tile.
 - 2026-12-10: Intro Battle: Hoth (IBH) playable: all 104 cards (`cards-ibh.js`, each written from its Forceteki file). The
   set is two fixed decks, now lobby tiles: Leia Organa (IBH_001–052) and Darth Vader (IBH_053–104). Most cards are
   printed two or three times in the set; repeats reuse the first printing's entry, and no card reprints an earlier set.
   No new mechanic. SWU-DB numbers IBH cards 1–104, so `swu-data.mjs` pads every id to three digits (IBH_001). 22 IBH
   cases in `set-tests/ibh-test.js`; the bot matches now include both Hoth decks.
+- 2026-12-10: Jump to Lightspeed (JTL): all 262 cards (cards-jtl.js; 3 reprints reuse their Spark of Rebellion
+  entries). Engine: Piloting (Pilot units played as upgrades, one Pilot per Vehicle, R2-D2 and Millennium Falcon
+  allow one more), Pilot leaders deployed as upgrades and sent home, the X-Wing and TIE Fighter tokens, indirect
+  damage (the damaged player assigns it; Devastator and Targeting Computer let the dealer assign), unit arenas from
+  the official card database where SWU-DB's are wrong (Kimogila Heavy Fighter, Retrofitted Airspeeder), extra actions, half costs (The
+  Starhawk), plays from the opponent's discard pile, bases that change the starting hand, mulligan or deck size, and
+  15-copy cards. Tests: 32 set cases in set-tests/jtl-test.js; a 340-game random JTL (and JTL+SOR) bot run found no
+  errors. No official JTL starter or sample decks to add.
+- 2026-12-10: Secrets of Power (SEC) playable: all 266 cards (`cards-sec.js`: 215 written, each from its Forceteki file; Death
+  Trooper, ISB Agent and Viper Probe Droid reuse their SOR entries; 46 are keywords only, Plot included, or vanilla, plus 2 tokens), and the
+  mechanics SEC first printed: Plot, disclose and Spy tokens, with the engine pieces the set needed (RULES-AUDIT.md).
+  38 SEC cases in `set-tests/sec-test.js`, including bot games with random SEC decks; a 150-game random SEC deck stress
+  run found no errors. No official SEC starter deck is known, so no new lobby tile.
+- 2026-12-10: Twin Suns 2026 (TS26, the card set) playable: all 84 cards (`cards-ts26.js`, each written from its Forceteki
+  file; 6 keywords only or no text; no card reprints an earlier set), played in the two-player game as Forceteki plays
+  them with two players ("each opponent" is the opponent). The engine pieces it needed: units that entered play this
+  phase, bases healed this phase, "can't attack your base or units", and a card played from a discard pile ignoring
+  its aspect penalties (RULES-AUDIT.md). Secret Marriage's Plot is Secrets of Power's keyword. 45 TS26 cases in `set-tests/ts26-test.js`,
+  including bot games with random TS26 decks; a 270-game random TS26 deck stress run found no errors. No official TS26
+  starter deck is known, so no new lobby tile. The Twin Suns format (3+ players) is GMC-4500.
 - 2026-12-10: A Lawless Time (LAW) playable: all 267 cards (`cards-law.js`, each written from its Forceteki file; the
-  Alliance X-Wing is SOR's keyword-only unit, and Rickety Quadjumper and Street Gang Recruiter, SHD reprints, are
-  written here until SHD's cards land). New rules, in the engine for later sets: Credit tokens (created, stolen,
+  Alliance X-Wing is SOR's keyword-only unit; Rickety Quadjumper and Street Gang Recruiter reuse their SHD entries). New rules, in the engine for later sets: Credit tokens (created, stolen,
   blanked, defeated while paying any cost: a played card, an action's [C=N], "you may pay N"), the bases' "ignoring 1
   of its aspect penalties", When Attack Ends, "after completing this attack, defeat it", the defender dealing combat
   damage first, an additional regroup phase, using an On Attack ability again, printed power/HP overrides, cards

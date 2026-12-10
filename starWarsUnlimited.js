@@ -303,7 +303,7 @@ function controls(st, ctx) {
   }
   for (const a of legal.filter(x => x.t === 'play' && x.alt !== undefined)) out.push({ label: `Play ${nameOf(a.card)} by discarding ${nameOf(a.alt)}`, action: a });
   // Smuggle (a resource played for its smuggle cost) and cards played from the discard pile: buttons, one per host for an upgrade
-  for (const a of legal.filter(x => x.t === 'play' && (x.smug || card(x.card).z !== 'hand'))) out.push({ label: `${a.smug ? 'Smuggle' : 'Play from your discard pile:'} ${nameOf(a.card)}${a.to !== undefined ? ` onto ${nameOf(a.to)}` : ''}${a.smug > 1 ? ' (its gained Smuggle)' : ''}`, action: a, cls: 'sw-btn-act' });
+  for (const a of legal.filter(x => x.t === 'play' && (x.smug || card(x.card).z !== 'hand'))) out.push({ label: `${a.smug ? 'Smuggle' : card(a.card).own === a.seat ? 'Play from your discard pile:' : 'Play from their discard pile:'} ${nameOf(a.card)}${a.to !== undefined ? ` onto ${nameOf(a.to)}` : ''}${a.smug > 1 ? ' (its gained Smuggle)' : ''}`, action: a, cls: 'sw-btn-act' });
   const abil = legal.filter(a => a.t === 'ability');
   if (abil.length) {
     const named = listAbilities(ctx.seat);

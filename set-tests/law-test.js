@@ -201,7 +201,7 @@ test('Malakili: Creature units you own out of play gain Underworld (Jabba leader
   enter(st); assert.ok(traitsOf(uid(st, 'Milodon Rider', 0)).includes('Underworld'));
 });
 test('Hondo Ohnaka: play the top card of the deck once each round', () => {
-  const st = table({ 0: { ground: ['Hondo Ohnaka'], deck: ['Battlefield Marine', 'Underworld Thug'] }, 1: {} });
+  const st = table({ 0: { ground: ['LAW_094'], deck: ['Battlefield Marine', 'Underworld Thug'] }, 1: {} });
   useAb(st, /top card of your deck/);
   assert.ok(U(st, 0).includes('Battlefield Marine'));
   passTurn(st);
@@ -215,7 +215,7 @@ test('Transmission Jamming: the named card cannot be played this phase', () => {
   assert.ok(!game_legal(st).some(a => a.t === 'play'));
 });
 test('Rose Tico enters ready with a non-unique unit; Salacious Crumb with Jabba', () => {
-  const st = table({ 0: { ground: ['Battlefield Marine'], hand: ['Rose Tico', 'Salacious Crumb'] }, 1: {} });
+  const st = table({ 0: { ground: ['Battlefield Marine'], hand: ['LAW_223', 'LAW_210'] }, 1: {} });
   leader(st, 0, 'LAW_015');
   play(st, 'Rose Tico');
   assert.equal(card(uid(st, 'Rose Tico', 0)).x, 0);
@@ -413,7 +413,7 @@ test('Vermillion: the revealed card is played free by a chosen player; the other
   assert.equal(cr(st, 1), 4);
 });
 test('L3-37: Droid units from the top 10 with combined cost 5 or less, played for free', () => {
-  const st = table({ 0: { hand: ['L3-37'], deck: ['Interrogation Droid', 'BT-1', 'Underworld Thug'] }, 1: {} });
+  const st = table({ 0: { hand: ['LAW_063'], deck: ['Interrogation Droid', 'BT-1', 'Underworld Thug'] }, 1: {} });
   play(st, 'L3-37');
   ans(st, 'Interrogation Droid'); ans(st, 'BT-1');
   assert.ok(U(st, 0).includes('BT-1') && U(st, 0).includes('Interrogation Droid'));
@@ -438,7 +438,7 @@ test('Qui-Gon Jinn: look at 3, discard 1, the rest back in any order', () => {
   assert.ok(P(0).disc.some(u => nameOf(u) === 'Wampa'));
 });
 test('Galen Erso: the opponent may get him; enemy units gain Raid 1 and Saboteur', () => {
-  const st = table({ 0: { hand: ['Galen Erso'], ground: ['Battlefield Marine'] }, 1: { ground: ['Wampa'] } });
+  const st = table({ 0: { hand: ['LAW_233'], ground: ['Battlefield Marine'] }, 1: { ground: ['Wampa'] } });
   play(st, 'Galen Erso'); ans(st, 'y');
   assert.ok(U(st, 1).includes('Galen Erso'));
   enter(st); assert.ok(kwOf(uid(st, 'Battlefield Marine', 0)).saboteur);

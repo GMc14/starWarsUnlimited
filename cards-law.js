@@ -296,7 +296,7 @@ E('LAW_044', c => {
 });
 A.LAW_045 = { played: c => { const n = aspectInPlay(c.p, ['Command', 'Cunning']) ? 5 : 3; const t = pick(c, `You may deal ${n} damage to a ground unit`, all().filter(ground), { may: true, hint: 'foe' }); if (t !== null) damage(t, n); } };
 A.LAW_046 = { when: [{ ev: 'attackEnds', if: c => c.ev.u === c.me && c.ev.toBase > 0, run: c => { const t = pick(c, 'You may heal 4 damage from another unit', all().filter(u => u !== c.me), { may: true, hint: 'heal' }); if (t !== null) heal(t, 4); } }] };
-A.LAW_047 = { when: [{ ev: 'healed', if: c => c.ev.u === c.me, run: c => { const t = pick(c, `You may deal ${c.ev.n} damage to a unit`, all(), { may: true, hint: 'foe' }); if (t !== null) damage(t, c.ev.n); } }] };
+A.LAW_047 = { when: [{ ev: 'unitHealed', if: c => c.ev.u === c.me, run: c => { const t = pick(c, `You may deal ${c.ev.n} damage to a unit`, all(), { may: true, hint: 'foe' }); if (t !== null) damage(t, c.ev.n); } }] };
 A.LAW_048 = { attack: c => { if (yn(c.p, 'Chio Fain: both players draw a card?')) { draw(c.p, 1); draw(opp(c), 1); } } };
 A.LAW_051 = { attack: c => {
   draw(c.p, 1);
@@ -474,14 +474,8 @@ A.LAW_110 = { costSelf: (u, p) => -units(p).filter(isDamaged).length };
 A.LAW_111 = { trait: 'Underworld', played: c => { const h = host(c.me); if (h !== undefined && isUnit(h) && nameOf(h) === 'Leia Organa') { const t = pick(c, 'Give a Shield token to a friendly unit', mine(c), { hint: 'ally' }); if (t !== null) giveShield(t); } } };
 A.LAW_112 = { when: [{ ev: 'attackBegins', if: c => isUnit(c.ev.u) && ctrlOf(c.ev.u) === c.p && ph().attacks.length === 1, run: c => healBase(c.p, 2) }] };
 A.LAW_113 = { played: c => { if (mayPay(c, 1, 'give a Shield token to a unit')) { const t = pick(c, 'Give a Shield token to a unit', all(), { hint: 'ally' }); if (t !== null) giveShield(t); } } };
-// Rickety Quadjumper (a Shadows of the Galaxy reprint, written here until SHD's cards land)
-A.LAW_115 = { attack: c => {
-  const top = P(c.p).deck[P(c.p).deck.length - 1];
-  if (top === undefined || !yn(c.p, 'Rickety Quadjumper: reveal the top card of your deck?')) return;
-  say(`${seatName(c.p)} reveals ${nameOf(top)}`);
-  if (unitCard(top)) return;
-  const t = pick(c, 'Give an Experience token to another unit', all().filter(u => u !== c.me), { hint: 'ally' }); if (t !== null) giveExp(t);
-} };
+// Rickety Quadjumper reprints Shadows of the Galaxy's
+A.LAW_115 = A.SHD_057;
 A.LAW_116 = { defeated: c => { createCredit(c.p); createCredit(opp(c)); } };
 A.LAW_117 = { blankEnemyCredits: true };
 A.LAW_119 = { when: [{ ev: 'unitDefeated', if: c => c.ev.ctrl === c.p, run: c => rearrangeTop(c.p, 2) }] };
@@ -526,7 +520,7 @@ A.LAW_144 = { played: c => playFromHand(c.p, { filter: u => unitCard(u) && hasAs
 A.LAW_145 = { played: c => searchTop(c.p, 5, u => unitCard(u) && aspectsOf(u).some(a => aspectInPlay(c.p, [a])), 1) };
 A.LAW_147 = { played: c => { const n = aspectCount(c.p); if (n) giveExp(c.me, n); } };
 A.LAW_148 = { played: c => { if (mayPay(c, 1, 'give it +1/+1 for this phase')) stFx(c.me, 1, 1); } };
-A.LAW_149 = { noSteal: true, noEnemyDefeat: true };
+A.LAW_149 = { noSteal: true, noEnemyDefeat: () => true };
 A.LAW_150 = { trait: 'Rebel', stat: (s, u) => { const h = host(s); return h !== undefined && isUnit(h) && !abilLost(h) && u !== h && ctrlOf(u) === ctrlOf(h) && hasTrait(u, 'Rebel') ? { p: 2, h: 2 } : null; } };
 A.LAW_151 = { played: c => { const t = pick(c, 'Another friendly unit gets +1/+1 for this phase', mine(c).filter(u => u !== c.me), { hint: 'ally' }); if (t !== null) stFx(t, 1, 1); } };
 A.LAW_152 = { attack: c => {
@@ -770,7 +764,7 @@ E('LAW_256', c => {
 });
 A.LAW_257 = { played: c => { if (mayPay(c, 1, 'give an Experience token to another unit')) { const t = pick(c, 'Give an Experience token to another unit', all().filter(u => u !== c.me), { hint: 'ally' }); if (t !== null) giveExp(t); } } };
 A.LAW_258 = { attack: c => { if (mayPay(c, 2, 'create a Credit token')) createCredit(c.p); } };
-// Street Gang Recruiter (a Shadows of the Galaxy reprint, written here until SHD's cards land)
-A.LAW_261 = { played: c => { const u = pickUnit(c.p, 'You may return an Underworld card from your discard pile to your hand', P(c.p).disc.filter(x => hasTrait(x, 'Underworld')), { may: true, hint: 'best' }); if (u !== null) { moveTo(u, 'hand'); say(`${seatName(c.p)} returns ${nameOf(u)} to their hand`); } } };
+// Street Gang Recruiter reprints Shadows of the Galaxy's
+A.LAW_261 = A.SHD_260;
 A.LAW_262 = { played: c => createCredit(c.p) };
 E('LAW_264', c => playFromHand(c.p, { upgrades: true, noPenalty: true, prompt: 'Play a card from your hand, ignoring its aspect penalties' }));

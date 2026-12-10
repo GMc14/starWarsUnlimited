@@ -92,6 +92,17 @@ cards, so they hold for every later set too).
 | "Can't be captured, damaged, or defeated by enemy card abilities": the controller of the ability resolving (core.js `asActor`); combat damage and having no HP left are not abilities | `core.js` `protectedFrom`, `damage`, `defeat`, `capture` | "A unit protected from enemy card abilities…" |
 | "At the start of the regroup phase" (delayed effects, triggers, "you lose the game"); "can't ready"; "loses its current abilities and can't gain abilities"; "when a unit is dealt combat damage"; attacks recorded per phase | `rules.js` `endAction`, `doAttack`; `core.js` `cantReady`, `abilLost`, `calc` | the card cases |
 
+The SHD cards are in `cards-shd.js` (test cases in the second half of `set-tests/shd-test.js`). Rules they brought:
+
+| Rule | Code | Test |
+|---|---|---|
+| "When this unit attacks and defeats a unit" (Jango Fett, Arquitens Assault Cruiser, Ruthlessness): a defender the attack's combat damage defeated, while the attacker survives (entry key `defeats`) | `rules.js` `doAttack` | "Jango Fett …", "Arquitens …", "Ruthlessness …" |
+| Who defeated a unit: the other side of the attack in combat, else the ability's controller (Bravado: "if you defeated a unit this phase") | `core.js` `defeatedBy` | the card cases |
+| Taking control of a resource until a unit leaves play (DJ: a random ready one; fx `returnRes`) | `core.js` `controlResource`, `leavePlay` | "DJ …" |
+| An upgrade played by an ability picks its host first, so its cost can depend on it (The Darksaber); aspect icons a card ignores (`ignoreAsp`: Rey / Kylo Ren, The Darksaber); no penalty for the first Clone (Omega) | `rules.js` `playCard`, `playCost` | "Aspect penalties …" |
+| Damage to a unit redirected in combat only (Maul); a Shield token that is defeated later is used first (Jetpack) | `core.js` `damage` | "Maul …", "Jetpack …" |
+| Granted Bounties for a phase (Jabba the Hutt, The Client: `GRANTS`), "collect it again" (Bossk), a Bounty collected without its unit's defeat (Spare the Target) | `core.js` `collectBounty`; `cards-shd.js` | "Jabba …", "Bossk …", "Spare the Target …" |
+
 ## Legends of the Force mechanics
 
 The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-lof.js`, the test cases in `set-tests/lof-test.js`.
@@ -135,3 +146,57 @@ No new rule: every card uses the engine as it was. Checked against Forceteki (se
 a <aspect> unit" counts the unit itself (hasSomeArenaUnit); Leia Organa's On Attack and I'll Cover For You take exactly
 two units when there are two (TargetMode.ExactlyVariable); Watch This exhausts only enemy units in the returned unit's
 arena; You Have Failed Me readies only if the defeat happened (ifYouDo). Tests: `set-tests/ibh-test.js`.
+
+## Jump to Lightspeed mechanics (CR 3.4, 7.5, 8)
+
+The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-jtl.js`, the test cases in
+`set-tests/jtl-test.js`.
+
+| Rule | Code | Test |
+|---|---|---|
+| Piloting: a Pilot unit may be played as an upgrade on a friendly Vehicle without a Pilot, for its Piloting cost (aspect penalty from that cost's icons); it is an upgrade while attached ("played as an upgrade"), and its printed upgrade stats apply; R2-D2 ignores the limit and, like Millennium Falcon, lets one more Pilot on | `core.js` `canPilot`, `pilotLimit`, `pilotsOn`; `rules.js` `pilotingCost`, `canPlay`, `playCard`, `attach` | "Piloting: …" |
+| Pilot leaders: "Deploy this leader as an upgrade on a friendly Vehicle without a Pilot"; when the upgrade leaves play the leader returns to its base zone exhausted, and may deploy again | `rules.js` `listAbilities`, `deployPilot`; `core.js` `detach`, `leaderHome` | "Pilot leader: …", "Poe Dameron (leader) …" |
+| A Pilot upgrade that would be defeated may be replaced (Luke Skywalker, L3-37); "this upgrade can't be defeated by enemy card abilities" (`upImmune`) is apart from "the attached unit can't be defeated" (`immune`) | `core.js` `upgradeDefeated`, `immuneNow` | "Luke Skywalker (Pilot) …", "L3-37 …", "Chewbacca as a Pilot …" |
+| X-Wing and TIE Fighter tokens: token units, removed from the game when they leave play | `core.js` `createToken`, `xWings`, `tieFighters`, `moveTo` | "tokens: …" |
+| Indirect damage: the damaged player assigns it among their units and base, unpreventable; Devastator / Targeting Computer give the dealer the assigning; Hunting Aggressor adds 1 to opponents | `core.js` `indirect` | "indirect damage: …" |
+| Leaders deploy to the arena printed on them; an action that deploys a leader (Admiral Trench) is not the Epic Action | `rules.js` `deployLeader`, `listAbilities` | "leader arena: …", "Admiral Trench: …" |
+| Extra action (Kazuda Xiono); half costs, ability costs too (The Starhawk); playing from the opponent's discard pile (Stolen AT-Hauler) | `rules.js` `extraAction`, `halved`, `legalActions` | the card cases |
+| Bases: starting hand size and no mulligan (Colossus, Nabat Village), minimum deck size (Data Vault, Thermal Oscillator); a card that allows 15 copies (Swarming Vulture Droid) | `rules.js` `startHand`, `noMulligan`; `data.js` `deckProblems` | "deck rules: …", "Nabat Village: …" |
+
+## Secrets of Power mechanics
+
+The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-sec.js`, the test cases in `set-tests/sec-test.js`.
+
+| Rule | Code | Test |
+|---|---|---|
+| Plot: when you deploy a leader (as a unit or a Pilot), each card with Plot in your resources triggers once, optionally: play it from the resources paying its cost (aspect penalty too; the card itself pays first, like Smuggle), then the top card of your deck replaces it, exhausted (Forceteki PlotAbility, PlayCardAction rearrangeResourceExhaustState, ResourceCardSystem readyResource false). Plot is printed last on the card. "The next card you play using Plot" (Chancellor Palpatine), playing a Plot card with an event (When Has Become Now) | `core.js` `printedPlot`, `printedKw`; `rules.js` `plotItems`, `canPlot`, `playWithPlot`, `payFromRes`, `deployLeader`, `deployPilot`, `costReq` | "Plot: …", "When Has Become Now …" |
+| Disclose: reveal cards from your hand that have the listed aspect icons among them (repeats counted; one card may cover several); "any" (Leia Organa: one card with any one icon) and "and/or" (Ebon Hawk) modes; a "you may disclose" is always asked, even when the hand can't, so the question tells the opponent nothing (Forceteki DiscloseAspectsSystem masks it the same way); revealed cards stay known to the other seat while in that hand | `core.js` `disclose`, `reveal` | "disclose: …", "Leia Organa …", "Ebon Hawk …", "Warrior of Clan Ordo …" |
+| Spy tokens: 0/2 Official ground token units with Raid 2, created exhausted unless an ability readies them | `core.js` `spies`, `createToken` | "Spy tokens …" |
+| "When you reveal or discard 1 or more cards from your hand" fires once for a batch (Padmé Amidala) | `core.js` `discardMany`, `reveal` ('handDiscards', 'revealed' events) | "Padmé Amidala …" |
+| A base captures (Arrest) and its owner rescues at the start of the regroup phase; rescued units enter play ready (DJ); a unit played and captured by a friendly unit before its When Played resolves (DJ) | `core.js` `capture`, `rescue`; `rules.js` `playCard` (o.capturedBy) | "Arrest …", "DJ …" |
+| Losing every keyword for a phase (Screeching TIE Fighter); losing all abilities but Grit (Exiled from the Force); losing abilities while attacking (Condemn: its own granted On Attack still resolves); a named card losing its abilities, in every zone (Galen Erso: events do nothing, units have no keywords or triggers) | `core.js` `calc` (noKwAll, keepKw), `abilLost` (blankNamed, blankAttacking), `selfItems` (grant.keep); `rules.js` `playCard` | "Screeching TIE Fighter …", "Exiled from the Force …", "Condemn …", "Galen Erso …" |
+| Damage made larger (Vigil: +1 from other cards) and prevented (Vigil, Umbaran Mobile Cannon once a phase, Cassian Andor against enemy abilities, Queen Amidala by defeating a unit) | `core.js` `damage` (`lessDamage` may return more) | "Vigil …", "Umbaran Mobile Cannon …", "Queen Amidala …" |
+| "Can't be defeated by enemy card abilities" and "isn't defeated by having no remaining HP" while you have the initiative (Cassian Andor, Climb!); "units that damaged an opponent's base this phase can't be attacked" | `core.js` `defeat`, `spared`, `damageBase` (ph.baseHit, ph.baseBy) | "Cassian Andor, Climb! …" |
+| A unit's only friendly upgrade can't be defeated or returned to hand by enemy abilities (Willrow Hood) | `core.js` `upShielded`, `upgradeDefeated`, `detach` | "Willrow Hood …" |
+| Control returns to the owner when the unit that took it leaves play (Grand Moff Tarkin) | `core.js` `leavePlay` ({ k: 'ownerBack' }) | "Grand Moff Tarkin …" |
+| "Your first action in the action phase" and "an opponent attacked your base during their previous action" (Forceteki ActionsThisPhaseWatcher): every action is counted per player with whether it attacked a base | `rules.js` `exec` (ph.acts, ph.lastAct), `doAttack` | "Confidence in Victory …", "Fully Armed and Operational …" |
+| Winning at the start of the regroup phase (Confidence in Victory); delayed effects at the start of the next action phase (The Eye of Aldhani); "doesn't ready during the next regroup phase" (Dryden Vos); "can't play events this phase" (Trade Route Taxation); play restrictions (One in a Million: not from hand) | `rules.js` `endAction`, `startRound`, `endRegroup`, `canPlay` (playIf, noEvents) | the card cases |
+| Droid units exhausted to pay costs as if they were resources (Vuutun Palaa): the player chooses how much of each cost they pay | `rules.js` `pay`, `unitPayers`, `canPayN`, `payFromRes` | "Vuutun Palaa …" |
+| Playing a card from the opponent's discard pile, ignoring its aspect penalties (Obi-Wan Kenobi) | `rules.js` `discPlay`, `legalActions` | "Obi-Wan Kenobi …" |
+| "Attach to a (friendly) Unique unit" | `rules.js` `upgradeHosts` | "Figure of Unity …" |
+
+## Twin Suns 2026 (the card set)
+
+The set is made for Twin Suns (three or more players); its cards are played in the two-player game as Forceteki plays
+them with two players ("each opponent", "an opponent of your choice", "each enemy base", "for each player", "choose 2
+players": the one opponent, both players). The Twin Suns format itself is not here (GMC-4500). The engine part of each
+rule is in `core.js` / `rules.js`; the cards are in `cards-ts26.js`, the test cases in `set-tests/ts26-test.js`.
+
+| Rule | Code | Test |
+|---|---|---|
+| "Units that entered play this phase (including tokens and leaders)": played, created, deployed, rescued, a Pilot becoming a unit, with the player they entered under (Forceteki CardsEnteredPlayThisPhaseWatcher) | `core.js` `enteredPlay`, `moveTo`; `rules.js` `deployLeader`, `pilotToArena` | "units that entered play this phase …", "Padmé Amidala …" |
+| "If a base was healed this phase" (Forceteki BasesHealedThisPhaseWatcher) | `core.js` `healBase` (ph.baseHealed) | "Dooku's Solar Sailer …" |
+| "It can't attack your base or units you control for this phase" (fx k 'noAtkVs') | `rules.js` `attackTargets` | "Chaotic Diversion …" |
+| A card played from a discard pile ignoring its aspect penalties (fx playFromDisc with noPenalty; the other player's discard pile is Jump to Lightspeed's) | `rules.js` `discPlay` | "Mother Talzin …" |
+| "Only opponents may use this ability" (C-3PO): an action offered to the other player only (SHD's anyAction) | `rules.js` `listAbilities` | "C-3PO …" |
+| Different keywords on a unit (Maul, The Darksaber): printed and gained, with Bounty, Coordinate, Smuggle, Piloting and Plot (Forceteki card.keywords) | `cards-ts26.js` `kwSet` | "Maul, Collective Ambition …", "The Darksaber …" |

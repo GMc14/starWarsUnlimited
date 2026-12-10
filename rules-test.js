@@ -533,7 +533,7 @@ test('the starter and sample decks are legal and complete', () => {
 });
 
 test('every Spark of Rebellion card is written', () => {
-  const missing = Object.values(CARDS).filter(d => ['unit', 'event', 'upgrade', 'leader', 'base'].includes(d.t) && !implemented(d.id));
+  const missing = Object.values(CARDS).filter(d => d.id.startsWith('SOR_') && ['unit', 'event', 'upgrade', 'leader', 'base'].includes(d.t) && !implemented(d.id));
   assert.deepEqual(missing.map(d => d.n), []);
 });
 
