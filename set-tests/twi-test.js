@@ -57,7 +57,7 @@ test('every Twilight of the Republic card is written (or is keywords only), and 
 });
 
 test('Coordinate: Echo gets +2/+2 only while its controller has 3 or more units', () => {
-  const st = T({ ground: ['Echo', 'Wampa'] });
+  const st = T({ ground: ['TWI_090', 'Wampa'] });
   const e = uid(st, 'Echo', 0);
   assert.equal(power(e), 2);
   enter(st); cloneTroopers(0);
@@ -138,7 +138,7 @@ test('Execute Order 66: each Jedi\'s controller gets a Clone Trooper for each on
 });
 
 test('Tranquility: the next 3 Republic cards this phase cost 1 less each', () => {
-  const st = table({ 0: { leader: 'Leia Organa', base: 'Command Center', space: ['Tranquility'], hand: ['Phase I Clone Trooper', '332nd Stalwart', 'Echo', 'Republic ARC-170'], res: 20 }, 1: L[0] });
+  const st = table({ 0: { leader: 'Leia Organa', base: 'Command Center', space: ['Tranquility'], hand: ['Phase I Clone Trooper', '332nd Stalwart', 'TWI_090', 'Republic ARC-170'], res: 20 }, 1: L[0] });
   attack(st, 'Tranquility', 'base');
   enter(st); const r0 = readyRes(0).length, spent = () => { enter(st); return r0 - readyRes(0).length; };
   st.g.act = 0; play(st, 'Phase I Clone Trooper'); assert.equal(spent(), 1);
@@ -195,7 +195,7 @@ test('Osi Sobeck captures an enemy ground unit that costs no more than the resou
 });
 
 test('Cad Bane captures up to 3 units with 8 or less remaining HP; on attack the defender may rescue one and draw 2', () => {
-  const st = T({ hand: ['Cad Bane'], res: 20 }, { ground: ['Battlefield Marine', 'Wampa', 'Darth Maul'] });
+  const st = T({ hand: ['TWI_187'], res: 20 }, { ground: ['Battlefield Marine', 'Wampa', 'Darth Maul'] });
   play(st, 'Cad Bane');
   ans(st, 'Battlefield Marine');
   assert.ok(!st.g.ask.opts.some(o => o.label === 'Darth Maul'), 'Maul would make it 9');

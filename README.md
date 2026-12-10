@@ -14,7 +14,8 @@ adds a resource and readies everything. Destroy the opponent's base to win. Boar
 - **Every Spark of Rebellion card** (252, from SWU-DB's API) with its abilities: 18 leaders (both sides, deploying
   as an epic action), 12 bases (epic actions), units, events, upgrades, Shield and Experience tokens, and the
   keywords Ambush, Grit, Overwhelm, Raid, Restore, Saboteur, Sentinel and Shielded. The aspect penalty is applied.
-- **Decks**: the two-player starter decks (Luke Skywalker, Darth Vader), three sample built decks (Sabine Wren aggro,
+- **Decks**: the two-player starter decks (Luke Skywalker, Darth Vader), Intro Battle: Hoth's two fixed decks (Leia
+  Organa, Darth Vader), three sample built decks (Sabine Wren aggro,
   Boba Fett cunning, Grand Moff Tarkin command), and any deck imported from SWU-DB as JSON (saved in the browser,
   then a lobby tile for each seat).
 - **Two players**: against a bot (easy or medium), pass and play, or online rooms.

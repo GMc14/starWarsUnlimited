@@ -92,6 +92,17 @@ cards, so they hold for every later set too).
 | "Can't be captured, damaged, or defeated by enemy card abilities": the controller of the ability resolving (core.js `asActor`); combat damage and having no HP left are not abilities | `core.js` `protectedFrom`, `damage`, `defeat`, `capture` | "A unit protected from enemy card abilities…" |
 | "At the start of the regroup phase" (delayed effects, triggers, "you lose the game"); "can't ready"; "loses its current abilities and can't gain abilities"; "when a unit is dealt combat damage"; attacks recorded per phase | `rules.js` `endAction`, `doAttack`; `core.js` `cantReady`, `abilLost`, `calc` | the card cases |
 
+The SHD cards are in `cards-shd.js` (test cases in the second half of `set-tests/shd-test.js`). Rules they brought:
+
+| Rule | Code | Test |
+|---|---|---|
+| "When this unit attacks and defeats a unit" (Jango Fett, Arquitens Assault Cruiser, Ruthlessness): a defender the attack's combat damage defeated, while the attacker survives (entry key `defeats`) | `rules.js` `doAttack` | "Jango Fett …", "Arquitens …", "Ruthlessness …" |
+| Who defeated a unit: the other side of the attack in combat, else the ability's controller (Bravado: "if you defeated a unit this phase") | `core.js` `defeatedBy` | the card cases |
+| Taking control of a resource until a unit leaves play (DJ: a random ready one; fx `returnRes`) | `core.js` `controlResource`, `leavePlay` | "DJ …" |
+| An upgrade played by an ability picks its host first, so its cost can depend on it (The Darksaber); aspect icons a card ignores (`ignoreAsp`: Rey / Kylo Ren, The Darksaber); no penalty for the first Clone (Omega) | `rules.js` `playCard`, `playCost` | "Aspect penalties …" |
+| Damage to a unit redirected in combat only (Maul); a Shield token that is defeated later is used first (Jetpack) | `core.js` `damage` | "Maul …", "Jetpack …" |
+| Granted Bounties for a phase (Jabba the Hutt, The Client: `GRANTS`), "collect it again" (Bossk), a Bounty collected without its unit's defeat (Spare the Target) | `core.js` `collectBounty`; `cards-shd.js` | "Jabba …", "Bossk …", "Spare the Target …" |
+
 ## Legends of the Force mechanics
 
 The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-lof.js`, the test cases in `set-tests/lof-test.js`.
@@ -107,6 +118,13 @@ The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-lo
 | Printed power and HP replaced by an upgrade (Size Matters Not); Raid doubled (Marchion Ro); "can't ready" while in space (Leia Organa); moving to the other arena | `core.js` `calc`, `cantReady`, `moveArena` | the card cases |
 | Delayed effects on an event (Premonition of Doom: the next time you take the initiative); the next unit played gains keywords (Third Sister); cards played from the discard pile for free (Sifo-Dyas, through SHD's `discPlay`); a When Played ability used again (Qui-Gon Jinn's Aethersprite); "when you draw this card in the action phase" (Rey); "when a unit attacks and defeats a unit" | `core.js` `emit` (DELAYED), `playedAgain`, `draw`; `rules.js` `playCard`, `doAttack` | the card cases |
 | Upgrade hosts with several words ("a friendly unit", "a Jedi non-Vehicle unit", "a Force unit") | `rules.js` `upgradeHosts` | "upgrade hosts …" |
+
+## Intro Battle: Hoth
+
+No new rule: every card uses the engine as it was. Checked against Forceteki (server/game/cards/06_IBH): "if you control
+a <aspect> unit" counts the unit itself (hasSomeArenaUnit); Leia Organa's On Attack and I'll Cover For You take exactly
+two units when there are two (TargetMode.ExactlyVariable); Watch This exhausts only enemy units in the returned unit's
+arena; You Have Failed Me readies only if the defeat happened (ifYouDo). Tests: `set-tests/ibh-test.js`.
 
 ## Secrets of Power mechanics
 

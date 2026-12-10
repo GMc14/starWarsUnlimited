@@ -35,9 +35,9 @@ function table(spec = {}) {
   for (const p of [0, 1]) {
     const s = spec[p] || {}, z = g.p[p];
     for (const k of ['hand', 'ground', 'space', 'res', 'disc']) z[k] = [];
-    const mk = (nm, zone) => { const u = newCard(Array.isArray(nm) ? (CARDS[nm[0]] ? nm[0] : id(...nm)) : /^[A-Z]+[0-9]*_[0-9T]/.test(nm) && CARDS[nm] ? nm : id(nm), p); g.c[u].z = zone; g.c[u].ent = 0; return u; };
-    if (s.leader) { const u = mk([s.leader, 'leader'], 'lead'); z.lead = u; z.ldr = u; }
-    if (s.base) { const u = mk([s.base, 'base'], 'base'); z.base = u; }
+    const mk = (nm, zone) => { const u = newCard(Array.isArray(nm) ? id(...nm) : /^[A-Z]+[0-9]*_[0-9T]/.test(nm) && CARDS[nm] ? nm : id(nm), p); g.c[u].z = zone; g.c[u].ent = 0; return u; };
+    if (s.leader) { const u = mk(CARDS[s.leader] ? s.leader : [s.leader, 'leader'], 'lead'); z.lead = u; z.ldr = u; }
+    if (s.base) { const u = mk(CARDS[s.base] ? s.base : [s.base, 'base'], 'base'); z.base = u; }
     for (const nm of s.ground || []) { const u = mk(nm, 'ground'); z.ground.push(u); }
     for (const nm of s.space || []) { const u = mk(nm, 'space'); z.space.push(u); }
     for (const nm of s.hand || []) z.hand.push(mk(nm, 'hand'));

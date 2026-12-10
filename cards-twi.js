@@ -603,13 +603,7 @@ A.TWI_213 = { coord: { played: c => {
   const t = pick(c, "Sanctioner's Shuttle captures an enemy non-leader unit that costs 3 or less", foes(c).filter(u => nonLeader(u) && costOfCard(u) <= 3), { hint: 'foe' });
   if (t !== null && isUnit(c.me)) capture(c.me, t);
 } } };
-// Take Captive (a reprint of Shadows of the Galaxy's, written here until that set's cards land)
-E('TWI_128', c => {
-  const f = pick(c, 'Choose a friendly unit to capture an enemy non-leader unit in its arena', mine(c).filter(u => foes(c).some(t => nonLeader(t) && arenaOf(t) === arenaOf(u))), { hint: 'ally' });
-  if (f === null) return;
-  const t = pick(c, `${nameOf(f)} captures an enemy non-leader unit`, foes(c).filter(u => nonLeader(u) && arenaOf(u) === arenaOf(f)), { hint: 'foe' });
-  if (t !== null) capture(f, t);
-});
+A.TWI_128 = A.SHD_131;   // Take Captive (a Shadows of the Galaxy reprint)
 E('TWI_227', c => {
   const f = pick(c, 'Choose a friendly unit to capture an enemy non-leader, non-Vehicle unit', mine(c), { hint: 'ally' });
   if (f === null) return;
@@ -618,10 +612,5 @@ E('TWI_227', c => {
   const cheaper = costOfCard(t) < costOfCard(f);
   if (capture(f, t) && cheaper) battleDroids(ctrlOf(f), 2);
 });
-// Outflank and Daring Raid: reprints of Shadows of the Galaxy's, written here until that set's cards land
-E('TWI_123', c => {
-  if (!attackWith(c.p, { prompt: 'Attack with a unit (the first of two)' })) return;
-  const first = G().lastAttacker;
-  attackWith(c.p, { filter: u => u !== first, prompt: 'Attack with another unit' });
-});
-E('TWI_170', c => { const t = pickUnitOrBase(c.p, 'Deal 2 damage to a unit or base', all(), { hint: 'foe' }); if (t !== null) hitAny(t, 2, c.p); });
+A.TWI_123 = A.SHD_128;   // Outflank (a Shadows of the Galaxy reprint)
+A.TWI_170 = A.SHD_178;   // Daring Raid (a Shadows of the Galaxy reprint)
