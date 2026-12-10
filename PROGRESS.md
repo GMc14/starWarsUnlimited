@@ -43,6 +43,15 @@
   printed two or three times in the set; repeats reuse the first printing's entry, and no card reprints an earlier set.
   No new mechanic. SWU-DB numbers IBH cards 1–104, so `swu-data.mjs` pads every id to three digits (IBH_001). 22 IBH
   cases in `set-tests/ibh-test.js`; the bot matches now include both Hoth decks.
+- 2026-12-10: A Lawless Time (LAW) playable: all 267 cards (`cards-law.js`, each written from its Forceteki file; the
+  Alliance X-Wing is SOR's keyword-only unit, and Rickety Quadjumper and Street Gang Recruiter, SHD reprints, are
+  written here until SHD's cards land). New rules, in the engine for later sets: Credit tokens (created, stolen,
+  blanked, defeated while paying any cost: a played card, an action's [C=N], "you may pay N"), the bases' "ignoring 1
+  of its aspect penalties", When Attack Ends, "after completing this attack, defeat it", the defender dealing combat
+  damage first, an additional regroup phase, using an On Attack ability again, printed power/HP overrides, cards
+  discarded from a deck triggering, and more (RULES-AUDIT.md). The board shows each player's Credit tokens. 67 LAW
+  cases in `set-tests/law-test.js`, including bot games with decks covering every LAW card; a 120-game random LAW deck
+  stress run found no errors. No official LAW starter deck is known, so no new lobby tile.
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.

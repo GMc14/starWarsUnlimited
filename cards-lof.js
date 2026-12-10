@@ -22,7 +22,7 @@ import {
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph,
   rnd, seatName, GRANTS, DELAYED, createForce, useForce, forceWith, mayUseForce, forceUsedThisPhase, moveArena, aspectsOf, resources, CARDS,
 } from './core.js';
-import { attackWith, playCard, canPlay, upgradeHosts, moveUpgrade, keywordsOf, pay, playCost } from './rules.js';
+import { attackWith, playCard, canPlay, upgradeHosts, moveUpgrade, keywordsOf, pay, playCost, canPay, funds } from './rules.js';
 import {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, searchTop, bottomRandom,
   playFromHand, divide, pickUpgrade, nameACard, canAttackU, host,
@@ -87,7 +87,7 @@ A.LOF_001 = {
   lead: { action: [{ label: 'Discard a card from your hand; if it is an upgrade, draw a card', cost: { exh: 1 }, can: c => P(c.p).hand.length > 0, run: c => { const t = pick(c, 'Discard a card from your hand', P(c.p).hand, { hint: 'worst' }); if (t === null) return; discardFromHand(c.p, t); if (data(t).t === 'upgrade') draw(c.p, 1); } }] },
   unit: { deployed: c => {
     for (;;) {
-      const cands = P(c.p).disc.filter(u => data(u).t === 'upgrade' && upgradeHosts(c.p, u).includes(c.me) && readyRes(c.p).length >= playCost(c.p, u, { to: c.me }));
+      const cands = P(c.p).disc.filter(u => data(u).t === 'upgrade' && upgradeHosts(c.p, u).includes(c.me) && canPay(c.p, playCost(c.p, u, { to: c.me })));
       const u = pick(c, 'Play an upgrade from your discard pile on Kylo Ren (paying its cost)', cands, { may: true, hint: 'best' });
       if (u === null || !isUnit(c.me)) break;
       playCard(c.p, u, { to: c.me });
@@ -428,7 +428,7 @@ A.LOF_248 = { played: c => {
 A.LOF_249 = { when: [{ ev: 'played', if: c => c.ev.t === 'unit' && c.ev.p === c.p && c.ev.u !== c.me && isUnique(c.ev.u) && forceWith(c.p), may: 'use the Force to give Luke an Experience token and a Shield token', run: c => { if (useForce(c.p)) { giveExp(c.me); giveShield(c.me); } } }] };
 A.LOF_250 = { attack: c => { const t = pick(c, 'You may heal 2 damage from another unit', all().filter(u => u !== c.me && isDamaged(u)), { may: true, hint: 'heal' }); if (t !== null) heal(t, 2); } };
 A.LOF_252 = { when: [{ ev: 'baseDamage', if: c => c.ev.p === c.p && forceWith(c.p), may: 'use the Force to heal 2 damage from your base', run: c => { if (useForce(c.p)) healBase(c.p, 2); } }] };
-A.LOF_255 = { played: c => { const k = num(c.p, 'Curious Flock: pay how many resources (an Experience token each)?', 0, Math.min(6, readyRes(c.p).length)); if (k) { pay(c.p, k); giveExp(c.me, k); } } };
+A.LOF_255 = { played: c => { const k = num(c.p, 'Curious Flock: pay how many resources (an Experience token each)?', 0, Math.min(6, funds(c.p))); if (k) { pay(c.p, k); giveExp(c.me, k); } } };
 A.LOF_258 = { attack: c => { const t = pick(c, 'Give an Experience token to a friendly Vehicle or Droid unit', mine(c).filter(u => hasTrait(u, 'Vehicle') || hasTrait(u, 'Droid')), { hint: 'ally' }); if (t !== null) giveExp(t); } };
 A.LOF_259 = { played: c => { const t = pick(c, 'Deal 1 damage to a ground unit', all().filter(ground), { hint: 'foe' }); if (t !== null) damage(t, 1); } };
 A.LOF_260 = { when: [{ ev: 'forceUsed', if: c => c.ev.p === c.p, may: 'deal 1 damage to The Father: the Force is with you', run: c => { if (damage(c.me, 1)) createForce(c.p); } }] };

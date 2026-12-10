@@ -13,7 +13,7 @@ import {
   giveShield, exhaust, ready, defeat, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS,
   seatName, battleDroids, cloneTroopers, coordinated, maxHp, newCard, emit, baseDmg, capture, capturedBy, rescue,
 } from './core.js';
-import { attackWith, playCard, canPlay, doAttack, attackTargets, pay, playCost, attach, upgradeHosts } from './rules.js';
+import { attackWith, playCard, canPlay, doAttack, attackTargets, pay, canPay, funds, playCost, attach, upgradeHosts } from './rules.js';
 import {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, playFromHand,
   canAttackU, host, nameACard,
@@ -350,7 +350,7 @@ A.TWI_211 = { played: c => {
   const t = pick(c, 'Take control of an enemy token unit and ready it', foes(c).filter(isToken), { hint: 'foe' }); if (t === null) return;
   const was = ownerOf(t); takeControl(t, c.p); ready(t); addFx({ k: 'controlBack', u: t, p: was });
 } };
-A.TWI_212 = { played: c => { if (readyRes(c.p).length < 2 || !yn(c.p, 'Pay 2 resources to deal 2 damage to a unit?')) return; pay(c.p, 2); const t = pick(c, 'Deal 2 damage to a unit', all(), { hint: 'foe' }); if (t !== null) damage(t, 2); } };
+A.TWI_212 = { played: c => { if (!canPay(c.p, 2) || !yn(c.p, 'Pay 2 resources to deal 2 damage to a unit?')) return; pay(c.p, 2); const t = pick(c, 'Deal 2 damage to a unit', all(), { hint: 'foe' }); if (t !== null) damage(t, 2); } };
 A.TWI_215 = { played: c => { const t = pick(c, 'You may return a non-leader unit that costs 3 or less to its owner\'s hand', all().filter(u => nonLeader(u) && costOfCard(u) <= 3), { may: true, hint: 'foe' }); if (t !== null) bounce(t); } };
 A.TWI_216 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'event' && P(c.p).disc.some(u => data(u).t === 'unit' && hasTrait(u, 'Clone')), run: c => {
   const t = pick(c, 'You may put a Clone unit from your discard pile on the bottom of your deck (then draw a card)', P(c.p).disc.filter(u => data(u).t === 'unit' && hasTrait(u, 'Clone')), { may: true, hint: 'worst' });
@@ -421,7 +421,7 @@ E('TWI_099', c => { const t = pick(c, 'Deal damage to an enemy unit equal to the
 E('TWI_100', c => { if (mine(c).filter(u => hasTrait(u, 'Official')).length >= 3) draw(c.p, 3); });
 E('TWI_102', c => { if (choose(c.p, 'Manufactured Soldiers: choose one', [['c', 'Create 2 Clone Trooper tokens'], ['d', 'Create 3 Battle Droid tokens']]) === 'sc') cloneTroopers(c.p, 2); else battleDroids(c.p, 3); });
 E('TWI_103', c => { for (const u of mine(c)) addFx({ k: 'grant', u, key: 'defeated', name: 'twiPyrrhic', until: 'phase' }); say('For this phase, each friendly unit gains "When Defeated: Deal 2 damage to an enemy unit."'); });
-E('TWI_125', c => { const n = num(c.p, 'Pay how many resources? (that many Clone Troopers for you, Battle Droids for your opponent)', 0, readyRes(c.p).length); if (!n) return; pay(c.p, n); cloneTroopers(c.p, n); battleDroids(opp(c), n); });
+E('TWI_125', c => { const n = num(c.p, 'Pay how many resources? (that many Clone Troopers for you, Battle Droids for your opponent)', 0, funds(c.p)); if (!n) return; pay(c.p, n); cloneTroopers(c.p, n); battleDroids(opp(c), n); });
 E('TWI_126', c => forPhase(mine(c), 1, 1, 'Each friendly unit gets +1/+1 for this phase'));
 E('TWI_129', c => { for (const u of mine(c).filter(x => hasTrait(x, 'Republic'))) { addFx({ k: 'kw', u, kw: { restore: 2 }, until: 'phase' }); addFx({ k: 'grant', u, key: 'defeated', name: 'twiKamino', until: 'phase' }); } say('For this phase, each friendly Republic unit gains Restore 2 and "When Defeated: Create a Clone Trooper token."'); });
 E('TWI_139', c => { attackWith(c.p, { bonusT: (u, t) => (t !== 'base' && isUnit(t) ? card(t).d : 0), prompt: 'Attack with a unit (+1/+0 for each damage on the defender)' }); });

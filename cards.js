@@ -41,7 +41,7 @@ import {
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS, seatName,
   KW_ONLY,
 } from './core.js';
-import { attackWith, playCard, canPlay, doAttack, attackTargets, deployLeader, pay, canAttack } from './rules.js';
+import { attackWith, playCard, canPlay, doAttack, attackTargets, deployLeader, pay, canAttack, canPay, funds } from './rules.js';
 
 const A = REG.abil;
 const opp = c => other(c.p);
@@ -343,7 +343,7 @@ A.SOR_192 = { completes: c => {
   if (v === 'splay') playCard(c.p, top); else if (v === 'sdisc') { discardTop(c.p, 1); say(`${seatName(c.p)} discards ${nameOf(top)}`); }
 } };
 A.SOR_193 = { entersReady: true, when: [{ ev: 'regroupReady', if: c => c.ev.p === c.p, run: c => {
-  const can = readyRes(c.p).length >= 1;
+  const can = canPay(c.p, 1);
   const v = can ? choose(c.p, 'Millennium Falcon: pay 1 or return her to your hand', [['pay', 'Pay 1'], ['back', 'Return her to your hand']]) : 'sback';
   if (v === 'spay') pay(c.p, 1); else bounce(c.me);
 } }] };
@@ -353,7 +353,7 @@ A.SOR_198 = { stat: (s, u) => { const a = atkNow(); return u === s && a && a.u =
 A.SOR_201 = { played: c => { const q = opp(c); peek(c.p, P(q).hand); const t = pickUnit(c.p, `${seatName(q)}'s hand: discard a non-unit card`, P(q).hand.filter(u => data(u).t !== 'unit'), { hint: 'foe' }); if (t !== null) discardFromHand(q, t); } };
 A.SOR_202 = { played: c => { const t = pick(c, 'You may return a non-leader unit to its owner\'s hand', all().filter(nonLeader), { may: true, hint: 'foe' }); if (t !== null) bounce(t); } };
 A.SOR_204 = { defeated: c => { if (!yn(c.p, 'Discard the top card of your deck?')) return; const [d] = discardTop(c.p, 1); if (d === undefined) return; say(`${seatName(c.p)} discards ${nameOf(d)}`); if (data(d).t !== 'unit') { const t = pick(c, 'Deal 2 damage to a ground unit', all().filter(ground), { hint: 'foe' }); if (t !== null) damage(t, 2); } } };
-A.SOR_206 = { attack: c => { if (readyRes(c.p).length >= 2 && yn(c.p, 'Pay 2 to draw a card?')) { pay(c.p, 2); draw(c.p, 1); } } };
+A.SOR_206 = { attack: c => { if (canPay(c.p, 2) && yn(c.p, 'Pay 2 to draw a card?')) { pay(c.p, 2); draw(c.p, 1); } } };
 A.SOR_208 = { attack: c => { if (!mine(c).some(isLeader)) return; const t = pick(c, 'You may exhaust a non-leader unit', all().filter(nonLeader), { may: true, hint: 'foe' }); if (t !== null) exhaust(t); } };
 A.SOR_209 = { played: c => { const t = pick(c, 'Return a friendly non-leader unit to its owner\'s hand', mine(c).filter(nonLeader), { hint: 'sac' }); if (t !== null) bounce(t); } };
 A.SOR_211 = { stat: (s, u) => (u === s && units(ctrlOf(s)).some(x => x !== s && hasAspect(x, 'Cunning')) ? { kw: { sentinel: true } } : null) };
@@ -438,7 +438,7 @@ E('SOR_138', c => {
   const t = pick(c, 'Choose a unit: it loses all abilities for this phase', all(), { hint: 'foe' }); if (t === null) return;
   addFx({ k: 'noAbil', u: t, until: 'phase' }); say(`${nameOf(t)} loses all abilities for this phase`);
   if (!hasForce(c.p)) return;
-  const k = num(c.p, 'Pay how many resources (2 damage each)?', 0, readyRes(c.p).length);
+  const k = num(c.p, 'Pay how many resources (2 damage each)?', 0, funds(c.p));
   if (k) { pay(c.p, k); damage(t, 2 * k); }
 });
 A.SOR_139 = { costSelf: (u, p) => (hasForce(p) ? -1 : 0), event: c => { const t = pick(c, 'Deal 5 damage to a non-VEHICLE unit', all().filter(u => !hasTrait(u, 'Vehicle')), { hint: 'foe' }); if (t === null) return; const q = ctrlOf(t); damage(t, 5); draw(q, 1); } };
