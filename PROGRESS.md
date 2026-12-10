@@ -38,6 +38,11 @@
   file; Guardian of the Whills reuses SOR's entry), the Force token and "use the Force", Hidden, and the engine pieces
   the set needed (RULES-AUDIT.md). 34 LOF cases in `set-tests/lof-test.js`, including bot games with random LOF decks;
   a 150-game random LOF deck stress run found no errors. No official LOF starter deck is known, so no new lobby tile.
+- 2026-12-10: Secrets of Power (SEC) playable: all 266 cards (`cards-sec.js`: 215 written, each from its Forceteki file; Death
+  Trooper, ISB Agent and Viper Probe Droid reuse their SOR entries; 46 are keywords only, Plot included, or vanilla, plus 2 tokens), and the
+  mechanics SEC first printed: Plot, disclose and Spy tokens, with the engine pieces the set needed (RULES-AUDIT.md).
+  38 SEC cases in `set-tests/sec-test.js`, including bot games with random SEC decks; a 150-game random SEC deck stress
+  run found no errors. No official SEC starter deck is known, so no new lobby tile.
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.
