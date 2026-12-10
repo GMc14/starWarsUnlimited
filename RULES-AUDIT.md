@@ -163,3 +163,19 @@ The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-se
 | Droid units exhausted to pay costs as if they were resources (Vuutun Palaa): the player chooses how much of each cost they pay | `rules.js` `pay`, `unitPayers`, `canPayN`, `payFromRes` | "Vuutun Palaa …" |
 | Playing a card from the opponent's discard pile, ignoring its aspect penalties (Obi-Wan Kenobi) | `rules.js` `discPlay`, `legalActions` | "Obi-Wan Kenobi …" |
 | "Attach to a (friendly) Unique unit" | `rules.js` `upgradeHosts` | "Figure of Unity …" |
+
+## Twin Suns 2026 (the card set)
+
+The set is made for Twin Suns (three or more players); its cards are played in the two-player game as Forceteki plays
+them with two players ("each opponent", "an opponent of your choice", "each enemy base", "for each player", "choose 2
+players": the one opponent, both players). The Twin Suns format itself is not here (GMC-4500). The engine part of each
+rule is in `core.js` / `rules.js`; the cards are in `cards-ts26.js`, the test cases in `set-tests/ts26-test.js`.
+
+| Rule | Code | Test |
+|---|---|---|
+| "Units that entered play this phase (including tokens and leaders)": played, created, deployed, rescued, a Pilot becoming a unit, with the player they entered under (Forceteki CardsEnteredPlayThisPhaseWatcher) | `core.js` `enteredPlay`, `moveTo`; `rules.js` `deployLeader`, `pilotToArena` | "units that entered play this phase …", "Padmé Amidala …" |
+| "If a base was healed this phase" (Forceteki BasesHealedThisPhaseWatcher) | `core.js` `healBase` (ph.baseHealed) | "Dooku's Solar Sailer …" |
+| "It can't attack your base or units you control for this phase" (fx k 'noAtkVs') | `rules.js` `attackTargets` | "Chaotic Diversion …" |
+| A card played from a discard pile ignoring its aspect penalties (fx playFromDisc with noPenalty; the other player's discard pile is Jump to Lightspeed's) | `rules.js` `discPlay` | "Mother Talzin …" |
+| "Only opponents may use this ability" (C-3PO): an action offered to the other player only (SHD's anyAction) | `rules.js` `listAbilities` | "C-3PO …" |
+| Different keywords on a unit (Maul, The Darksaber): printed and gained, with Bounty, Coordinate, Smuggle, Piloting and Plot (Forceteki card.keywords) | `cards-ts26.js` `kwSet` | "Maul, Collective Ambition …", "The Darksaber …" |

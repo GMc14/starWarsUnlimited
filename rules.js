@@ -13,7 +13,7 @@ import {
   discardFromHand, addResource, expireFx, addFx, damage, damageBase, healBase, giveShield, giveExp, exhaust, ready, sweep, defeat, defeatAll, emit, fireSelf, selfItems, abilOf, abilLost,
   sources, rnd, choose, topCards, arenaOf, ph, End, checkOver, seatName, asActor, cantReady, bounce, detach,
   isToken, pickMany, holdTriggers, emitItems, as, costOfCard, printedKw, forceWith, useForce, playedAgain,
-  canPilot, upgradeDefeated, traitsOf, printedPlot, num, capture, isUnique,
+  canPilot, upgradeDefeated, traitsOf, enteredPlay, printedPlot, num, capture, isUnique,
 } from './core.js';
 import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS } from './data.js';
@@ -25,6 +25,7 @@ import './cards-jtl.js';
 import './cards-lof.js';
 import './cards-ibh.js';
 import './cards-sec.js';
+import './cards-ts26.js';
 
 import { botMove } from './bot.js';
 
@@ -365,7 +366,7 @@ export function pilotToArena(up, arena = 'ground', o = {}) {
   const g = G(), c = g.c[up], host = c.on, p = c.ctrl;
   if (host !== undefined && g.c[host]) g.c[host].ups = g.c[host].ups.filter(x => x !== up);
   c.on = undefined;
-  if (CARDS[c.id].t === 'leader') { removeLists(up); c.dep = 1; c.z = arena; c.ctrl = p; g.p[p][arena].push(up); c.d = 0; }
+  if (CARDS[c.id].t === 'leader') { removeLists(up); c.dep = 1; c.z = arena; c.ctrl = p; g.p[p][arena].push(up); c.d = 0; enteredPlay(up, p); }
   else moveTo(up, arena, p);
   c.x = o.ready ? 0 : 1; c.ent = g.round;
   say(`${nameOf(up)} moves to the ${arena} arena as a unit`);
@@ -406,6 +407,8 @@ export function attackTargets(u, o = {}) {
   const ground = !!k.groundTargets || (o.kw && o.kw.groundTargets);
   const space = !!k.spaceTargets || (o.kw && o.kw.spaceTargets);
   let cands = units(q).filter(t => (arenaOf(t) === arena || (ground && arenaOf(t) === 'ground') || (space && arenaOf(t) === 'space')) && !(kwOf(t).untargetable && !kwOf(t).sentinel));
+  // "it can't attack your base or units you control for this phase" (Chaotic Diversion: fx k 'noAtkVs', p: the protected player)
+  if (G().fx.some(f => f.k === 'noAtkVs' && f.u === u && f.p === q)) return [];
   const sab = k.saboteur || (o.kw && o.kw.saboteur) || o.sab;
   const sents = units(q).filter(t => arenaOf(t) === arena && hasKw(t, 'sentinel'));
   if (sents.length && !sab) return cands.filter(t => sents.includes(t));
@@ -530,6 +533,7 @@ export function deployLeader(u, p) {
   const arena = (data(u).ar || ['ground'])[0];   // the arena printed on the leader (every leader so far: the ground)
   c.dep = 1; c.z = arena; c.x = 0; c.ent = g.round; c.ctrl = p;
   g.p[p][arena].push(u); g.p[p].lead = undefined;
+  enteredPlay(u, p);
   say(`${seatName(p)} deploys ${nameOf(u)}`);
   (ph().deployed = ph().deployed || []).push(u);
   if (hasKw(u, 'shielded')) giveShield(u);

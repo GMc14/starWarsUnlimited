@@ -355,6 +355,12 @@ function removeFromZone(u) {
   for (const k of ['deck', 'hand', 'disc', 'res', 'ground', 'space']) { const i = z[k].indexOf(u); if (i >= 0) z[k].splice(i, 1); }
   for (const p of [0, 1]) for (const k of ['deck', 'hand', 'disc', 'res', 'ground', 'space']) { const i = S.g.p[p][k].indexOf(u); if (i >= 0) S.g.p[p][k].splice(i, 1); }
 }
+/**
+ * "Units that entered play this phase (including tokens and leaders)" (Twin Suns 2026: Anakin Skywalker, Padmé Amidala):
+ * ph.entered lists { u, p } for every unit that entered an arena this phase (played, created, deployed, rescued, a Pilot
+ * becoming a unit), p the player it entered under (Forceteki CardsEnteredPlayThisPhaseWatcher).
+ */
+export function enteredPlay(u, p) { if (S.g.ph) (S.g.ph.entered ||= []).push({ u, p }); }
 /** Put a card in a zone of its owner (or of p for arenas and resources): hand, disc, deck (top), deckBottom, res, ground, space. */
 const HIDDEN_ZONES = ['deck', 'hand', 'res', 'out'];
 export function moveTo(u, zone, p) {
@@ -362,9 +368,11 @@ export function moveTo(u, zone, p) {
   if (CARDS[c.orig || c.id].t === 'tokenUnit' && zone !== 'ground' && zone !== 'space') zone = 'out';   // a token unit that leaves play is removed from the game
   // a face-up card going back to its owner's hand: the other seat saw it and keeps knowing it (common/lib/known.js)
   if (zone === 'hand' && !HIDDEN_ZONES.includes(c.z)) see(S.g, c.own ? 0 : 1, u, `hand:${c.own}`);
+  const wasInPlay = c.z === 'ground' || c.z === 'space';
   removeFromZone(u);
   const owner = p === undefined ? c.own : p;
   c.x = 0; c.d = 0; c.sh = 0; c.ex = 0;
+  if ((zone === 'ground' || zone === 'space') && !wasInPlay) enteredPlay(u, owner);
   if (zone === 'ground' || zone === 'space' || zone === 'res') { c.ctrl = owner; c.z = zone; S.g.p[owner][zone].push(u); if (zone === 'res' && c.orig) { c.id = c.orig; delete c.orig; } return; }
   if (c.orig) { c.id = c.orig; delete c.orig; }   // a Clone stops being a copy when it leaves play
   c.ctrl = c.own;
@@ -502,7 +510,7 @@ export function healBase(p, n) {
   if (S.g.fx.some(f => f.k === 'noHeal') || sources().some(x => abilOf(x).noBaseHeal)) return 0;   // Wolffe; Confederate Tri-Fighter
   const b = S.g.c[S.g.p[p].base];
   const h = Math.min(n, b.d); b.d -= h;
-  if (h) say(`${S.seats[p].name}'s base heals ${h}`);
+  if (h) { say(`${S.seats[p].name}'s base heals ${h}`); if (S.g.ph) (S.g.ph.baseHealed ||= []).push(p); }   // "if a base was healed this phase" (Dooku's Solar Sailer)
   return h;
 }
 /**
