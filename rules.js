@@ -22,6 +22,7 @@ import './cards.js';
 import './cards-shd.js';
 import './cards-twi.js';
 import './cards-lof.js';
+import './cards-ibh.js';
 
 import { botMove } from './bot.js';
 

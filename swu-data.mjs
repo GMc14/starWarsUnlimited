@@ -25,16 +25,19 @@ export const SETS = [
   ['ASH', 'Ashes of the Empire'], ['HMW', 'Homeworlds'], ['IC27', 'Icons 2027'],
 ];
 /** Sets whose abilities are written in cards.js. */
-export const PLAYABLE = ['SOR', 'SHD', 'TWI', 'LOF'];
+export const PLAYABLE = ['SOR', 'SHD', 'TWI', 'LOF', 'IBH'];
 const UA = 'starWarsUnlimited/0.1 (https://gmc14.com/games/starWarsUnlimited/)';
 const TYPES = { Unit: 'unit', Leader: 'leader', Base: 'base', Event: 'event', Upgrade: 'upgrade', 'Token Upgrade': 'token', 'Token Unit': 'tokenUnit', 'Force Token': 'token' };
 
 /** The text as plain text: no markup, one line. */
 export const plain = t => (t || '').replace(/<[^>]+>/g, '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
 
+/** A card number as the ids keep it: three digits (SWU-DB lists Intro Battle: Hoth's as 1, 2, … 104). */
+export const num = n => String(n).padStart(3, '0');
+
 /** One SWU-DB card as the record cards-data.js keeps. */
 export function record(c) {
-  const r = { id: `${c.Set}_${c.Number}`, n: c.Name, t: TYPES[c.Type] || c.Type.toLowerCase() };
+  const r = { id: `${c.Set}_${num(c.Number)}`, n: c.Name, t: TYPES[c.Type] || c.Type.toLowerCase() };
   if (c.Subtitle) r.sub = c.Subtitle;
   if (c.Unique) r.u = 1;
   // SWU-DB files Snapshot Reflexes (an upgrade, as Forceteki has it) under Event; Encouraging Leadership (TWI) and
@@ -141,9 +144,9 @@ async function main() {
   for (const [code] of SETS) {
     if (!PLAYABLE.includes(code)) continue;
     const raw = await fetchSet(code);
-    raw.sort((a, b) => a.Number.localeCompare(b.Number));
+    raw.sort((a, b) => num(a.Number).localeCompare(num(b.Number)));
     const ups = await fetchUpgradeStats(code);
-    for (const c of raw) { const r = record(c); if (ups[c.Number] && (r.t === 'unit' || r.t === 'leader')) r.up = ups[c.Number]; cards[r.id] = r; }
+    for (const c of raw) { const r = record(c); if (ups[num(c.Number)] && (r.t === 'unit' || r.t === 'leader')) r.up = ups[num(c.Number)]; cards[r.id] = r; }
     console.log(`${code}: ${raw.length} cards`);
   }
   const data = Object.fromEntries(Object.entries(cards).map(([k, r]) => { const { img, ...rest } = r; return [k, rest]; }));
