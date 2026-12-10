@@ -475,7 +475,8 @@ export function discardTop(p, n) { const out = []; for (let k = 0; k < n && S.g.
 /** Take control of a resource (it keeps its ready / exhausted state). */
 export function controlResource(u, p) { const c = S.g.c[u]; if (c.z !== 'res' || c.ctrl === p) return; const x = c.x; removeFromZone(u); c.ctrl = p; c.z = 'res'; S.g.p[p].res.push(u); c.x = x; say(`${S.seats[p].name} takes control of a resource`); }
 export function putOnBottom(u) { moveTo(u, 'deckBottom'); }
-export function addResource(p, u, o = {}) { moveTo(u, 'res', p); S.g.c[u].x = o.ready ? 0 : 1; }
+/** Resource card u for p (exhausted unless o.ready). "When you resource a card" (Maz Kanata, Icons 2027) reacts to the 'resourced' event. */
+export function addResource(p, u, o = {}) { moveTo(u, 'res', p); S.g.c[u].x = o.ready ? 0 : 1; emit('resourced', { p, u }); }
 
 // ---------------------------------------------------------------------------------------------
 // Lasting effects
@@ -498,19 +499,23 @@ export function damageBase(p, n, o = {}) {
   const who = 'by' in o ? o.by : actor().p;
   if (who !== undefined && who !== null) { const h = ph(); h.baseBy = h.baseBy || [[0, 0], [0, 0]]; h.baseBy[who][p] += n; }
   const hitter = o.src !== undefined ? o.src : actor().src;
-  if (hitter !== undefined && hitter !== null && S.g.c[hitter] && (isUnit(hitter) || S.g.c[hitter].z === 'up')) (ph().baseHit ||= []).push({ u: isUnit(hitter) ? hitter : S.g.c[hitter].on, p });
+  const hu = hitter !== undefined && hitter !== null && S.g.c[hitter] && (isUnit(hitter) || S.g.c[hitter].z === 'up') ? (isUnit(hitter) ? hitter : S.g.c[hitter].on) : undefined;
+  if (hu !== undefined) (ph().baseHit ||= []).push({ u: hu, p });
   say(`${S.seats[p].name}'s base takes ${n} damage (${baseLeft(p)} left)`);
   if (o.by !== undefined) emit('baseDamaged', { p, by: o.by, n, src: o.src, combat: !!o.combat });
   if (!o.combat) dealtNonCombat('by' in o ? o.by : actor().p, n);
   checkOver();
-  emit('baseDamage', { p, n, by: o.by, src: o.src, combat: !!o.combat });   // any damage to a base (The Daughter)
+  emit('baseDamage', { p, n, by: o.by, src: o.src, hu, combat: !!o.combat });   // any damage to a base (The Daughter); hu: the unit that dealt it (The Ghost)
   return n;
 }
-export function healBase(p, n) {
+/** Heal n damage from p's base; o.by: the player healing it (default: the resolving ability's controller, else p). */
+export function healBase(p, n, o = {}) {
   if (S.g.fx.some(f => f.k === 'noHeal') || sources().some(x => abilOf(x).noBaseHeal)) return 0;   // Wolffe; Confederate Tri-Fighter
   const b = S.g.c[S.g.p[p].base];
   const h = Math.min(n, b.d); b.d -= h;
   if (h) { say(`${S.seats[p].name}'s base heals ${h}`); if (S.g.ph) (S.g.ph.baseHealed ||= []).push(p); }   // "if a base was healed this phase" (Dooku's Solar Sailer)
+  // "When you heal damage from your base" (Darth Sidious, Icons 2027)
+  if (h) emit('baseHealed', { p, n: h, by: 'by' in o ? o.by : (actor().p ?? p) });
   return h;
 }
 /**
@@ -721,7 +726,7 @@ const spared = u => (S.g.phase === 'action' && !abilLost(u) && abilOf(u).noHpDef
 /** Take a unit out of play without triggers; returns what it was: { u, ctrl, own, id }. Upgrades go to the discard pile. */
 export function leavePlay(u, dest) {
   const c = S.g.c[u];
-  const lki = { u, ctrl: c.ctrl, own: c.own, id: c.id, leader: isLeader(u), unique: isUnique(u), lost: abilLost(u), token: isToken(u), p: power(u), cost: costOfCard(u), tr: traitsOf(u), asp: aspectsOf(u), n: nameOf(u), ups: [], upgraded: isUpgraded(u), arena: c.z, x: c.x };
+  const lki = { u, ctrl: c.ctrl, own: c.own, id: c.id, leader: isLeader(u), unique: isUnique(u), lost: abilLost(u), token: isToken(u), p: power(u), cost: costOfCard(u), tr: traitsOf(u), asp: aspectsOf(u), n: nameOf(u), ups: [], upgraded: isUpgraded(u), arena: c.z, x: c.x, ex: c.ex, sh: c.sh };
   // its upgrades are defeated (a Pilot may replace that: Luke Skywalker, You Still With Me?); a leader upgrade goes home
   for (const up of c.ups.slice()) {
     const a = abilOf(up);
@@ -789,6 +794,8 @@ export function defeat(u, o = {}) {
   const bounties = o.bounties ?? bountiesOf(u);
   const pre = CARDS[S.g.c[u].id].t === 'leader' ? (REG.abil[S.g.c[u].id] || EMPTY).unit : REG.abil[S.g.c[u].id];
   const attacking = !!S.g.atk && S.g.atk.u === u;   // "defeated while attacking" (Luthen Rael, Oppression Breeds Rebellion)
+  // "Each unit (including friendly units) loses all When Defeated abilities" (Razor Crest, Stay Off the Ice, Icons 2027)
+  const noWD = sources().some(s => isUnit(s) && !abilLost(s) && abilOf(s).noWD);
   const lki = leavePlay(u);
   lki.attacking = attacking;
   say(`${lki.n} is defeated`);
@@ -798,9 +805,9 @@ export function defeat(u, o = {}) {
   // its own When Defeated (printed and gained) and other cards' reactions: one window. wd: the abilities as functions, for
   // "use all of its When Defeated abilities again" (Shadow Caster) and "use that ability again" (Grand Admiral Thrawn)
   const wd = [];
-  if (a && a.defeated && !lki.lost) wd.push({ label: 'When Defeated', fn: a.defeated });
-  gained.forEach(fn => wd.push({ label: 'When Defeated (gained)', fn }));
-  for (let i = 0; i < krells; i++) wd.push({ label: 'draw a card (General Krell)', fn: c2 => { if (yn(c2.p, `${lki.n} (General Krell): draw a card?`)) draw(c2.p, 1); } });
+  if (a && a.defeated && !lki.lost && !noWD) wd.push({ label: 'When Defeated', fn: a.defeated });
+  if (!noWD) gained.forEach(fn => wd.push({ label: 'When Defeated (gained)', fn }));
+  for (let i = 0; i < (noWD ? 0 : krells); i++) wd.push({ label: 'draw a card (General Krell)', fn: c2 => { if (yn(c2.p, `${lki.n} (General Krell): draw a card?`)) draw(c2.p, 1); } });
   const own = wd.map((w, i) => ({ seat: lki.ctrl, src: u, key: `def:${u}:${i}`, label: `${lki.n}: ${w.label}`, run: () => useWhenDefeated(u, w.fn, lki.ctrl, lki) }));
   own.push(...upgradeDefeatedItems(lki.ups));
   own.push(...bountyItems(lki, bounties));

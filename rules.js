@@ -26,6 +26,7 @@ import './cards-lof.js';
 import './cards-ibh.js';
 import './cards-sec.js';
 import './cards-ts26.js';
+import './cards-ic27.js';
 
 import { botMove } from './bot.js';
 
@@ -47,6 +48,8 @@ export const newPh = () => ({ defeated: [], left: [], played: [[], []], attacked
  */
 export function aspectPenalty(p, u, o = {}) {
   if (o.noPenalty || sourcesAny(s => abilOf(s).noPenalty && abilOf(s).noPenalty(s, p, u, o))) return 0;
+  // an ability that works from p's discard pile (Anakin Skywalker, Destined for Darkness, Icons 2027): discNoPenalty(s, p, u)
+  if (P(p).disc.some(s => { const f = (REG.abil[card(s).id] || {}).discNoPenalty; return f && f(s, p, u); })) return 0;
   const ign = abilOf(u).ignoreAsp ? abilOf(u).ignoreAsp(u, p, o) : null;
   if (ign === true) return 0;
   const have = [...aspectsOf(P(p).ldr), ...aspectsOf(P(p).base)];
@@ -457,6 +460,10 @@ export function doAttack(u, t, o = {}) {
   }
   g.atk = { u, t, ...(t2 !== undefined ? { t2 } : {}), o: Object.fromEntries(Object.entries(o).filter(([k, v]) => ['p', 'kw', 'first', 'defeatSelf', 'sab', 'noBase', 'dp', 'ambush', 'noDmg', 'grant', 'hpDmg'].includes(k) && v !== undefined)) };
   g.lastAttacker = u;
+  // "While attacking or defending, this unit deals combat damage after the other attacking or defending unit" (Greedo,
+  // Big-Timer, Icons 2027: dmgLast): the other side deals its combat damage first (o.defFirst / o.first)
+  const last = x => x !== undefined && x !== 'base' && isUnit(x) && !abilLost(x) && !!abilOf(x).dmgLast;
+  if (last(u) && !last(t)) g.atk.o.defFirst = true; else if (last(t) && !last(u)) g.atk.o.first = true;
   if (t === 'base' && g.cur) g.cur.base = true;
   ph().attacked.push(u);
   ph().attacks.push({ u, t, p, tr: traitsOf(u) });
@@ -467,7 +474,7 @@ export function doAttack(u, t, o = {}) {
   say(`${nameOf(u)} attacks ${t === 'base' ? `${seatName(q)}'s base` : nameOf(t)}${t2 !== undefined ? ` and ${nameOf(t2)}` : ''}`);
   const k = kwOf(u);
   if (k.first) g.atk.o.first = true;
-  if (k.restore) healBase(p, k.restore);
+  if (k.restore) healBase(p, k.restore, { by: p });
   if (t !== 'base' && (k.saboteur) && isUnit(t) && card(t).sh) { card(t).sh = 0; say(`${nameOf(t)}'s Shield tokens are defeated`); }
   // On Attack, the defender's When Attacked and reactions to the attack: one window
   emit('attackBegins', { u, t, t2 }, [...selfItems(u, 'attack', { t, t2 }), ...(t !== 'base' && isUnit(t) ? selfItems(t, 'defend', { by: u }) : []), ...(t2 !== undefined && isUnit(t2) ? selfItems(t2, 'defend', { by: u }) : [])]);
@@ -477,7 +484,9 @@ export function doAttack(u, t, o = {}) {
   g.atk.alive = aliveA ? [t, t2].filter(x => x !== undefined && x !== 'base' && isUnit(x)) : [];
   let dealtToUnit = 0, dealtToBase = 0, excess0 = 0, dealtToAtk = 0;
   if (aliveA) {
-    const aP = g.atk.o.hpDmg ? Math.max(0, remaining(u)) : power(u);
+    let aP = g.atk.o.hpDmg ? Math.max(0, remaining(u)) : power(u);
+    // Asajj Ventress, Death From Above (Icons 2027): she may take the attacker's place before it damages the base
+    if (t === 'base' && aP > 0) { const h = deathFromAbove(u, p); if (h !== null) { u = h; aP = power(u); } }
     if (t === 'base') { if (aP > 0) { damageBase(q, aP, { by: p, src: u, combat: true }); dealtToBase = aP; } } else if (tUnit) {
       const exc = () => Math.max(0, aP - remaining(t));
       excess0 = exc();
@@ -523,6 +532,33 @@ export function doAttack(u, t, o = {}) {
   g.atk = null;
   expireFx('attack');
   sweep();
+}
+
+/**
+ * "If a friendly non-leader ground unit would deal combat damage while attacking a base, you may reveal this unit from your
+ * hand and pay 5 resources [Cunning Villainy]. If you do, return the attacker to its owner's hand and put this unit into
+ * play as the attacker. She deals combat damage to that base instead." (Asajj Ventress, Death From Above, Icons 2027:
+ * abilOf(card in hand).dfa = { cost, asp }; the aspect icons on the payment add their penalty, Forceteki payResources.)
+ * Returns the new attacker, or null.
+ */
+function deathFromAbove(u, p) {
+  if (isLeader(u) || arenaOf(u) !== 'ground' || ctrlOf(u) !== p) return null;
+  for (const h of P(p).hand) {
+    const f = (REG.abil[card(h).id] || {}).dfa;
+    if (!f) continue;
+    const cost = halved(p, f.cost + aspectPenalty(p, h, { asp: f.asp }));
+    if (canPayN(p) < cost || !yn(p, `${nameOf(h)}: reveal her from your hand and pay ${cost} to return ${nameOf(u)} to its owner's hand and put her into play as the attacker?`, { yes: 'Death From Above', no: 'No', src: h })) continue;
+    say(`${seatName(p)} reveals ${nameOf(h)}`);
+    pay(p, cost);
+    bounce(u);
+    moveTo(h, 'ground', p);
+    card(h).x = 1; card(h).ent = G().round;
+    const g = G();
+    g.atk.u = h; g.atk.o = { ...g.atk.o, p: 0, kw: undefined };
+    say(`${nameOf(h)} is put into play as the attacker`);
+    return h;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -746,8 +782,8 @@ function execAction(a, p) {
     default: throw new Error(`unknown action ${a.t}`);
   }
 }
-/** The starting hand: 6, more or less as the base says ("Draw 1 less card in your starting hand": REG startHand). */
-const startHand = p => 6 + ((REG.abil[card(P(p).base).id] || {}).startHand || 0);
+/** The starting hand: 6, more or less as the base or the leader says ("Draw 1 less card in your starting hand": REG startHand; a leader's lead.startHand). */
+const startHand = p => 6 + ((REG.abil[card(P(p).base).id] || {}).startHand || 0) + ((((REG.abil[card(P(p).ldr).id] || {}).lead) || {}).startHand || 0);   // a leader too (Luke Skywalker, Icons 2027)
 /** A base that says "You can't take a mulligan" (Nabat Village). */
 export const noMulligan = p => !!(REG.abil[card(P(p).base).id] || {}).noMull;
 /** "Take an extra action after this one" (Kazuda Xiono): p acts again once the action in progress ends. */
@@ -809,7 +845,8 @@ function endAction() {
   sweep();
   emit('regroupStart', { round: g.round });   // "when the regroup phase starts (before drawing cards)": Vergence Temple, Dume
   sweep();
-  for (const q of [g.init, other(g.init)]) draw(q, 2);
+  // "Draw 1 more card during the regroup phase" (Admiral Holdo, Icons 2027): regroupDraw on a friendly unit
+  for (const q of [g.init, other(g.init)]) draw(q, 2 + units(q).filter(u => !abilLost(u)).reduce((n, u) => n + (abilOf(u).regroupDraw || 0), 0));
   g.step = 'res'; g.step = 'rres'; g.rseat = g.init;
 }
 function returnControl(u, p) {
@@ -817,6 +854,22 @@ function returnControl(u, p) {
   const arena = c.z, ups = c.ups.slice(), x = c.x, d = c.d, sh = c.sh, ex = c.ex;
   for (const q of [0, 1]) for (const k of ['ground', 'space']) { const i = g.p[q][k].indexOf(u); if (i >= 0) g.p[q][k].splice(i, 1); }
   c.ctrl = p; g.p[p][arena].push(u); c.x = x; c.d = d; c.sh = sh; c.ex = ex; c.ups = ups;
+}
+/**
+ * "Each opponent can't ready more than 1 ground unit and 1 space unit during the regroup phase" (Count Dooku, Silver-Tongued,
+ * Icons 2027: limitReady on an enemy unit): q picks which exhausted unit of each arena readies; returns the ones that stay.
+ */
+function limitedReady(q) {
+  if (!units(other(q)).some(s => !abilLost(s) && abilOf(s).limitReady)) return [];
+  const held = [];
+  for (const z of ['ground', 'space']) {
+    const ex = P(q)[z].filter(u => card(u).x && !cantReady(u) && !(!abilLost(u) && abilOf(u).noReadyIf && abilOf(u).noReadyIf(u)) && !G().fx.some(f => f.k === 'noRegroupReady' && f.u === u));
+    if (ex.length < 2) continue;
+    const keep = pickUnit(q, `Count Dooku: you can ready only 1 ${z} unit. Which one?`, ex, { hint: 'ally' });
+    held.push(...ex.filter(u => u !== keep));
+  }
+  if (held.length) say(`${seatName(q)} readies only 1 ground and 1 space unit (Count Dooku)`);
+  return held;
 }
 function endRegroup() {
   const g = G();
@@ -826,8 +879,9 @@ function endRegroup() {
   // ready everything: cards that do not ready are kept
   const readied = [];
   for (const q of [g.init, other(g.init)]) {
+    const held = limitedReady(q);
     for (const u of [...P(q).res, ...units(q), ...(P(q).lead !== undefined ? [P(q).lead] : [])]) {
-      if (cantReady(u)) continue;
+      if (cantReady(u) || held.includes(u)) continue;
       if (isUnit(u) && !abilLost(u) && abilOf(u).noReadyIf && abilOf(u).noReadyIf(u)) continue;   // Rampart
       if (g.fx.some(f => f.k === 'noRegroupReady' && f.u === u)) continue;   // "doesn't ready during the next regroup phase" (Dryden Vos)
       if (isUnit(u) && card(u).x) readied.push(u);
