@@ -19,6 +19,7 @@ import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS } from './data.js';
 import './cards.js';
 // later sets, in release order: one file each (cards-shd.js, cards-twi.js, …), registered after Spark of Rebellion
+import './cards-jtl.js';
 
 import { botMove } from './bot.js';
 
@@ -114,9 +115,10 @@ export function playCost(p, u, o = {}) {
   for (const f of G().fx) if (f.k === 'cost' && f.p === p && costReq(f.req, u, o)) dec += -f.n;
   let n = Math.max(0, base + inc - dec);
   // "While paying costs, you pay half as many resources, rounded up" (The Starhawk)
-  if (sources().some(s => ctrlOf(s) === p && isUnit(s) && !abilLost(s) && abilOf(s).halfCosts)) n = Math.ceil(n / 2);
-  return n;
+  return halved(p, n);
 }
+/** "While paying costs, you pay half as many resources, rounded up" (The Starhawk): card and ability costs alike. */
+export const halved = (p, n) => (sources().some(s => ctrlOf(s) === p && isUnit(s) && !abilLost(s) && abilOf(s).halfCosts) ? Math.ceil(n / 2) : n);
 /** What kind of card u is being played as: a unit played with Piloting is an upgrade (Jump to Lightspeed). */
 export const playedAs = (u, o = {}) => (o.pilot ? 'upgrade' : data(u).t);
 /** The Piloting cost printed on a unit ("Piloting [C=2 …]"), or null. */
@@ -128,6 +130,7 @@ function costReq(req, u, o = {}) {
   if (req.unit && playedAs(u, o) !== 'unit') return false;
   if (req.trait && !hasTrait(u, req.trait)) return false;
   if (req.fn && !req.fn(u, o)) return false;
+  if (req.copyOf && (data(u).n !== req.copyOf[0] || (data(u).sub || '') !== req.copyOf[1])) return false;   // "a copy of that unit" (Jump to Lightspeed)
   return true;
 }
 
@@ -205,6 +208,7 @@ export function playCard(p, u, o = {}) {
   say(`${seatName(p)} plays ${d.n}${o.pilot ? ' as a Pilot' : ''}${cost ? ` (${cost})` : ''}`);
   const info = { u, p, t: o.pilot ? 'upgrade' : d.t, paid: o.alt !== undefined ? 0 : cost, printed: d.cost || 0, ...(o.pilot ? { pilot: true } : {}) };
   ph().played[p].push(u);
+  if (o.pilot) (ph().pilots = ph().pilots || []).push(u);   // played as a Pilot upgrade, not as a unit
   const g = G();
   if (o.pilot) {   // Piloting (Jump to Lightspeed): an upgrade on a friendly Vehicle without a Pilot
     const host = o.to !== undefined ? o.to : pickUnit(p, `Attach ${d.n} as a Pilot to`, units(p).filter(h => canPilot(u, h)), { hint: 'ally' });
@@ -422,8 +426,9 @@ const epicNeed = u => { const m = /(\d+) or more resources/.exec(data(u).epic ||
 export function deployLeader(u, p) {
   const g = G(), c = g.c[u];
   removeLists(u);
-  c.dep = 1; c.z = 'ground'; c.x = 0; c.ent = g.round; c.ctrl = p;
-  g.p[p].ground.push(u); g.p[p].lead = undefined;
+  const arena = (data(u).ar || ['ground'])[0];   // most leaders deploy to the ground; some to space (Grand Admiral Thrawn, How Unfortunate)
+  c.dep = 1; c.z = arena; c.x = 0; c.ent = g.round; c.ctrl = p;
+  g.p[p][arena].push(u); g.p[p].lead = undefined;
   say(`${seatName(p)} deploys ${nameOf(u)}`);
   (ph().deployed = ph().deployed || []).push(u);
   if (hasKw(u, 'shielded')) giveShield(u);
@@ -443,7 +448,8 @@ export function listAbilities(p) {
   if (lead !== undefined) {
     const c = card(lead);
     const epicCost = abilOf(lead).epicCost;   // "Action [C=3, Exhaust]: If you control 6 or more resources, deploy this leader" (Admiral Trench)
-    if (!c.eu && resources(p) >= epicNeed(lead)) add(lead, { label: `Deploy ${nameOf(lead)}${pilotDeploy(lead) ? ' as a unit' : ''}`, deploy: true, epic: !epicCost, cost: epicCost || {}, run: () => { c.eu = 1; deployLeader(lead, p); } }, 'e');
+    // an action that deploys (epicCost) is not the once-a-game Epic Action: it can be used again after the leader comes back
+    if ((epicCost || !c.eu) && resources(p) >= epicNeed(lead)) add(lead, { label: `Deploy ${nameOf(lead)}${pilotDeploy(lead) ? ' as a unit' : ''}`, deploy: true, epic: !epicCost, cost: epicCost || {}, run: () => { if (!epicCost) c.eu = 1; deployLeader(lead, p); } }, 'e');
     // Jump to Lightspeed: "… choose one: Deploy this leader. Deploy this leader as an upgrade on a friendly Vehicle unit without a Pilot on it."
     if (!c.eu && pilotDeploy(lead) && resources(p) >= epicNeed(lead) && units(p).some(h => canPilot(lead, h))) add(lead, { label: `Deploy ${nameOf(lead)} as a Pilot upgrade`, deploy: true, epic: true, cost: {}, run: () => {
       c.eu = 1;
@@ -468,7 +474,7 @@ function abilityUsable(p, a) {
   const c = a.cost || {};
   const cc = card(a.u);
   if (c.exh && cc.x) return false;
-  if (c.res && readyRes(p).length < c.res) return false;
+  if (c.res && readyRes(p).length < halved(p, c.res)) return false;
   if (c.defeatFriendly && units(p).filter(x => x !== a.u).length === 0) return false;
   if (c.discard && !P(p).hand.length) return false;
   if (c.dmgFriendly && !units(p).length) return false;
@@ -482,7 +488,7 @@ function useAbility(p, id) {
   const c = a.cost || {};
   if (a.epic && a.u !== undefined && !a.deploy) card(a.u).eu = 1;
   if (c.exh) exhaust(a.u);
-  if (c.res) pay(p, c.res);
+  if (c.res) pay(p, halved(p, c.res));
   if (c.round) card(a.u).ur = G().round;
   if (c.baseDmg) damageBase(p, c.baseDmg);
   if (c.defeatSelf) defeat(a.u);
@@ -661,12 +667,11 @@ function endAction() {
   const later = g.fx.filter(f => f.k === 'atRegroup');
   g.fx = g.fx.filter(f => f.k !== 'atRegroup');
   for (const f of later) if (REG.delayed[f.name]) asActor(f.p, () => REG.delayed[f.name](f));
-  emit('regroupStart', {});
-  sweep();
   // "at the start of the next regroup phase, return that unit to its owner's hand" (Commandeer)
   const back = g.fx.filter(f => f.k === 'bounceAtRegroup'); g.fx = g.fx.filter(f => f.k !== 'bounceAtRegroup');
   for (const f of back) if (isUnit(f.u)) as(undefined, f.p, () => bounce(f.u));
-  emit('regroupStart', { round: g.round });   // "when the regroup phase starts (before drawing cards)"
+  sweep();
+  emit('regroupStart', { round: g.round });   // "when the regroup phase starts (before drawing cards)": once
   sweep();
   for (const q of [g.init, other(g.init)]) draw(q, 2);
   g.step = 'res'; g.step = 'rres'; g.rseat = g.init;
@@ -740,8 +745,9 @@ function legalActions(st, seat) {
     // Piloting (Jump to Lightspeed): the unit as an upgrade on a friendly Vehicle without a Pilot, for its Piloting cost
     if (d.t === 'unit' && pilotingCost(u) !== null) for (const h of units(p).filter(x => canPilot(u, x))) if (canPlay(p, u, { pilot: 1, to: h })) out.push({ t: 'play', seat, card: u, to: h, pilot: 1 });
   }
-  // cards an ability lets you play from your discard pile (Aid from the Innocent, Second Chance) or that say so (Brutal Traditions)
-  for (const u of P(p).disc) {
+  // cards an ability lets you play from your discard pile (Aid from the Innocent, Second Chance) or that say so (Brutal Traditions);
+  // the opponent's discard pile only through a lasting effect naming p (Stolen AT-Hauler)
+  for (const u of [...P(p).disc, ...P(other(p)).disc]) {
     const o = discPlay(p, u); if (!o) continue;
     if (data(u).t === 'upgrade') { for (const h of upgradeHosts(p, u)) if (canPlay(p, u, { ...o, to: h })) out.push({ t: 'play', seat, card: u, to: h }); } else if (canPlay(p, u, o)) out.push({ t: 'play', seat, card: u });
   }

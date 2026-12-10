@@ -27,6 +27,14 @@
   removed: card naming, Relentless, Snapshot Reflexes, Millennium Falcon. Kept: Premier only, the "You looked at"
   reminder, bots (GUESSES.md). A 200-game random-deck stress run (every card played, 2765 takebacks
   redone) found no errors.
+- 2026-12-10: Jump to Lightspeed (JTL): all 262 cards (cards-jtl.js; 3 reprints reuse their Spark of Rebellion
+  entries). Engine: Piloting (Pilot units played as upgrades, one Pilot per Vehicle, R2-D2 and Millennium Falcon
+  allow one more), Pilot leaders deployed as upgrades and sent home, the X-Wing and TIE Fighter tokens, indirect
+  damage (the damaged player assigns it; Devastator and Targeting Computer let the dealer assign), leaders that
+  deploy to space (the official card database's arena now wins over SWU-DB's), extra actions, half costs (The
+  Starhawk), plays from the opponent's discard pile, bases that change the starting hand, mulligan or deck size, and
+  15-copy cards. Tests: 32 set cases in set-tests/jtl-test.js; a 340-game random JTL (and JTL+SOR) bot run found no
+  errors. No official JTL starter or sample decks to add.
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.
