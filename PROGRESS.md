@@ -38,6 +38,14 @@
   file; Guardian of the Whills reuses SOR's entry), the Force token and "use the Force", Hidden, and the engine pieces
   the set needed (RULES-AUDIT.md). 34 LOF cases in `set-tests/lof-test.js`, including bot games with random LOF decks;
   a 150-game random LOF deck stress run found no errors. No official LOF starter deck is known, so no new lobby tile.
+- 2026-12-10: Shadows of the Galaxy (SHD) playable: all 262 cards (`cards-shd.js`: 215 written, each from its
+  Forceteki file; 15 SOR reprints, 10 reusing their SOR entries and 5 keywords only; 20 keywords only and 12 with no
+  text), and the mechanics it first printed, in the engine for every later set: Bounty, Capture and rescue, Smuggle,
+  plays from the discard pile, units enemy abilities can't touch, "when this unit attacks and defeats a unit" (the
+  `defeats` key) and resources an opponent controls until a unit leaves play (DJ). TWI's Outflank, Take Captive and
+  Daring Raid now alias the SHD entries. 64 SHD cases in `set-tests/shd-test.js` (119 set cases in all, 54 rules
+  cases); a 430-game random SHD deck stress run found no errors. No official SHD starter deck is known, so no new
+  lobby tile.
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.
