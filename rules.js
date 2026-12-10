@@ -13,7 +13,7 @@ import {
   discardFromHand, addResource, expireFx, addFx, damage, damageBase, healBase, giveShield, giveExp, exhaust, ready, sweep, defeat, defeatAll, emit, fireSelf, selfItems, abilOf, abilLost,
   sources, rnd, choose, topCards, arenaOf, ph, End, checkOver, seatName, asActor, cantReady, bounce, detach,
   isToken, pickMany, holdTriggers, emitItems, as, costOfCard, printedKw, forceWith, useForce, playedAgain,
-  canPilot, upgradeDefeated, traitsOf,
+  canPilot, upgradeDefeated, traitsOf, enteredPlay,
 } from './core.js';
 import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS } from './data.js';
@@ -23,6 +23,7 @@ import './cards-shd.js';
 import './cards-twi.js';
 import './cards-lof.js';
 import './cards-ibh.js';
+import './cards-ts26.js';
 
 import { botMove } from './bot.js';
 
@@ -101,7 +102,7 @@ function paySmuggle(p, u, cost, sm) {
 export function discPlay(p, u) {
   if (card(u).z !== 'disc') return null;
   const f = G().fx.find(x => (x.k === 'playFromDisc' || x.k === 'playDisc') && x.p === p && x.u === u);
-  if (f) return { ...(f.n ? { reduce: f.n } : {}), ...(f.free ? { free: true } : {}) };
+  if (f) return { ...(f.n ? { reduce: f.n } : {}), ...(f.free ? { free: true } : {}), ...(f.noPenalty ? { noPenalty: true } : {}) };
   const own = abilOf(u).fromDisc;
   return own && card(u).own === p ? own(u, p) : null;
 }
@@ -304,7 +305,7 @@ export function pilotToArena(up, arena = 'ground', o = {}) {
   const g = G(), c = g.c[up], host = c.on, p = c.ctrl;
   if (host !== undefined && g.c[host]) g.c[host].ups = g.c[host].ups.filter(x => x !== up);
   c.on = undefined;
-  if (CARDS[c.id].t === 'leader') { removeLists(up); c.dep = 1; c.z = arena; c.ctrl = p; g.p[p][arena].push(up); c.d = 0; }
+  if (CARDS[c.id].t === 'leader') { removeLists(up); c.dep = 1; c.z = arena; c.ctrl = p; g.p[p][arena].push(up); c.d = 0; enteredPlay(up, p); }
   else moveTo(up, arena, p);
   c.x = o.ready ? 0 : 1; c.ent = g.round;
   say(`${nameOf(up)} moves to the ${arena} arena as a unit`);
@@ -345,6 +346,8 @@ export function attackTargets(u, o = {}) {
   const ground = !!k.groundTargets || (o.kw && o.kw.groundTargets);
   const space = !!k.spaceTargets || (o.kw && o.kw.spaceTargets);
   let cands = units(q).filter(t => (arenaOf(t) === arena || (ground && arenaOf(t) === 'ground') || (space && arenaOf(t) === 'space')) && !(kwOf(t).untargetable && !kwOf(t).sentinel));
+  // "it can't attack your base or units you control for this phase" (Chaotic Diversion: fx k 'noAtkVs', p: the protected player)
+  if (G().fx.some(f => f.k === 'noAtkVs' && f.u === u && f.p === q)) return [];
   const sab = k.saboteur || (o.kw && o.kw.saboteur) || o.sab;
   const sents = units(q).filter(t => arenaOf(t) === arena && hasKw(t, 'sentinel'));
   if (sents.length && !sab) return cands.filter(t => sents.includes(t));
@@ -465,6 +468,7 @@ export function deployLeader(u, p) {
   c.dep = 1; c.z = 'ground'; c.x = 0; c.ent = g.round; c.ctrl = p;
   g.p[p].ground.push(u); g.p[p].lead = undefined;
   ph().deployed = [...(ph().deployed || []), u];
+  enteredPlay(u, p);
   say(`${seatName(p)} deploys ${nameOf(u)}`);
   (ph().deployed = ph().deployed || []).push(u);
   if (hasKw(u, 'shielded')) giveShield(u);
@@ -787,7 +791,9 @@ function legalActions(st, seat) {
     if (d.t === 'unit' && pilotingCost(u) !== null) for (const h of units(p).filter(x => canPilot(u, x))) if (canPlay(p, u, { pilot: 1, to: h })) out.push({ t: 'play', seat, card: u, to: h, pilot: 1 });
   }
   // cards an ability lets you play from your discard pile (Aid from the Innocent, Second Chance) or that say so (Brutal Traditions)
-  for (const u of P(p).disc) {
+  // …and from another player's discard pile (Mother Talzin, Stealing the Spirit: a lasting effect naming p and the card)
+  const fromOther = g.fx.filter(f => (f.k === 'playFromDisc' || f.k === 'playDisc') && f.p === p && card(f.u) && card(f.u).z === 'disc' && card(f.u).own !== p).map(f => f.u);
+  for (const u of [...P(p).disc, ...new Set(fromOther)]) {
     const o = discPlay(p, u); if (!o) continue;
     if (data(u).t === 'upgrade') { for (const h of upgradeHosts(p, u)) if (canPlay(p, u, { ...o, to: h })) out.push({ t: 'play', seat, card: u, to: h }); } else if (canPlay(p, u, o)) out.push({ t: 'play', seat, card: u });
   }
