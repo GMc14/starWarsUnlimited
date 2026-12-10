@@ -161,7 +161,7 @@ export function playCost(p, u, o = {}) {
   const base = sm ? sm.cost + aspectPenalty(p, u, { ...o, asp: sm.asp }) : printed + aspectPenalty(p, u, o);
   const self = !o.pilot && abilOf(u).costSelf; if (self) { const d = self(u, p, o); if (d > 0) inc += d; else dec -= d; }
   for (const s of sources()) { const f = abilOf(s).costMod; if (!f) continue; const d = f(s, p, u, o) || 0; if (d > 0) inc += d; else dec -= d; }
-  for (const f of G().fx) if (f.k === 'cost' && f.p === p && costReq(f.req, u, o)) dec += -f.n;
+  for (const f of G().fx) if (f.k === 'cost' && f.p === p && !(f.may && o.noFree) && costReq(f.req, u, o)) dec += -f.n;
   let n = Math.max(0, base + inc - dec);
   // "While paying costs, you pay half as many resources, rounded up" (The Starhawk)
   return halved(p, n);
@@ -257,6 +257,11 @@ export function playCard(p, u, o = {}) {
   const d = data(u);
   // an upgrade's host is chosen first: its cost can depend on it (Grievous's Wheel Bike, The Darksaber)
   if (d.t === 'upgrade' && o.to === undefined) { const h = pickUnit(p, `Attach ${d.n} to`, upgradeHosts(p, u).filter(x => canPlay(p, u, { ...o, to: x })), { hint: 'ally' }); if (h === null) return; o = { ...o, to: h }; }
+  // "you may play it for free" (Jump to Lightspeed): the player's choice, asked when paying in full is possible too
+  if (!o.smug && !o.plot && o.alt === undefined && G().fx.some(f => f.k === 'cost' && f.may && f.p === p && costReq(f.req, u, o))) {
+    const full = playCost(p, u, { ...o, noFree: 1 });
+    if (full > 0 && readyRes(p).length >= full && !yn(p, `Play ${d.n} for free (Jump to Lightspeed)?`, { yes: 'For free', no: `Pay ${full}` })) o = { ...o, noFree: 1 };
+  }
   let cost = playCost(p, u, o);
   o = { ...o, from: o.from || card(u).z };
   const ex = payExploit(p, u, o, cost);

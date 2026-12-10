@@ -184,6 +184,21 @@ test('Jump to Lightspeed: return a friendly space unit; play a copy of it free t
   pass(st);
   assert.equal(playCost(0, y), 0);
 });
+test('Jump to Lightspeed: playing the copy, the player chooses to play it for free or pay in full', () => {
+  for (const free of [true, false]) {
+    const st = table({ 0: { space: ['Red Squadron Y-Wing'], hand: ['Jump to Lightspeed'] } });
+    play(st, 'Jump to Lightspeed');
+    if (ask(st)) ans(st, /Y-Wing/);
+    while (ask(st)) ans(st, /./);
+    pass(st);
+    const before = st.g.p[0].res.filter(r => !card(r).x).length;
+    play(st, 'Red Squadron Y-Wing');
+    assert.match(ask(st), /for free/);
+    ans(st, free ? 'For free' : /^Pay/);
+    const after = st.g.p[0].res.filter(r => !card(r).x).length;
+    if (free) assert.equal(before - after, 0, 'played for free'); else assert.ok(before - after > 0, 'paid in full');
+  }
+});
 test('Commandeer: take control of an enemy Vehicle; it returns to its owner\'s hand at the regroup phase', () => {
   const st = table({ 0: { hand: ['Commandeer'] }, 1: { space: ['Red Squadron Y-Wing'] } });
   play(st, 'Commandeer');

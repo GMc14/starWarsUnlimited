@@ -600,7 +600,7 @@ A.JTL_163 = { costSelf: () => -all().filter(u => ground(u) && isDamaged(u)).leng
 A.JTL_164 = { played: c => { const top = topCards(c.p, 1)[0]; if (top === undefined || resources(opp(c)) <= resources(c.p) || !yn(c.p, 'Cham Syndulla: put the top card of your deck into play as a resource?')) return; addResource(c.p, top); say(`${seatName(c.p)} puts the top card of their deck into play as a resource`); } };
 A.JTL_165 = { indirectPlus: 1 };
 A.JTL_168 = { attack: c => { const it = pickUpgrade(c.p, 'You may defeat an upgrade', all(), { may: true, hint: 'foe' }); if (it) defeatUpgrade(it); } };
-A.JTL_169 = { when: [{ ev: 'unitDefeated', if: c => c.ev.ctrl === c.p && c.ev.wd && c.ev.wd.length > 0, may: 'use all of the defeated unit\'s When Defeated abilities again', run: c => { for (const w of c.ev.wd) useWhenDefeated(c.ev.u, w.fn, c.p, c.ev); } }] };
+A.JTL_169 = { when: [{ ev: 'unitDefeated', if: c => c.ev.ctrl === c.p && c.ev.wd && c.ev.wd.length > 0, run: c => { for (const w of c.ev.wd) if (yn(c.p, `Shadow Caster: use ${CARDS[c.ev.id] ? CARDS[c.ev.id].n : 'its'}'s When Defeated ability again?`, { src: c.me })) useWhenDefeated(c.ev.u, w.fn, c.p, c.ev); } }] };   // each When Defeated is its own optional use (Forceteki ShadowCaster)
 A.JTL_170 = {
   stat: (s, u) => (u === s ? { p: all().filter(isDamaged).length } : null),
   played: c => { for (const u of pickMany(c.p, 'Deal 1 damage to a unit', all(), 99, { hint: 'foe' })) damage(u, 1, { defer: true }); sweep(); },
@@ -745,8 +745,8 @@ E('JTL_232', c => {
   for (const up of pickMany(c.p, 'Also return an upgrade on it to its owner\'s hand', ups, 99, { hint: 'ally' })) { detach(up, 'hand'); say(`${nameOf(up)} returns to hand`); }
   const d = data(t);
   if (!bounce(t)) return;
-  addFx({ k: 'cost', p: c.p, n: -99, req: { copyOf: [d.n, d.sub || ''], unit: true }, once: 1, until: 'phase' });
-  say(`The next ${d.n} ${seatName(c.p)} plays this phase is free`);
+  addFx({ k: 'cost', p: c.p, n: -99, may: 1, req: { copyOf: [d.n, d.sub || ''], unit: true }, once: 1, until: 'phase' });
+  say(`The next time ${seatName(c.p)} plays a ${d.n} this phase, they may play it for free`);
 });
 E('JTL_233', c => {
   const a = pick(c, 'Return a non-leader unit (combined cost 3 or less, same arena)', all().filter(u => nonLeader(u) && costOfCard(u) <= 3), { may: true, hint: 'foe' }); if (a === null) return;
