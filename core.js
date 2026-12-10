@@ -383,6 +383,7 @@ export function draw(p, n = 1) {
     if (S.g.phase === 'action' && S.g.ph) { S.g.ph.drawn = S.g.ph.drawn || [0, 0]; S.g.ph.drawn[p]++; }
   }
   if (out.length) say(`${S.seats[p].name} draws ${out.length === 1 ? 'a card' : out.length + ' cards'}`);
+  if (out.length) emit('drew', { p, n: out.length });   // "when an opponent draws 1 or more cards" (Seasoned Fleet Admiral)
   // "When a player draws 1 or more cards during the action phase" (Chairman Papanoida): one event per draw
   if (out.length && S.g.phase === 'action') emit('cardsDrawn', { p, n: out.length });
   // "When you draw this card during the action phase" (Rey, With Palpatine's Power): onDraw on the card drawn
@@ -544,7 +545,7 @@ export function damage(u, n, o = {}) {
 export function heal(u, n) {
   if (!isUnit(u)) return 0;
   const c = S.g.c[u]; const h = Math.min(n, c.d); c.d -= h;
-  if (h) { say(`${nameOf(u)} heals ${h}`); if (S.g.ph) (S.g.ph.healed = S.g.ph.healed || []).push(u); }
+  if (h) { say(`${nameOf(u)} heals ${h}`); if (S.g.ph) (S.g.ph.healed = S.g.ph.healed || []).push(u); emit('unitHealed', { u, n: h }); }   // Silver Angel
   return h;
 }
 /** Create n token units (TWI_T01 Battle Droid, TWI_T02 Clone Trooper, …) for p; exhausted unless o.ready or a "tokens enter ready" ability. */
@@ -677,13 +678,13 @@ export function leaderHome(u) {
   S.g.p[c.own].lead = u;
 }
 /**
- * An upgrade card would be defeated: "can't be defeated by enemy card abilities" (Luke Skywalker's leader upgrade:
- * abilOf(up).immune), its own replacement ("if this upgrade would be defeated, you may instead…": abilOf(up).wouldDefeat
+ * An upgrade card would be defeated: "this upgrade can't be defeated by enemy card abilities" (Luke Skywalker's leader
+ * upgrade: abilOf(up).upImmune; abilOf(up).immune protects the attached unit instead), its own replacement ("if this upgrade would be defeated, you may instead…": abilOf(up).wouldDefeat
  * returns true when it did that), else to the discard pile (a leader: home). Returns true if it was defeated.
  */
 export function upgradeDefeated(up) {
   const a = abilOf(up), act = actor();
-  if ((a.immune || upShielded(up)) && act.p !== undefined && act.p !== S.g.c[up].ctrl) { say(`${nameOf(up)} can't be defeated by enemy card abilities`); return false; }
+  if ((a.upImmune || upShielded(up)) && act.p !== undefined && act.p !== S.g.c[up].ctrl) { say(`${nameOf(up)} can't be defeated by enemy card abilities`); return false; }
   if (a.wouldDefeat && a.wouldDefeat({ me: up, p: S.g.c[up].ctrl, ev: {} })) return false;
   detach(up, 'disc');
   say(`${nameOf(up)} is defeated`);
@@ -744,7 +745,7 @@ const krellsFor = u => (abilLost(u) ? 0 : units(ctrlOf(u)).filter(k => k !== u &
  * (grant.defeated: Clone Cohort), lasting effects (fx 'grant' key 'defeated': Pyrrhic Assault) and other cards
  * (giveDefeated(src, u): Nala Se). Each is fn(c) with c.me = u.
  */
-function gainedDefeated(u) {
+export function gainedDefeated(u) {
   if (abilLost(u)) return [];
   const out = [];
   for (const up of S.g.c[u].ups) { const g = abilOf(up).grant; if (g && g.defeated) out.push(g.defeated); }

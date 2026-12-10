@@ -126,6 +126,22 @@ a <aspect> unit" counts the unit itself (hasSomeArenaUnit); Leia Organa's On Att
 two units when there are two (TargetMode.ExactlyVariable); Watch This exhausts only enemy units in the returned unit's
 arena; You Have Failed Me readies only if the defeat happened (ifYouDo). Tests: `set-tests/ibh-test.js`.
 
+## Jump to Lightspeed mechanics (CR 3.4, 7.5, 8)
+
+The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-jtl.js`, the test cases in
+`set-tests/jtl-test.js`.
+
+| Rule | Code | Test |
+|---|---|---|
+| Piloting: a Pilot unit may be played as an upgrade on a friendly Vehicle without a Pilot, for its Piloting cost (aspect penalty from that cost's icons); it is an upgrade while attached ("played as an upgrade"), and its printed upgrade stats apply; R2-D2 ignores the limit and, like Millennium Falcon, lets one more Pilot on | `core.js` `canPilot`, `pilotLimit`, `pilotsOn`; `rules.js` `pilotingCost`, `canPlay`, `playCard`, `attach` | "Piloting: …" |
+| Pilot leaders: "Deploy this leader as an upgrade on a friendly Vehicle without a Pilot"; when the upgrade leaves play the leader returns to its base zone exhausted, and may deploy again | `rules.js` `listAbilities`, `deployPilot`; `core.js` `detach`, `leaderHome` | "Pilot leader: …", "Poe Dameron (leader) …" |
+| A Pilot upgrade that would be defeated may be replaced (Luke Skywalker, L3-37); "this upgrade can't be defeated by enemy card abilities" (`upImmune`) is apart from "the attached unit can't be defeated" (`immune`) | `core.js` `upgradeDefeated`, `immuneNow` | "Luke Skywalker (Pilot) …", "L3-37 …", "Chewbacca as a Pilot …" |
+| X-Wing and TIE Fighter tokens: token units, removed from the game when they leave play | `core.js` `createToken`, `xWings`, `tieFighters`, `moveTo` | "tokens: …" |
+| Indirect damage: the damaged player assigns it among their units and base, unpreventable; Devastator / Targeting Computer give the dealer the assigning; Hunting Aggressor adds 1 to opponents | `core.js` `indirect` | "indirect damage: …" |
+| Leaders deploy to the arena printed on them; an action that deploys a leader (Admiral Trench) is not the Epic Action | `rules.js` `deployLeader`, `listAbilities` | "leader arena: …", "Admiral Trench: …" |
+| Extra action (Kazuda Xiono); half costs, ability costs too (The Starhawk); playing from the opponent's discard pile (Stolen AT-Hauler) | `rules.js` `extraAction`, `halved`, `legalActions` | the card cases |
+| Bases: starting hand size and no mulligan (Colossus, Nabat Village), minimum deck size (Data Vault, Thermal Oscillator); a card that allows 15 copies (Swarming Vulture Droid) | `rules.js` `startHand`, `noMulligan`; `data.js` `deckProblems` | "deck rules: …", "Nabat Village: …" |
+
 ## Secrets of Power mechanics
 
 The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-sec.js`, the test cases in `set-tests/sec-test.js`.

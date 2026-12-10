@@ -51,6 +51,14 @@
   printed two or three times in the set; repeats reuse the first printing's entry, and no card reprints an earlier set.
   No new mechanic. SWU-DB numbers IBH cards 1–104, so `swu-data.mjs` pads every id to three digits (IBH_001). 22 IBH
   cases in `set-tests/ibh-test.js`; the bot matches now include both Hoth decks.
+- 2026-12-10: Jump to Lightspeed (JTL): all 262 cards (cards-jtl.js; 3 reprints reuse their Spark of Rebellion
+  entries). Engine: Piloting (Pilot units played as upgrades, one Pilot per Vehicle, R2-D2 and Millennium Falcon
+  allow one more), Pilot leaders deployed as upgrades and sent home, the X-Wing and TIE Fighter tokens, indirect
+  damage (the damaged player assigns it; Devastator and Targeting Computer let the dealer assign), unit arenas from
+  the official card database where SWU-DB's are wrong (Kimogila Heavy Fighter, Retrofitted Airspeeder), extra actions, half costs (The
+  Starhawk), plays from the opponent's discard pile, bases that change the starting hand, mulligan or deck size, and
+  15-copy cards. Tests: 32 set cases in set-tests/jtl-test.js; a 340-game random JTL (and JTL+SOR) bot run found no
+  errors. No official JTL starter or sample decks to add.
 - 2026-12-10: Secrets of Power (SEC) playable: all 266 cards (`cards-sec.js`: 215 written, each from its Forceteki file; Death
   Trooper, ISB Agent and Viper Probe Droid reuse their SOR entries; 46 are keywords only, Plot included, or vanilla, plus 2 tokens), and the
   mechanics SEC first printed: Plot, disclose and Spy tokens, with the engine pieces the set needed (RULES-AUDIT.md).
