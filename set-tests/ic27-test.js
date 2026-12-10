@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import game, { listAbilities, playCost, aspectPenalty } from '../rules.js';
 import { newMatch, botAction } from '../../common/board/engine.js';
-import { enter, card, P, units, power, maxHp, hasKw, baseLeft, baseDmg, CARDS, REG, nameOf, isUnit } from '../core.js';
+import { createToken, enter, card, P, units, power, maxHp, hasKw, baseLeft, baseDmg, CARDS, REG, nameOf, isUnit } from '../core.js';
 import { deckProblems, implemented, encodeDeck } from '../data.js';
 import { REPRINTS } from '../cards-ic27.js';
 import { test, table as table0, go, uid, play, attack, ans, dmg } from '../test-kit.js';
@@ -119,6 +119,17 @@ test('Kylo Ren, Supreme Leader: discard a card to give an Experience token; depl
   assert.equal(card(uid(st, 'Battlefield Marine', 0)).ex, 1); assert.equal(P(0).hand.length, 0);
   passTurn(st); useAb(st, /Deploy/); ans(st, 'Underworld Thug');
   assert.deepEqual(hand(st, 0), ['Underworld Thug']);
+});
+
+test('Kylo\'s TIE Silencer: discarded from the hand (Kylo Ren\'s cost), it can be played from the discard pile this phase', () => {
+  const st = table({ 0: { leader: 'IC27_003', hand: ['Kylo\'s TIE Silencer'], ground: ['Battlefield Marine'] }, 1: {} });
+  useAb(st, /Experience token to a unit/);
+  enter(st);
+  const t = uid(st, 'Kylo\'s TIE Silencer', 0);
+  assert.equal(card(t).z, 'disc');
+  passTurn(st);
+  go(st, { t: 'play', seat: 0, card: t });
+  assert.ok(isUnit(t));
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -278,6 +289,14 @@ test('Clone Commander Cody: another friendly Republic unit entering play gets an
   const st = table({ 0: { ground: ['Clone Commander Cody'], hand: ['Republic Tactical Officer'] }, 1: {} });
   play(st, 'Republic Tactical Officer'); ansIf(st, /Cody/);
   assert.equal(card(uid(st, 'Republic Tactical Officer', 0)).ex, 1);
+});
+test('Clone Commander Cody: a created Republic token gets one too; Preparation exhausts the unit it is played on', () => {
+  const st = table({ 0: { ground: ['Clone Commander Cody'], hand: ['Preparation'] }, 1: { ground: ['Wampa'] } });
+  enter(st); createToken(0, 'TWI_T02');
+  const tok = U(st, 0).find(u => card(u).id === 'TWI_T02');
+  assert.equal(card(tok).ex, 1);
+  play(st, 'Preparation', { to: uid(st, 'Wampa', 1) });
+  assert.equal(card(uid(st, 'Wampa', 1)).x, 1);
 });
 test('Mon Mothma, Truth is an Abyss: an exhausted unit attacks with Overwhelm, never a base', () => {
   const st = table({ 0: { hand: ['Mon Mothma'], ground: ['Wampa'] }, 1: { ground: ['Battlefield Marine'] } });

@@ -16,7 +16,7 @@ import {
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, sweep, arenaOf, ph, rnd, seatName, GRANTS, CARDS,
   capture, capturedBy, rescue, bountiesOf, hasBounty, collectBounty, isUpgraded, controlResource, abilOf, abilLost, isToken, printedKw,
 } from './core.js';
-import { attackWith, playCard, canPlay, attackTargets, pay, smuggleOpts, printedSmuggle, upgradeHosts } from './rules.js';
+import { attackWith, playCard, canPlay, attackTargets, pay, canPay, smuggleOpts, printedSmuggle, upgradeHosts } from './rules.js';
 import {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, hasForce, controls, peek, pickUnitOrBase, hitAny,
   searchTop, bottomRandom, playFromHand, divide, nameACard, canAttackU, host, readyResOf,
@@ -235,7 +235,7 @@ A.SHD_015 = {
 const fennecPlay = c => playFromHand(c.p, { filter: x => data(x).t === 'unit' && costOfCard(x) <= 4, fx: [{ k: 'kw', kw: { ambush: true }, until: 'phase' }], prompt: 'Play a unit that costs 4 or less (it gains Ambush for this phase)' });
 const fennecCan = c => P(c.p).hand.some(u => data(u).t === 'unit' && costOfCard(u) <= 4 && canPlay(c.p, u));
 A.SHD_016 = {
-  lead: { action: [{ label: 'Play a unit that costs 4 or less from your hand; it gains Ambush for this phase', cost: { res: 1, exh: 1 }, can: c => P(c.p).hand.some(u => data(u).t === 'unit' && costOfCard(u) <= 4 && readyRes(c.p).length >= 1 + 0 && canPlay(c.p, u)), run: fennecPlay }] },
+  lead: { action: [{ label: 'Play a unit that costs 4 or less from your hand; it gains Ambush for this phase', cost: { res: 1, exh: 1 }, can: c => P(c.p).hand.some(u => data(u).t === 'unit' && costOfCard(u) <= 4 && canPay(c.p, 1) && canPlay(c.p, u)), run: fennecPlay }] },
   unit: { action: [{ label: 'Play a unit that costs 4 or less from your hand; it gains Ambush for this phase', can: fennecCan, run: fennecPlay }] },
 };
 /** Lando Calrissian: the smuggle plays p could make now with a 2 discount: [{ r, i }]. */
@@ -415,7 +415,7 @@ A.SHD_141 = {
   attack: c => { const t = pick(c, 'Give a unit +2/+0 for this phase (a non-Villainy unit also gets an Experience token)', all(), { hint: 'ally' }); if (t === null) return; stFx(t, 2, 0); if (!hasAspect(t, 'Villainy')) giveExp(t); },
 };
 const preVizsla = c => {
-  const it = pickUpg(c.p, 'You may pay the cost of an upgrade on another non-VEHICLE unit (take control of it and attach it to Pre Vizsla)', x => x.k === 'up' && x.u !== c.me && !hasTrait(x.u, 'Vehicle') && readyRes(c.p).length >= costOfCard(x.up), { may: true, hint: 'foe' });
+  const it = pickUpg(c.p, 'You may pay the cost of an upgrade on another non-VEHICLE unit (take control of it and attach it to Pre Vizsla)', x => x.k === 'up' && x.u !== c.me && !hasTrait(x.u, 'Vehicle') && canPay(c.p, costOfCard(x.up)), { may: true, hint: 'foe' });
   if (!it) return;
   pay(c.p, costOfCard(it.up)); say(`${seatName(c.p)} pays ${costOfCard(it.up)} for ${nameOf(it.up)}`);
   if (isUnit(c.me) && upgradeHosts(c.p, it.up).includes(c.me)) moveUp(it, c.me, c.p); else removeUp(it);
@@ -678,7 +678,7 @@ E('SHD_208', c => { for (const u of mine(c)) ready(u); addFx({ k: 'loseAtRegroup
 E('SHD_227', c => {
   const t = pick(c, 'Exhaust a unit unless its controller pays 2', all(), { hint: 'foe' }); if (t === null) return;
   const q = ctrlOf(t);
-  if (readyRes(q).length >= 2 && yn(q, `Look the Other Way: pay 2, or ${nameOf(t)} is exhausted?`, { yes: 'Pay 2', no: 'Exhaust it' })) { pay(q, 2); say(`${seatName(q)} pays 2`); } else exhaust(t);
+  if (canPay(q, 2) && yn(q, `Look the Other Way: pay 2, or ${nameOf(t)} is exhausted?`, { yes: 'Pay 2', no: 'Exhaust it' })) { pay(q, 2); say(`${seatName(q)} pays 2`); } else exhaust(t);
 });
 E('SHD_228', c => {
   const t = pick(c, 'Search your deck for a Bounty upgrade, reveal it and draw it', P(c.p).deck.filter(u => data(u).t === 'upgrade' && hasTrait(u, 'Bounty')).reverse(), { hint: 'best' });

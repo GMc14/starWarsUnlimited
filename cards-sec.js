@@ -28,7 +28,7 @@ import {
   defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, seatName, GRANTS, REG, isToken,
   actor, capture, rescue, capturedBy, disclose, reveal, spies, discardMany, printedPlot, abilLost,
 } from './core.js';
-import { attackWith, playCard, canPlay, canAttack, upgradeHosts, canPlot, playWithPlot, canPayN, pay } from './rules.js';
+import { attackWith, playCard, canPlay, canAttack, upgradeHosts, canPlot, playWithPlot, canPayN, pay, canPay } from './rules.js';
 import { A, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, playFromHand, pickUpgrade, nameACard, controls } from './cards.js';
 
 const space = u => arenaOf(u) === 'space';
@@ -613,7 +613,7 @@ A.SEC_218 = { attack: c => {
   const top = P(c.p).deck[P(c.p).deck.length - 1]; if (top === undefined) return;
   say(`${seatName(c.p)} reveals ${nameOf(top)} from the top of their deck`);
   const q = opp(c);
-  if (readyRes(q).length && yn(q, `Cikatro Vizago: pay 1 so that ${seatName(c.p)} doesn't draw ${nameOf(top)}?`, { yes: 'Pay 1', no: 'Let them draw' })) { exhaustResN(q, 1); return; }
+  if (canPay(q, 1) && yn(q, `Cikatro Vizago: pay 1 so that ${seatName(c.p)} doesn't draw ${nameOf(top)}?`, { yes: 'Pay 1', no: 'Let them draw' })) { pay(q, 1, { what: 'Cikatro Vizago' }); return; }
   draw(c.p, 1);
 } };
 A.SEC_219 = { attack: c => {
@@ -713,7 +713,7 @@ A.SEC_260 = { played: c => {
 A.SEC_261 = { defeated: c => { addFx({ k: 'cost', p: c.p, n: -1, req: { unit: true, trait: 'Official' }, once: 1, until: 'phase' }); say('The next Official unit played this phase costs 1 less'); } };
 A.SEC_263 = { defeated: c => { for (const u of foes(c).filter(x => ground(x) && card(x).x)) damage(u, 1, { defer: true }); sweep(); } };
 A.SEC_264 = { grant: { attack: c => {
-  if (canPayN(c.p) < 2 || !yn(c.p, 'Clandestine Connections: pay 2 to deal 2 damage to a base?', { src: c.me })) return;
+  if (!canPay(c.p, 2) || !yn(c.p, 'Clandestine Connections: pay 2 to deal 2 damage to a base?', { src: c.me })) return;
   pay(c.p, 2);
   const t = pickUnitOrBase(c.p, 'Deal 2 damage to a base', [], { hint: 'foe' }); if (t !== null) hitAny(t, 2, c.p);
 } } };

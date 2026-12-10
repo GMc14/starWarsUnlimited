@@ -18,7 +18,7 @@ import {
   addResource, addFx, damage, damageBase, healBase, heal, giveExp, giveShield, exhaust, ready, cantReady, bounce, takeControl,
   sweep, arenaOf, ph, seatName, abilOf, abilLost, bountiesOf, capture, battleDroids, cloneTroopers, baseDmg, REG, CARDS,
 } from './core.js';
-import { attackWith, playCard, canPlay, canAttack, pay, keywordsOf, printedSmuggle, pilotingCost } from './rules.js';
+import { attackWith, playCard, canPlay, canAttack, pay, canPay, keywordsOf, printedSmuggle, pilotingCost } from './rules.js';
 import { A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, peek, pickUnitOrBase, hitAny, bottomRandom, playFromHand, searchTop, host } from './cards.js';
 
 /** p's leader units (a leader deployed as a unit, or a Vehicle a leader pilots). */
@@ -344,7 +344,7 @@ A.TS26_076 = { defeated: c => {
   if (ex.length && yn(q, 'Wartime Profiteer: ready a resource?', { yes: 'Ready a resource', no: 'No' })) { ready(ex[0]); say(`${seatName(q)} readies a resource`); }
 } };
 A.TS26_077 = { played: c => {
-  if (!isUnit(c.me) || readyRes(c.p).length < 2 || !yn(c.p, 'Deployed Droideka: pay 2 resources to give it an Experience token and a Shield token?', { yes: 'Pay 2', no: 'No' })) return;
+  if (!isUnit(c.me) || !canPay(c.p, 2) || !yn(c.p, 'Deployed Droideka: pay 2 resources to give it an Experience token and a Shield token?', { yes: 'Pay 2', no: 'No' })) return;
   pay(c.p, 2); giveExp(c.me); giveShield(c.me);
 } };
 A.TS26_078 = { when: [{ ev: 'attackBegins', if: c => isUnit(c.ev.u) && ctrlOf(c.ev.u) !== c.p, may: 'give an Experience token to the attacking enemy unit', run: c => giveExp(c.ev.u) }] };

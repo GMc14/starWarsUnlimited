@@ -119,6 +119,27 @@ The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-lo
 | Delayed effects on an event (Premonition of Doom: the next time you take the initiative); the next unit played gains keywords (Third Sister); cards played from the discard pile for free (Sifo-Dyas, through SHD's `discPlay`); a When Played ability used again (Qui-Gon Jinn's Aethersprite); "when you draw this card in the action phase" (Rey); "when a unit attacks and defeats a unit" | `core.js` `emit` (DELAYED), `playedAgain`, `draw`; `rules.js` `playCard`, `doAttack` | the card cases |
 | Upgrade hosts with several words ("a friendly unit", "a Jedi non-Vehicle unit", "a Force unit") | `rules.js` `upgradeHosts` | "upgrade hosts …" |
 
+## A Lawless Time mechanics
+
+The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-law.js`, the test cases in `set-tests/law-test.js`.
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| Credit tokens: a count per player (`g.cr`); "while paying resources, you may defeat this token to pay 1 less" for every cost: the player picks how many, at least as many as the ready resources fall short (Forceteki DefeatCreditTokensCostAdjuster); `funds` / `canPay` count them for "can you pay" | `core.js` `createCredit`, `defeatCredits`, `takeCredit`; `rules.js` `pay`, `payCredits`, `funds`, `canPay`, `canPlay`, `paySmuggle` | "Credit tokens: …" |
+| Enemy Credit tokens lose all abilities (Conveyex Security Captain: they pay for nothing); taking control of a Credit token (Lieutenant Gorn); "if you defeated a Credit while paying its cost" (Jabba the Hutt: `o.creditFx`) | `core.js` `creditsBlank`, `usableCredits`; `rules.js` `playCard` | "Conveyex …", "Lieutenant Gorn …", "Jabba …" |
+| "If you created a token this phase" counts token units, Shield, Experience, Credit and Force tokens (Forceteki) | `core.js` `tokensMadeThisPhase` | "The Client …" |
+| Base epic actions with a cost ({ run, cost, can }); "ignoring 1 of its Vigilance, Command, Aggression or Cunning aspect penalties" (`o.ignoreOne`) | `rules.js` `listAbilities`, `aspectPenalty` | "LAW bases …", "Citadel Research Center …" |
+| "When Attack Ends" / "when a friendly unit's attack ends": the 'attackEnds' event (attacker, its traits as it attacked, defender defeated, attacker survived, combat damage to a base) | `rules.js` `doAttack` | "Boba Fett leader …", "Maul …" |
+| "After completing this attack, defeat it" (`o.defeatAfter`: true, or 'base': only if it damaged a base) | `rules.js` `doAttack` | "Saw Gerrera …", "Flash the Vents …" |
+| The defender deals combat damage first (The Stranger's choice, `g.atk.o.defFirst`); "can't deal combat damage" for a phase ({ k: 'noDealCombat' }) | `rules.js` `doAttack`; `core.js` `damage` | "The Stranger …", "Betrayed Trust …" |
+| "When you use an On Attack ability, use that ability again" (Enfys Nest: `againOA`) | `core.js` `selfItems`, `attackAgain` | "Enfys Nest …" |
+| An additional regroup phase after the first each round (Max Rebo: `extraRegroup`) | `rules.js` `endRegroup`, `startRegroup` | "Max Rebo …" |
+| Printed power and HP "considered to be" N (Obi-Wan Kenobi: `printedFor`; Adventurer Sniper Rifle: { k: 'printed' }) | `core.js` `calc` | "Obi-Wan Kenobi …", "Adventurer Sniper Rifle …" |
+| Cards discarded from a deck trigger: 'discarded' with from 'deck' (Sebulba's Podracer) and a card's own "when this is discarded" (That's a Rock: `onDiscard`) | `core.js` `discardTop`, `discardItems` | "That's a Rock …" |
+| "Opponents can't take control of this unit", "can't be defeated by enemy card abilities" (Rey: `noSteal`, `noEnemyDefeat`); a stolen leader is defeated instead | `core.js` `takeControl`, `defeat` | "Rey …" |
+| Traits of cards out of play (Malakili: `traitsOut`); "you may look at the top card of your deck at any time" (Hondo: `seeTop`); a named card can't be played this phase ({ k: 'noPlayName' }); "enters play ready if …" as a function (`entersReady(u, p)`) | `core.js` `traitsOf`; `rules.js` `secrets`, `canPlay`, `playCard` | "Malakili …", "Hondo …", "Transmission Jamming …", "Rose Tico …" |
+| "If no resources were paid to play this unit" (Weequay Pirate: Credit tokens are not resources; `o.resPaid`) | `rules.js` `playCard` | "Weequay Pirate …" |
+
 ## Intro Battle: Hoth
 
 No new rule: every card uses the engine as it was. Checked against Forceteki (server/game/cards/06_IBH): "if you control
@@ -179,3 +200,20 @@ rule is in `core.js` / `rules.js`; the cards are in `cards-ts26.js`, the test ca
 | A card played from a discard pile ignoring its aspect penalties (fx playFromDisc with noPenalty; the other player's discard pile is Jump to Lightspeed's) | `rules.js` `discPlay` | "Mother Talzin …" |
 | "Only opponents may use this ability" (C-3PO): an action offered to the other player only (SHD's anyAction) | `rules.js` `listAbilities` | "C-3PO …" |
 | Different keywords on a unit (Maul, The Darksaber): printed and gained, with Bounty, Coordinate, Smuggle, Piloting and Plot (Forceteki card.keywords) | `cards-ts26.js` `kwSet` | "Maul, Collective Ambition …", "The Darksaber …" |
+
+## Icons 2027 mechanics
+
+The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-ic27.js`, the test cases in `set-tests/ic27-test.js`.
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| A leader's starting hand size (Luke Skywalker, I Have to Face Him: `lead.startHand`) | `rules.js` `startHand` | "Luke Skywalker, I Have to Face Him …" |
+| Extra cards drawn in the regroup phase (Admiral Holdo: `regroupDraw`) | `rules.js` regroup draw | "Admiral Holdo …" |
+| "The opponent readies only 1 ground and 1 space unit in the regroup phase", the units chosen by that player (Count Dooku: `limitReady`) | `rules.js` `limitedReady`, `endRegroup` | "Count Dooku, Silver-Tongued …" |
+| Units lose their When Defeated abilities (Razor Crest: `noWD`), gained ones and General Krell's draws too | `core.js` `defeat` | "Razor Crest …" |
+| "Deals combat damage after the other attacking or defending unit" (Greedo: `dmgLast`, through LAW's `defFirst` / `first`) | `rules.js` `doAttack` | "Greedo, Big-Timer …" |
+| Revealed from the hand and paid for (with the payment's aspect penalty), a unit replaces a friendly ground attacker before it damages a base (Asajj Ventress, Death From Above: `dfa`) | `rules.js` `deathFromAbove`, `doAttack` | "Asajj Ventress, Death From Above …" |
+| An ability in the discard pile: "Darth Vader cards have no aspect penalty" (Anakin Skywalker: `discNoPenalty`) | `rules.js` `aspectPenalty` | "Anakin Skywalker, Destined for Darkness …" |
+| "When you resource a card" ('resourced' event), "when you heal your base" ('baseHealed' with who healed it), the unit that damaged a base ('baseDamage' `hu`) | `core.js` `addResource`, `healBase`, `damageBase` | "Issue a Command …", "Darth Sidious …", "The Ghost …" |
+| A 'created' event for each token unit created, so "when a unit enters play" sees tokens (Clone Commander Cody); Ashes of the Empire uses the same name | `core.js` `createToken` | "Clone Commander Cody: a created Republic token …" |
+

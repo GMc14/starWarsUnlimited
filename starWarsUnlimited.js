@@ -224,10 +224,11 @@ function side(st, ctx, p, lit, me) {
   const passed = g.phase === 'action' && g.passed[p] ? '<span class="sw-chip">passed</span>' : '';
   const force = g.force && g.force[p] ? `<span class="sw-init sw-force" ${helpData('The Force is with this player: their Force token. Cards that say "use the Force" spend it; "the Force is with you" gives it back (one at most).')}>✦ The Force</span>` : '';
   const res = `<span class="sw-chip" ${helpData('Resources: each card in play here pays 1 when exhausted. They ready in the regroup phase.')}>⬢ ${readyRes(p).length}/${z.res.length} ready</span>`;
+  const cr = g.cr && g.cr[p] ? `<span class="sw-chip sw-credit" ${helpData('Credit tokens: while paying resources, this player may defeat one to pay 1 less.')}>¢ ${g.cr[p]} Credit${g.cr[p] === 1 ? '' : 's'}</span>` : '';
   const counts = `<span class="sw-chip" ${helpData('Cards in hand')}>✋ ${z.hand.length}</span><span class="sw-chip" ${helpData('Cards left in the deck: drawing from an empty deck deals 3 damage to your base instead.')}>🂠 ${z.deck.length}</span><span class="sw-chip" ${helpData(`Discard pile: ${z.disc.map(u => esc(nameOf(u))).join(', ') || 'empty'}`)}>🗑 ${z.disc.length}</span>`;
   const lead = z.lead !== undefined ? zoneCard(z.lead, lit) : `<div class="sw-card sw-wide sw-gone" ${helpData(cardInfo(card(z.ldr).id, z.ldr))}><div class="sw-name">${esc(nameOf(z.ldr))}</div><div class="sw-muted">deployed</div></div>`;
   const baseCard = cardHtml({ u: base, cls: `sw-base ${bl ? bl.cls : ''}`, attrs: bl ? `${on(bl.fn)} data-tip="${esc(bl.tip)}"` : '' });
-  const row = `<div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} ${init} ${force} ${passed}<div class="sw-chips">${res}${counts}</div><div class="sw-baseleft" ${helpData('The base\'s HP left: at 0 its player loses.')}>♥ ${baseLeft(p)} / ${baseHp(p)}</div></div>${lead}${baseCard}</div>`;
+  const row = `<div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} ${init} ${force} ${passed}<div class="sw-chips">${res}${cr}${counts}</div><div class="sw-baseleft" ${helpData('The base\'s HP left: at 0 its player loses.')}>♥ ${baseLeft(p)} / ${baseHp(p)}</div></div>${lead}${baseCard}</div>`;
   const arena = k => `<div class="sw-arena sw-${k}"><div class="sw-arena-label">${k === 'space' ? 'Space' : 'Ground'}</div>${z[k].map(u => zoneCard(u, lit)).join('') || '<div class="sw-empty"></div>'}</div>`;
   const arenas = `<div class="sw-row sw-arenas">${arena('space')}${arena('ground')}</div>`;
   const hand = me ? `<div class="sw-row sw-hand">${z.hand.map(u => zoneCard(u, lit)).join('') || '<span class="sw-muted">No cards in hand</span>'}</div>`
@@ -321,7 +322,7 @@ function panel() {
 <p>Win by dealing damage to your opponent's <b>base</b> equal to its HP. Units deal and take combat damage at the same time; a unit with no HP left is defeated. Your leader deploys as a unit once you control the resources its epic action names.</p>
 <h3>Keywords</h3><ul class="sw-rules">${Object.values(KW_HELP).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
 }
-const seatInfo = (st, p) => { enter(st); const g = st.g; if (!g || !g.p) return ''; return `♥ <b>${baseLeft(p)}</b> · ⬢ ${readyRes(p).length}/${g.p[p].res.length} · ✋ ${g.p[p].hand.length}${g.init === p ? ' · ◆' : ''}`; };
+const seatInfo = (st, p) => { enter(st); const g = st.g; if (!g || !g.p) return ''; return `♥ <b>${baseLeft(p)}</b> · ⬢ ${readyRes(p).length}/${g.p[p].res.length}${g.cr && g.cr[p] ? ` · ¢ ${g.cr[p]}` : ''} · ✋ ${g.p[p].hand.length}${g.init === p ? ' · ◆' : ''}`; };
 function status(st, ctx) {
   const g = st.g;
   if (!g || g.phase === 'over') return '';

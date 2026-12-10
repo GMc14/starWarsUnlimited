@@ -71,6 +71,23 @@
   its aspect penalties (RULES-AUDIT.md). Secret Marriage's Plot is Secrets of Power's keyword. 45 TS26 cases in `set-tests/ts26-test.js`,
   including bot games with random TS26 decks; a 270-game random TS26 deck stress run found no errors. No official TS26
   starter deck is known, so no new lobby tile. The Twin Suns format (3+ players) is GMC-4500.
+- 2026-12-10: A Lawless Time (LAW) playable: all 267 cards (`cards-law.js`, each written from its Forceteki file; the
+  Alliance X-Wing is SOR's keyword-only unit; Rickety Quadjumper and Street Gang Recruiter reuse their SHD entries). New rules, in the engine for later sets: Credit tokens (created, stolen,
+  blanked, defeated while paying any cost: a played card, an action's [C=N], "you may pay N"), the bases' "ignoring 1
+  of its aspect penalties", When Attack Ends, "after completing this attack, defeat it", the defender dealing combat
+  damage first, an additional regroup phase, using an On Attack ability again, printed power/HP overrides, cards
+  discarded from a deck triggering, and more (RULES-AUDIT.md). The board shows each player's Credit tokens. 67 LAW
+  cases in `set-tests/law-test.js`, including bot games with decks covering every LAW card; a 120-game random LAW deck
+  stress run found no errors. No official LAW starter deck is known, so no new lobby tile.
+- 2026-12-10: Icons 2027 (IC27) playable: all 194 cards. 90 are reprints that reuse their first printing's entry
+  (`REPRINTS` in `cards-ic27.js`; Betrayed Trust is LAW's); the other 104 are written from their Forceteki files
+  (10 are keyword-only or have no text). Preparation is first printed in Ashes of the Empire, which is not in this
+  engine yet, so `cards-ic27.js` writes it. New rules: a leader's starting hand size, extra regroup draws, Count
+  Dooku's "ready only 1 ground and 1 space unit", units losing When Defeated abilities, dealing combat damage last,
+  Asajj Ventress revealed from the hand as the attacker, an aspect-penalty exemption from the discard pile, "when you
+  resource a card", "when you heal your base", and a 'created' event for tokens (RULES-AUDIT.md). 52 IC27 cases in
+  `set-tests/ic27-test.js`, including bot games with random IC27 decks; a 40-game random IC27 deck stress run found
+  no errors. No official IC27 starter deck is known, so no new lobby tile.
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.

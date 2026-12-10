@@ -23,7 +23,7 @@ import {
   isVehicle, pilotsOn, pilotLimit, canPilot, isUpgraded, indirect, xWings, tieFighters, useWhenDefeated, selfItems, gainedDefeated,
   abilOf, abilLost, isToken, traitsOf, REG,
 } from './core.js';
-import { attackWith, playCard, canPlay, upgradeHosts, attach, pilotToArena, deployPilot, extraAction, pilotingCost, canAttack, pay, removeLists } from './rules.js';
+import { attackWith, playCard, canPlay, upgradeHosts, attach, pilotToArena, deployPilot, extraAction, pilotingCost, canAttack, pay, canPay, removeLists } from './rules.js';
 import {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, playFromHand,
   pickUpgrade, host,
@@ -402,7 +402,7 @@ A.JTL_082 = { played: c => tieFighters(c.p, 1) };
 A.JTL_083 = {
   played: c => {
     const hs = all().filter(h => (hasTrait(h, 'Fighter') || hasTrait(h, 'Transport')) && pilotsOn(h).length === 0);
-    if (!isUnit(c.me) || !hs.length || readyRes(c.p).length < 3 || !yn(c.p, 'Pantoran Starship Thief: pay 3 to attach it to a Fighter or Transport without a Pilot and take control of that unit?')) return;
+    if (!isUnit(c.me) || !hs.length || !canPay(c.p, 3) || !yn(c.p, 'Pantoran Starship Thief: pay 3 to attach it to a Fighter or Transport without a Pilot and take control of that unit?')) return;
     pay(c.p, 3);
     const h = pick(c, 'Attach Pantoran Starship Thief to', hs, { hint: 'foe' }); if (h === null) return;
     attach(c.me, h, c.p, { moved: true });
@@ -436,7 +436,7 @@ A.JTL_093 = {
 };
 A.JTL_094 = { pilot: { wouldDefeat: c => { if (!yn(c.p, 'Luke Skywalker: move him to the ground arena as a unit (exhausted) instead of being defeated?')) return false; pilotToArena(c.me, 'ground'); return true; } } };
 A.JTL_096 = { played: c => {
-  if (!isUnit(c.me) || readyRes(c.p).length < 2 || !yn(c.p, 'Blue Leader: pay 2 to move it to the ground arena and give it 2 Experience tokens?')) return;
+  if (!isUnit(c.me) || !canPay(c.p, 2) || !yn(c.p, 'Blue Leader: pay 2 to move it to the ground arena and give it 2 Experience tokens?')) return;
   pay(c.p, 2); moveArena(c.me, 'ground'); giveExp(c.me, 2);
 } };
 A.JTL_097 = { played: c => mayAttack(c, 'Attack with a Pilot unit or a unit with a Pilot on it (+1/+0, Restore 1)', { filter: u => hasTrait(u, 'Pilot') || pilotsOn(u).length > 0, p: 1, kw: { restore: 1 } }) };
@@ -558,7 +558,7 @@ A.JTL_142 = { pilot: { grant: { attack: c => {
 A.JTL_143 = { assignIndirect: true, played: c => indirect(c.p, opp(c), 4) };
 E('JTL_144', c => { const t = pick(c, 'Deal damage equal to 1 less than its remaining HP to a non-leader unit', all().filter(nonLeader), { hint: 'foe' }); if (t !== null) damage(t, remaining(t) - 1); });
 A.JTL_145 = { pilot: { played: c => {
-  if (readyRes(c.p).length < 2 || !all().some(u => hasTrait(u, 'Resistance')) || !yn(c.p, 'BB-8: pay 2 to ready a Resistance unit?')) return;
+  if (!canPay(c.p, 2) || !all().some(u => hasTrait(u, 'Resistance')) || !yn(c.p, 'BB-8: pay 2 to ready a Resistance unit?')) return;
   pay(c.p, 2);
   const t = pick(c, 'Ready a Resistance unit', all().filter(u => hasTrait(u, 'Resistance')), { hint: 'ally' }); if (t !== null) ready(t);
 } } };
@@ -663,7 +663,7 @@ A.JTL_191 = {
 };
 A.JTL_192 = { when: [{ ev: 'readied', if: c => c.ev.u === host(c.me), run: c => {
   const h = c.ev.u, q = ctrlOf(h);
-  if (readyRes(q).length >= 2 && yn(q, `In Debt to Crimson Dawn: pay 2 to keep ${nameOf(h)} ready (or it is exhausted)?`, { yes: 'Pay 2', no: 'Exhaust it' })) pay(q, 2);
+  if (canPay(q, 2) && yn(q, `In Debt to Crimson Dawn: pay 2 to keep ${nameOf(h)} ready (or it is exhausted)?`, { yes: 'Pay 2', no: 'Exhaust it' })) pay(q, 2);
   else { exhaust(h); say(`${nameOf(h)} is exhausted (In Debt to Crimson Dawn)`); }
 } }] };
 E('JTL_193', c => { attackWith(c.p, { filter: isVehicle, noDmg: true, prompt: 'Attack with a Vehicle unit (all damage to it is prevented)' }); });
