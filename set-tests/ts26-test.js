@@ -353,6 +353,16 @@ test('Chaotic Diversion: the readied enemy unit can\'t attack your base or units
   assert.equal(card(uid(st, 'Battlefield Marine', 0)).sh, 1);
   assert.ok(!legal(st).some(a => a.t === 'attack'), 'Ben\'s Thug can\'t attack');
 });
+test('Secret Marriage: Shields on up to 2 non-Vehicle units, a card if one is an enemy\'s; Plot plays it from the resources as a leader deploys', () => {
+  const st = table({ 0: { leader: 'TS26_007', res: 8, resCards: ['TS26_046'], ground: ['Battlefield Marine'] }, 1: { ground: ['Underworld Thug'] } });
+  const hand = P(0).hand.length;
+  useAb(st, /Deploy/);
+  assert.match(ask(st), /Plot: play Secret Marriage/);
+  ans(st, 'Play it');
+  ans(st, 'Battlefield Marine'); ans(st, 'Underworld Thug');
+  assert.equal(card(uid(st, 'Underworld Thug', 1)).sh, 1);
+  enter(st); assert.equal(P(0).hand.length, hand + 1, 'drew a card');
+});
 test('Brothers: unique units attack one at a time and take no combat damage', () => {
   const st = table({ 0: { hand: ['TS26_059'], ground: ['TS26_040', 'TS26_078'] }, 1: { ground: ['Battlefield Marine'] } });
   play(st, 'Brothers');

@@ -68,7 +68,7 @@
   file; 6 keywords only or no text; no card reprints an earlier set), played in the two-player game as Forceteki plays
   them with two players ("each opponent" is the opponent). The engine pieces it needed: units that entered play this
   phase, bases healed this phase, "can't attack your base or units", and a card played from a discard pile ignoring
-  its aspect penalties (RULES-AUDIT.md). Secret Marriage's Plot is Secrets of Power's keyword. 44 TS26 cases in `set-tests/ts26-test.js`,
+  its aspect penalties (RULES-AUDIT.md). Secret Marriage's Plot is Secrets of Power's keyword. 45 TS26 cases in `set-tests/ts26-test.js`,
   including bot games with random TS26 decks; a 270-game random TS26 deck stress run found no errors. No official TS26
   starter deck is known, so no new lobby tile. The Twin Suns format (3+ players) is GMC-4500.
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
