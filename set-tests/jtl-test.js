@@ -94,10 +94,12 @@ test('tokens: a defeated X-Wing token leaves the game', () => {
   while (ask(st)) ans(st, /./);
   assert.equal(card(x).z, 'out');
 });
-test('leader arena: Grand Admiral Thrawn deploys to the space arena', () => {
+test('leader arena: a leader deploys to the arena printed on it', () => {
+  CARDS.TST_JTL1 = { ...CARDS.JTL_016, id: 'TST_JTL1', n: 'Space Leader Tester', ar: ['space'] };
   const st = table();
-  ability(st, setLeader(st, 0, 'JTL_002'), 'e');
+  ability(st, setLeader(st, 0, 'TST_JTL1'), 'e');
   assert.equal(card(units(0)[0]).z, 'space');
+  delete CARDS.TST_JTL1;
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -147,10 +149,10 @@ test('Luke Skywalker (Pilot): moves to the ground arena instead of being defeate
   assert.equal(card(l).z, 'ground'); assert.ok(card(l).x);
 });
 test('L3-37: attaches to a friendly Vehicle instead of being defeated', () => {
-  const st = table({ 0: { ground: ['L3-37'], space: ['Red Squadron Y-Wing'] }, 1: { ground: ['Wampa'] } });
-  pass(st); attack(st, 'Wampa', 'L3-37');
+  const st = table({ 0: { ground: ['JTL_049'], space: ['Red Squadron Y-Wing'] }, 1: { ground: ['Wampa'] } });
+  pass(st); go(st, { t: 'attack', seat: 1, unit: uid(st, 'Wampa'), target: String(find(st, 'JTL_049')) });
   ans(st, 'Yes');
-  assert.deepEqual(pilotsOn(uid(st, 'Red Squadron Y-Wing')), [find(st, 'L3-37')]);
+  assert.deepEqual(pilotsOn(uid(st, 'Red Squadron Y-Wing')), [find(st, 'JTL_049')]);
 });
 test('Chewbacca as a Pilot: the attached unit can\'t be defeated by enemy card abilities', () => {
   const st = table({ 0: { space: ['Red Squadron Y-Wing'], hand: ['JTL_103'] }, 1: { hand: ['Vanquish'] } });
@@ -166,7 +168,7 @@ test('The Starhawk: you pay half as many resources, rounded up', () => {
   assert.equal(playCost(0, uid(st2, 'Wampa')), Math.ceil(full / 2));
 });
 test('Red Leader costs 1 less for each friendly Pilot; a Pilot attached to it creates an X-Wing', () => {
-  const st = table({ 0: { ground: ['Interceptor Ace', 'L3-37'], hand: ['Red Leader', 'JTL_094'] } });
+  const st = table({ 0: { ground: ['Interceptor Ace', 'JTL_049'], hand: ['Red Leader', 'JTL_094'] } });
   assert.equal(base(st, 'Red Leader'), 4 - 2);
   play(st, 'Red Leader'); pass(st);
   pilotOn(st, 'Luke Skywalker', 'Red Leader');
@@ -243,8 +245,7 @@ test('Seasoned Fleet Admiral: when an opponent draws during the action phase, gi
 test('Trench Run: the attacker takes unpreventable damage equal to the difference of the two discarded costs', () => {
   const st = table({ 0: { space: ['Red Squadron Y-Wing'], hand: ['Trench Run'] }, 1: { deck: ['Wampa', 'Battlefield Marine', 'Wampa'] } });
   play(st, 'Trench Run');
-  if (ask(st)) ans(st, /Y-Wing/);
-  while (ask(st)) ans(st, /base/i);
+  while (ask(st)) ans(st, st.g.ask.opts[0].v);
   assert.equal(dmg(st, 'Red Squadron Y-Wing', 0), 2);
 });
 test('Nabat Village: start with 3 more cards and no mulligan', () => {

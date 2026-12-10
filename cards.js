@@ -41,7 +41,7 @@ import {
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS, seatName,
   KW_ONLY,
 } from './core.js';
-import { attackWith, playCard, canPlay, doAttack, attackTargets, deployLeader, pay } from './rules.js';
+import { attackWith, playCard, canPlay, doAttack, attackTargets, deployLeader, pay, canAttack } from './rules.js';
 
 const A = REG.abil;
 const opp = c => other(c.p);
@@ -95,9 +95,9 @@ function bottomRandom(list) {
   for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
   for (const u of l) if (card(u).z === 'deck') putOnBottom(u);
 }
-/** Play a card from p's hand that passes the filter, with o's discounts; returns its uid or null. */
+/** Play a card from p's hand that passes the filter, with o's discounts (o.upgrades: upgrades too); returns its uid or null. */
 function playFromHand(p, o = {}) {
-  const cands = P(p).hand.filter(u => data(u).t !== 'upgrade' && (!o.filter || o.filter(u)) && canPlay(p, u, o));
+  const cands = P(p).hand.filter(u => (o.upgrades || data(u).t !== 'upgrade') && (!o.filter || o.filter(u)) && canPlay(p, u, o));
   const u = pickUnit(p, o.prompt || 'Play a card from your hand', cands, { may: !!o.may, hint: 'play' });
   if (u === null) return null;
   playCard(p, u, o);
@@ -127,7 +127,7 @@ function divide(p, n, cands, prompt) {
   }
 }
 const pickUpgrade = (p, prompt, hosts, o = {}) => {
-  const opts = hosts.flatMap(h => upgradesOn(h).map(it => ({ v: it.v, u: h, label: `${nameOf(h)}: ${it.label}`, it })));
+  const opts = hosts.flatMap(h => upgradesOn(h).filter(it => !o.filter || o.filter(it)).map(it => ({ v: it.v, u: h, label: `${nameOf(h)}: ${it.label}`, it })));
   const v = ask1(p, prompt, opts, o);
   return v === null ? null : opts.find(x => x.v === v).it;
 };
@@ -389,7 +389,7 @@ E('SOR_055', c => {
   giveExp(t, 2); if (hasForce(c.p)) giveShield(t);
   if (canAttackU(t) && yn(c.p, `Attack with ${nameOf(t)}?`)) attackWith(c.p, { filter: u => u === t });
 });
-const canAttackU = u => isUnit(u) && !card(u).x && attackTargets(u).length > 0;
+const canAttackU = u => canAttack(u);
 E('SOR_058', c => chooseTwo(c, [
   ['Discard 6 cards from an opponent\'s deck', () => { const d = discardTop(opp(c), 6); say(`${d.length} cards are discarded from ${seatName(opp(c))}'s deck`); }],
   ['Heal 5 damage from a base', () => { const t = pickUnitOrBase(c.p, 'Heal 5 damage from a base', [], { hint: 'heal' }); if (t !== null) healBase(Number(t.slice(1)), 5); }],

@@ -27,6 +27,8 @@ const KW_HELP = {
   saboteur: 'Saboteur: when it attacks, it ignores Sentinel and defeats the defender\'s Shield tokens.',
   sentinel: 'Sentinel: units in its arena can\'t attack your non-Sentinel units or your base.',
   shielded: 'Shielded: enters play with a Shield token.',
+  hidden: 'Hidden: can\'t be attacked the phase it was played (a leader: deployed), unless it has Sentinel.',
+  untargetable: 'Can\'t be attacked now (unless it has Sentinel).',
   exploit: 'Exploit N: as you play it, you may defeat up to N of your units; it costs 2 less for each.',
 };
 
@@ -220,11 +222,12 @@ function side(st, ctx, p, lit, me) {
   const base = z.base, bl = lit.get(`b${p}`);
   const init = g.init === p ? `<span class="sw-init" ${helpData('The initiative counter: this player acts first in the action phase and chooses first in the regroup phase. Taking it is an action: you then pass for the rest of the phase.')}>◆ Initiative</span>` : '';
   const passed = g.phase === 'action' && g.passed[p] ? '<span class="sw-chip">passed</span>' : '';
+  const force = g.force && g.force[p] ? `<span class="sw-init sw-force" ${helpData('The Force is with this player: their Force token. Cards that say "use the Force" spend it; "the Force is with you" gives it back (one at most).')}>✦ The Force</span>` : '';
   const res = `<span class="sw-chip" ${helpData('Resources: each card in play here pays 1 when exhausted. They ready in the regroup phase.')}>⬢ ${readyRes(p).length}/${z.res.length} ready</span>`;
   const counts = `<span class="sw-chip" ${helpData('Cards in hand')}>✋ ${z.hand.length}</span><span class="sw-chip" ${helpData('Cards left in the deck: drawing from an empty deck deals 3 damage to your base instead.')}>🂠 ${z.deck.length}</span><span class="sw-chip" ${helpData(`Discard pile: ${z.disc.map(u => esc(nameOf(u))).join(', ') || 'empty'}`)}>🗑 ${z.disc.length}</span>`;
   const lead = z.lead !== undefined ? zoneCard(z.lead, lit) : `<div class="sw-card sw-wide sw-gone" ${helpData(cardInfo(card(z.ldr).id, z.ldr))}><div class="sw-name">${esc(nameOf(z.ldr))}</div><div class="sw-muted">deployed</div></div>`;
   const baseCard = cardHtml({ u: base, cls: `sw-base ${bl ? bl.cls : ''}`, attrs: bl ? `${on(bl.fn)} data-tip="${esc(bl.tip)}"` : '' });
-  const row = `<div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} ${init} ${passed}<div class="sw-chips">${res}${counts}</div><div class="sw-baseleft" ${helpData('The base\'s HP left: at 0 its player loses.')}>♥ ${baseLeft(p)} / ${baseHp(p)}</div></div>${lead}${baseCard}</div>`;
+  const row = `<div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} ${init} ${force} ${passed}<div class="sw-chips">${res}${counts}</div><div class="sw-baseleft" ${helpData('The base\'s HP left: at 0 its player loses.')}>♥ ${baseLeft(p)} / ${baseHp(p)}</div></div>${lead}${baseCard}</div>`;
   const arena = k => `<div class="sw-arena sw-${k}"><div class="sw-arena-label">${k === 'space' ? 'Space' : 'Ground'}</div>${z[k].map(u => zoneCard(u, lit)).join('') || '<div class="sw-empty"></div>'}</div>`;
   const arenas = `<div class="sw-row sw-arenas">${arena('space')}${arena('ground')}</div>`;
   const hand = me ? `<div class="sw-row sw-hand">${z.hand.map(u => zoneCard(u, lit)).join('') || '<span class="sw-muted">No cards in hand</span>'}</div>`

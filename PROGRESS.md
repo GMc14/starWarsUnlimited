@@ -27,11 +27,35 @@
   removed: card naming, Relentless, Snapshot Reflexes, Millennium Falcon. Kept: Premier only, the "You looked at"
   reminder, bots (GUESSES.md). A 200-game random-deck stress run (every card played, 2765 takebacks
   redone) found no errors.
+- 2026-12-10: Twilight of the Republic (TWI) playable: all 257 cards (`cards-twi.js`: 213 written, each from its
+  Forceteki file; 7 SOR reprints reuse their entries; 37 are keywords only), and the engine pieces it first printed:
+  Exploit, Coordinate, Battle Droid and Clone Trooper tokens, two defenders, Clone's copy, a double-sided leader,
+  blank leaders, granted actions and When Defeated (RULES-AUDIT.md). Its capture cards use SHD's capture; Outflank,
+  Take Captive and Daring Raid (SHD reprints) are written in `cards-twi.js` until SHD's cards land. 21 TWI cases in
+  `set-tests/twi-test.js`; a 460-game random TWI deck stress run found no errors. No official TWI starter deck is
+  known, so no new lobby tile.
+- 2026-12-10: Legends of the Force (LOF) playable: all 264 cards (`cards-lof.js`, each written from its Forceteki
+  file; Guardian of the Whills reuses SOR's entry), the Force token and "use the Force", Hidden, and the engine pieces
+  the set needed (RULES-AUDIT.md). 34 LOF cases in `set-tests/lof-test.js`, including bot games with random LOF decks;
+  a 150-game random LOF deck stress run found no errors. No official LOF starter deck is known, so no new lobby tile.
+- 2026-12-10: Shadows of the Galaxy (SHD) playable: all 262 cards (`cards-shd.js`: 215 written, each from its
+  Forceteki file; 15 SOR reprints, 10 reusing their SOR entries and 5 keywords only; 20 keywords only and 12 with no
+  text), and the mechanics it first printed, in the engine for every later set: Bounty, Capture and rescue, Smuggle,
+  plays from the discard pile, units enemy abilities can't touch, "when this unit attacks and defeats a unit" (the
+  `defeats` key) and resources an opponent controls until a unit leaves play (DJ). TWI's Outflank, Take Captive and
+  Daring Raid now alias the SHD entries. 64 SHD cases in `set-tests/shd-test.js` (119 set cases in all, 54 rules
+  cases); a 430-game random SHD deck stress run found no errors. No official SHD starter deck is known, so no new
+  lobby tile.
+- 2026-12-10: Intro Battle: Hoth (IBH) playable: all 104 cards (`cards-ibh.js`, each written from its Forceteki file). The
+  set is two fixed decks, now lobby tiles: Leia Organa (IBH_001–052) and Darth Vader (IBH_053–104). Most cards are
+  printed two or three times in the set; repeats reuse the first printing's entry, and no card reprints an earlier set.
+  No new mechanic. SWU-DB numbers IBH cards 1–104, so `swu-data.mjs` pads every id to three digits (IBH_001). 22 IBH
+  cases in `set-tests/ibh-test.js`; the bot matches now include both Hoth decks.
 - 2026-12-10: Jump to Lightspeed (JTL): all 262 cards (cards-jtl.js; 3 reprints reuse their Spark of Rebellion
   entries). Engine: Piloting (Pilot units played as upgrades, one Pilot per Vehicle, R2-D2 and Millennium Falcon
   allow one more), Pilot leaders deployed as upgrades and sent home, the X-Wing and TIE Fighter tokens, indirect
-  damage (the damaged player assigns it; Devastator and Targeting Computer let the dealer assign), leaders that
-  deploy to space (the official card database's arena now wins over SWU-DB's), extra actions, half costs (The
+  damage (the damaged player assigns it; Devastator and Targeting Computer let the dealer assign), unit arenas from
+  the official card database where SWU-DB's are wrong (Kimogila Heavy Fighter, Retrofitted Airspeeder), extra actions, half costs (The
   Starhawk), plays from the opponent's discard pile, bases that change the starting hand, mulligan or deck size, and
   15-copy cards. Tests: 32 set cases in set-tests/jtl-test.js; a 340-game random JTL (and JTL+SOR) bot run found no
   errors. No official JTL starter or sample decks to add.

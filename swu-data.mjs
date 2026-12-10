@@ -26,19 +26,23 @@ export const SETS = [
   ['ASH', 'Ashes of the Empire'], ['HMW', 'Homeworlds'], ['IC27', 'Icons 2027'],
 ];
 /** Sets whose abilities are written in cards.js. */
-export const PLAYABLE = ['SOR', 'JTL'];
+export const PLAYABLE = ['SOR', 'SHD', 'TWI', 'JTL', 'LOF', 'IBH'];
 const UA = 'starWarsUnlimited/0.1 (https://gmc14.com/games/starWarsUnlimited/)';
-const TYPES = { Unit: 'unit', Leader: 'leader', Base: 'base', Event: 'event', Upgrade: 'upgrade', 'Token Upgrade': 'token', 'Token Unit': 'tokenUnit' };
+const TYPES = { Unit: 'unit', Leader: 'leader', Base: 'base', Event: 'event', Upgrade: 'upgrade', 'Token Upgrade': 'token', 'Token Unit': 'tokenUnit', 'Force Token': 'token' };
 
 /** The text as plain text: no markup, one line. */
 export const plain = t => (t || '').replace(/<[^>]+>/g, '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
 
+/** A card number as the ids keep it: three digits (SWU-DB lists Intro Battle: Hoth's as 1, 2, … 104). */
+export const num = n => String(n).padStart(3, '0');
+
 /** One SWU-DB card as the record cards-data.js keeps. */
 export function record(c) {
-  const r = { id: `${c.Set}_${c.Number}`, n: c.Name, t: TYPES[c.Type] || c.Type.toLowerCase() };
+  const r = { id: `${c.Set}_${num(c.Number)}`, n: c.Name, t: TYPES[c.Type] || c.Type.toLowerCase() };
   if (c.Subtitle) r.sub = c.Subtitle;
   if (c.Unique) r.u = 1;
-  // SWU-DB files Snapshot Reflexes (an upgrade, as Forceteki has it) under Event; Encouraging Leadership (TWI) is a real Learned event
+  // SWU-DB files Snapshot Reflexes (an upgrade, as Forceteki has it) under Event; Encouraging Leadership (TWI) and
+  // Legends of the Force's Learned events (Niman Strike, Three Lessons, …) are real events: their text never names an attached unit
   if (r.t === 'event' && (c.Traits || []).some(x => /^learned$/i.test(x)) && /attached unit/i.test(plain(c.FrontText))) r.t = 'upgrade';
   r.asp = c.Aspects || [];
   if (c.Traits && c.Traits.length) r.tr = c.Traits.map(s => s.toLowerCase().replace(/(^|\s)\w/g, m => m.toUpperCase()));
@@ -147,12 +151,13 @@ async function main() {
   for (const [code] of SETS) {
     if (!PLAYABLE.includes(code)) continue;
     const raw = await fetchSet(code);
-    raw.sort((a, b) => a.Number.localeCompare(b.Number));
+    raw.sort((a, b) => num(a.Number).localeCompare(num(b.Number)));
     const off = await fetchOfficial(code);
     for (const c of raw) {
-      const r = record(c), o = off[c.Number] || {};
+      const r = record(c), o = off[num(c.Number)] || {};
       if (o.up && (r.t === 'unit' || r.t === 'leader')) r.up = o.up;
-      if (o.ar && r.ar && (r.t === 'unit' || r.t === 'leader') && o.ar.join() !== r.ar.join()) { console.log(`${r.id} ${r.n}: arena ${r.ar} → ${o.ar} (the official database)`); r.ar = o.ar; }
+      // units only: the official database gives some leaders the wrong arena (Asajj Ventress, I Work Alone deploys to the ground)
+      if (o.ar && r.ar && r.t === 'unit' && o.ar.join() !== r.ar.join()) { console.log(`${r.id} ${r.n}: arena ${r.ar} → ${o.ar} (the official database)`); r.ar = o.ar; }
       cards[r.id] = r;
     }
     console.log(`${code}: ${raw.length} cards`);
