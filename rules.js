@@ -30,6 +30,7 @@ import './cards-sec.js';
 import './cards-ts26.js';
 import './cards-law.js';
 import './cards-ash.js';
+import './cards-hmw.js';
 import './cards-ic27.js';
 
 import { botMove } from './bot.js';
