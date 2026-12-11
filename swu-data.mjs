@@ -26,7 +26,7 @@ export const SETS = [
   ['ASH', 'Ashes of the Empire'], ['HMW', 'Homeworlds'], ['IC27', 'Icons 2027'],
 ];
 /** Sets whose abilities are written in cards.js. */
-export const PLAYABLE = ['SOR', 'SHD', 'TWI', 'JTL', 'LOF', 'IBH', 'SEC', 'LAW', 'TS26', 'ASH', 'IC27'];
+export const PLAYABLE = ['SOR', 'SHD', 'TWI', 'JTL', 'LOF', 'IBH', 'SEC', 'LAW', 'TS26', 'ASH', 'HMW', 'IC27'];
 const UA = 'starWarsUnlimited/0.1 (https://gmc14.com/games/starWarsUnlimited/)';
 const TYPES = { Unit: 'unit', Leader: 'leader', Base: 'base', Event: 'event', Upgrade: 'upgrade', 'Token Upgrade': 'token', 'Token Unit': 'tokenUnit', 'Force Token': 'token', 'Credit Token': 'token' };
 
