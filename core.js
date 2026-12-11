@@ -608,6 +608,9 @@ export function damageBase(p, n, o = {}) {
   // "If your base would be dealt more than 4 damage, prevent all but 4 of that damage" (At Attin Safety Droid, Ashes of
   // the Empire): baseCap(src, p) → the most p's base can be dealt at once
   for (const s of sources()) { const fn = abilOf(s).baseCap; const m = fn && !(isUnit(s) && abilLost(s)) ? fn(s, p) : null; if (m !== null && m !== undefined && n > m) { say(`${nameOf(s)} prevents ${n - m} damage to ${S.seats[p].name}'s base`); n = m; } }
+  // "If attached base would be dealt 5 or more damage, prevent that damage" (Alliance Shield Generator, Homeworlds):
+  // basePrevent(src, p, n) → true when it prevents all of it (it does its own "if you do")
+  if (!o.unprev) for (const s of sources()) { const fn = abilOf(s).basePrevent; if (fn && n > 0 && fn(s, p, n)) { say(`${nameOf(s)} prevents the damage to ${S.seats[p].name}'s base`); return 0; } }
   if (n <= 0) return 0;
   b.d += n;
   ph().baseDmg[p] += n;
@@ -945,6 +948,9 @@ export function upgradeDefeated(up) {
   const a = abilOf(up), act = actor();
   if ((a.upImmune || upShielded(up)) && act.p !== undefined && act.p !== S.g.c[up].ctrl) { say(`${nameOf(up)} can't be defeated by enemy card abilities`); return false; }
   if (a.wouldDefeat && a.wouldDefeat({ me: up, p: S.g.c[up].ctrl, ev: {} })) return false;
+  // "If an upgrade on your base would be defeated, you may defeat this unit instead" (Vice Admiral Rampart, Homeworlds): saveBaseUp
+  const on = S.g.c[up].on, bp = on !== undefined ? players().find(q => S.g.p[q].base === on) : undefined;
+  if (bp !== undefined) for (const s of units(bp)) if (!abilLost(s) && abilOf(s).saveBaseUp && yn(bp, `${nameOf(s)}: defeat it instead of ${nameOf(up)}?`, { src: s })) { defeat(s); return false; }
   upDefNote(S.g.c[up].ctrl);
   detach(up, 'disc');
   say(`${nameOf(up)} is defeated`);

@@ -445,7 +445,9 @@ const unhome = (p, u) => { const z = G().p[p]; if (z.lead2 === u) z.lead2 = unde
 /** "After you play this unit, it may ready and attack an enemy unit." */
 export function ambush(u) {
   const p = ctrlOf(u);
-  const ts = attackTargets(u, { noBase: true });
+  // "Friendly units can attack bases while using Ambush" (Fett's Firespray, Homeworlds): a source with ambushBases
+  const toBase = sources().some(s => ctrlOf(s) === p && !(isUnit(s) && abilLost(s)) && abilOf(s).ambushBases);
+  const ts = attackTargets(u, toBase ? {} : { noBase: true });
   if (!ts.length) return;
   if (!yn(p, `Ambush: ${nameOf(u)} may ready and attack`, { src: u })) return;
   ready(u);

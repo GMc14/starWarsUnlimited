@@ -7,7 +7,8 @@ import {
   G, card, data, nameOf, ctrlOf, P, say, isLeader, isUnit, units, hasTrait, hasAspect, costOfCard, power, remaining, isDamaged,
   isUpgraded, kwOf, yn, choose, num, moveTo, draw, topCards, addResource, damage, damageBase, healBase, heal, giveShield, giveWeak,
   hasTokenUp, tokensGivenThisPhase, beasts, baseUpgrades, exhaust, ready, defeat, takeControl, arenaOf, ph, seatName, baseLeft,
-  baseHp, atHome, opponents, players, printedKw, leaderCards, putOnBottom, sweep, discardFromHand, CARDS,
+  baseHp, atHome, opponents, players, printedKw, leaderCards, putOnBottom, sweep, discardFromHand, CARDS, moveArena, upgradesOn,
+  defeatUpgrade, giveExp, giveAdv, pickPlayer, pickUnit, DELAYED, addFx, baseDmg, resources,
 } from './core.js';
 import { attackWith, playCard, canPlay, canPayN, pay } from './rules.js';
 import {
@@ -173,3 +174,228 @@ A.HMW_017 = {
 // The Warrior, Deft Duelist (unit side: Ambush, Raid 1 from the card data)
 const pow3 = u => unitCard(u) && (data(u).p || 0) <= 3;
 A.HMW_018 = { lead: { action: [{ label: 'Play a unit with 3 or less power from your hand; it gains Ambush for this phase', cost: { res: 1, exh: 1 }, can: c => P(c.p).hand.some(u => pow3(u) && canPlay(c.p, u)), run: c => playFromHand(c.p, { filter: pow3, fx: [{ k: 'kw', kw: { ambush: true }, until: 'phase' }], prompt: 'Play a unit with 3 or less power (it gains Ambush for this phase)' }) }] }, unit: {} };
+
+// ---------------------------------------------------------------------------------------------
+// Multi-aspect cards
+// ---------------------------------------------------------------------------------------------
+// Hunter, Everyone Get to Cover!: choose two (the same one may be chosen twice)
+A.HMW_035 = { played: c => {
+  for (let k = 0; k < 2; k++) {
+    const v = choose(c.p, `Hunter: choose one (${k + 1} of 2)`, [['shield', 'Give a Shield token to a unit'], ['attack', 'Attack with a unit, even if it\'s exhausted (it can\'t attack bases)']]).slice(1);
+    say(`${seatName(c.p)} chooses: ${v === 'shield' ? 'a Shield token' : 'an attack'}`);
+    if (v === 'shield') { const t = pick(c, 'Give a Shield token to a unit', all(), { hint: 'ally' }); if (t !== null) giveShield(t); }
+    else attackWith(c.p, { any: true, noBase: true, prompt: 'Attack with a unit, even if it\'s exhausted (it can\'t attack bases)' });
+  }
+} };
+// Kelnacca, Solitary Master (Restore 2: from the card data)
+A.HMW_036 = { played: c => {
+  const max = canPayN(c.p);
+  if (max < 3 || !foes(c).length) return;
+  const n = num(c.p, 'Kelnacca: pay how many resources? (every 3 paid: damage equal to his power to an enemy unit)', 0, max);
+  if (!n) return;
+  pay(c.p, n); say(`${seatName(c.p)} pays ${n}`);
+  for (let k = 0; k < Math.floor(n / 3); k++) { const t = pick(c, `Deal ${power(c.me)} damage to an enemy unit`, foes(c), { hint: 'foe' }); if (t !== null) damage(t, power(c.me)); }
+} };
+// Bacta Tank (Fortify)
+A.HMW_037 = {
+  played: c => {
+    const t = pick(c, 'Heal up to 3 damage from a non-Vehicle unit', all().filter(u => !hasTrait(u, 'Vehicle') && isDamaged(u)), { may: true, hint: 'heal' });
+    if (t === null) return;
+    const n = card(t).d === 1 ? 1 : num(c.p, `Heal how much damage from ${nameOf(t)}?`, 0, Math.min(3, card(t).d));
+    if (n) heal(t, n);
+  },
+  action: [{ label: 'Defeat Bacta Tank: put a non-Vehicle unit from your discard pile on top of your deck', cost: { defeatThis: 1 }, can: c => P(c.p).disc.some(u => unitCard(u) && !hasTrait(u, 'Vehicle')), run: c => {
+    const u = pick(c, 'Put a non-Vehicle unit from your discard pile on top of your deck', P(c.p).disc.filter(x => unitCard(x) && !hasTrait(x, 'Vehicle')), { hint: 'best' });
+    if (u !== null) { moveTo(u, 'deck'); say(`${seatName(c.p)} puts ${nameOf(u)} on top of their deck`); }
+  } }],
+};
+// Bestial Bond
+A.HMW_038 = { played: c => { const h = c.ev.host; if (h !== undefined && isUnit(h) && (hasTrait(h, 'Creature') || hasTrait(h, 'Force'))) beasts(c.p, 1); } };
+// Mother Talzin, Pledged to the Sisterhood (Raid 1: from the card data)
+A.HMW_039 = { stat: (s, u) => (u !== s && ctrlOf(u) === ctrlOf(s) ? { kw: { restore: 1 } } : null) };
+// Talzin's Shuttle, Mysterious Arrival
+A.HMW_040 = { played: c => { if (opponents(c.p).some(q => ph().played[q].length >= 2)) mayWeak(c, all(), 'You may give 2 Weakness tokens to a unit', 2); } };
+// Keeper of Skara Nal, Awoken
+A.HMW_041 = { attack: c => {
+  const keepers = P(c.p).hand.filter(u => nameOf(u) === 'Keeper of Skara Nal');
+  if (keepers.length < 2 || !yn(c.p, 'Discard 2 cards named Keeper of Skara Nal (+15/+0 and Overwhelm for this attack)?', { src: c.me })) return;
+  for (const u of keepers.slice(0, 2)) discardFromHand(c.p, u);
+  stFx(c.me, 15, 0, 'attack'); kwFx(c.me, { overwhelm: true }, 'attack');
+} };
+// Dooku, Corruption Must Be Eradicated (Overwhelm: from the card data)
+A.HMW_042 = { played: c => {
+  const t = pick(c, 'You may ready another unit (heal damage from a base equal to its cost)', all().filter(u => u !== c.me && card(u).x), { may: true, hint: 'ally' });
+  if (t === null) return;
+  ready(t);
+  healUnitOrBase(c, costOfCard(t), [], { prompt: `Heal ${costOfCard(t)} damage from a base` });
+} };
+// Darth Vader, Any Methods Necessary (Saboteur: from the card data)
+A.HMW_043 = { played: c => {
+  const got = searchTop(c.p, 8, (u, sel) => unitCard(u) && costOfCard(u) <= 4 && canPlay(c.p, u, { free: true }), 2, 'play');
+  for (const u of got) { say(`${seatName(c.p)} reveals ${nameOf(u)}`); playCard(c.p, u, { free: true }); if (isUnit(u)) damage(u, 2); }
+} };
+// Ima-Gun Di, Holding out for Resupply
+A.HMW_044 = { defeated: c => {
+  if (!opponents(c.p).some(q => resources(q) > resources(c.p))) return;
+  const r = pick(c, 'You may resource a card from your hand (then resource the top card of your deck)', P(c.p).hand, { may: true, hint: 'worst' });
+  if (r === null) return;
+  addResource(c.p, r); say(`${seatName(c.p)} resources a card from their hand`);
+  resourceTop(c.p);
+} };
+// Logray, Bright Tree Shaman
+A.HMW_045 = { when: [{ ev: 'unitDamaged', if: c => c.ev.u !== c.me && c.ev.ctrl === c.p && c.ev.n > 0 && costOfCard(c.ev.u) <= 3 && foes(c).length > 0, run: c => { const t = pick(c, 'You may deal 1 damage to an enemy unit', foes(c), { may: true, hint: 'foe' }); if (t !== null) damage(t, 1); } }] };
+// Krrsantan, Santo
+A.HMW_046 = { played: c => {
+  const n = resources(c.p) - 3;
+  if (n <= 0) return;
+  const t = pick(c, `You may deal ${n} damage to a ground unit`, all().filter(ground), { may: true, hint: 'foe' }); if (t !== null) damage(t, n);
+} };
+// Eravana, Hauling Rathtars
+A.HMW_047 = { attack: c => { beasts(c.p, 1, { ready: true }); } };
+// Vernestra Rwoh, We Should Handle This Ourselves: the additional cost is paid as she is played (here, as her When Played
+// begins); the chosen units' When Played abilities then resolve as hers
+A.HMW_048 = { played: c => {
+  const got = [];
+  for (let k = 0; k < 2; k++) {
+    const u = pick(c, `You may put a unit that costs 5 or less from your discard pile on the bottom of your deck (${k + 1} of up to 2; Vernestra gains its When Played)`, P(c.p).disc.filter(x => unitCard(x) && costOfCard(x) <= 5 && !got.includes(x)), { may: true, hint: 'best' });
+    if (u === null) break;
+    got.push(u); putOnBottom(u); say(`${seatName(c.p)} puts ${nameOf(u)} on the bottom of their deck`);
+  }
+  for (const u of got) { const f = (A[card(u).id] || {}).played; if (f && isUnit(c.me)) { say(`${nameOf(c.me)} uses ${nameOf(u)}'s When Played`); f({ me: c.me, p: c.p, ev: c.ev }); } }
+} };
+// Low Altitude Combat
+E('HMW_050', c => {
+  const s = pick(c, 'Move a space unit to the ground arena', all().filter(u => arenaOf(u) === 'space'), { hint: 'ally' });
+  if (s === null) return;
+  moveArena(s, 'ground'); say(`${nameOf(s)} moves to the ground arena`);
+  if (mine(c).some(u => ground(u) && canAttackU(u))) attackWith(c.p, { filter: ground, p: 2, may: true, prompt: 'You may attack with a ground unit (+2/+0 for this attack)' });
+});
+// Third Sister, Cycle of Vengeance (Overwhelm: from the card data)
+A.HMW_051 = { played: c => {
+  let who = c.p;
+  for (const n of [2, 3, 4]) {
+    const t = pickUnit(who, `${n === 2 ? 'You may deal' : 'Third Sister: you may deal'} ${n} damage to a unit`, all(), { may: true, hint: 'foe' });
+    if (t === null) return;
+    const q = ctrlOf(t);
+    damage(t, n);
+    who = q;
+  }
+} };
+// A'Koba, Restless Raider (Raid 1: from the card data)
+A.HMW_052 = { played: c => { const t = pick(c, 'Give a unit +2/+0 for this phase', all(), { hint: 'ally' }); if (t !== null) stFx(t, 2, 0); } };
+// Fett's Firespray, Settling the Score: rules.js ambush reads ambushBases
+A.HMW_053 = { ambushBases: true };
+// Seismic Detonation: a delayed effect on the next regroup phase's start
+DELAYED.hmw054 = { label: 'Seismic Detonation: 3 damage to each enemy unit in the chosen arena', run: f => { for (const u of opponents(f.p).flatMap(units).filter(x => arenaOf(x) === f.arena)) damage(u, 3, { defer: true }); sweep(); } };
+E('HMW_054', c => {
+  const v = choose(c.p, 'Choose an arena', [['ground', 'The ground arena'], ['space', 'The space arena']]).slice(1);
+  addFx({ k: 'delayed', ev: 'regroupStart', p: c.p, name: 'hmw054', arena: v });
+  say(`At the start of the next regroup phase, each enemy unit in the ${v} arena is dealt 3 damage`);
+});
+// Yoda, Trickster in Exile (Hidden: from the card data)
+A.HMW_056 = { defeated: c => {
+  if (card(c.me).z !== 'disc' || !yn(c.p, 'Yoda: put him from your discard pile on top of your deck (heal 2 damage from a base)?', { src: c.me })) return;
+  moveTo(c.me, 'deck'); say(`${seatName(c.p)} puts Yoda on top of their deck`);
+  healUnitOrBase(c, 2, [], { prompt: 'Heal 2 damage from a base' });
+} };
+// Boss Lyonie, Hypnotized: another token of the same kind on that unit
+const lyonie = c => {
+  const opts = all().filter(u => u !== c.me).flatMap(h => upgradesOn(h).filter(it => it.k !== 'up'));
+  const seen = new Set(), list = opts.filter(it => !seen.has(it.v) && seen.add(it.v));
+  if (!list.length) return;
+  const v = choose(c.p, 'Boss Lyonie: you may choose a token upgrade on another unit (it gets another one)', [...list.map(it => [it.v, `${nameOf(it.u)}: ${it.label}`]), ['none', 'No']]).slice(1);
+  const it = list.find(x => x.v === v);
+  if (!it) return;
+  ({ ex: giveExp, sh: giveShield, adv: giveAdv, wk: giveWeak })[it.k](it.u, 1);
+};
+A.HMW_057 = { played: lyonie, attack: lyonie };
+// Mysterious Disappearance: the card's player chooses the player
+E('HMW_058', c => {
+  const q = players().length === 1 ? c.p : pickPlayer(c.p, 'Choose a player (they choose a non-leader unit they control)');
+  if (q === null || !units(q).some(nonLeader)) return;
+  const t = pickUnit(q, 'Choose a non-leader unit you control', units(q).filter(nonLeader), { hint: 'sac' });
+  if (t === null) return;
+  say(`${seatName(q)} chooses ${nameOf(t)}`);
+  if (yn(c.p, `Defeat ${nameOf(t)} (${seatName(q)} creates a Beast token)?`) && defeat(t)) beasts(q, 1);
+});
+// Clone X Assassin
+A.HMW_059 = { defeated: c => { mayWeak(c, all()); } };
+// Vice Admiral Rampart, A New Era of Safety: core.js upgradeDefeated reads saveBaseUp
+A.HMW_060 = { saveBaseUp: true };
+// Director Krennic, The Work has Stalled
+A.HMW_061 = { attack: c => { if (baseUpgrades(c.p).length) draw(c.p, 1); } };
+// Nuvo Vindi, Blue Shadow Perfected
+A.HMW_062 = {
+  played: c => { mayWeak(c, all()); },
+  when: [{ ev: 'unitDefeated', if: c => c.ev.ctrl !== c.p && c.ev.wk > 0 && card(c.me).nv !== G().round && all().length > 0, run: c => { if (mayWeak(c, all()) !== null) card(c.me).nv = G().round; } }],
+};
+// Rho Medical Shuttle
+const rho = c => { healUnitOrBase(c, 1, all().filter(u => u !== c.me), { may: true, prompt: 'You may heal 1 damage from another unit or a base' }); };
+A.HMW_063 = { played: rho, attack: rho };
+// Scorch, Imperial Commando
+A.HMW_064 = { attack: c => { const t = pick(c, 'You may deal 1 damage to an upgraded unit', all().filter(isUpgraded), { may: true, hint: 'foe' }); if (t !== null) damage(t, 1); } };
+// Clone of the Zillo Beast, Emperor's Experiment
+A.HMW_065 = { stat: (s, u) => (u !== s && ctrlOf(u) === ctrlOf(s) ? { p: -2, h: -2 } : null), attack: c => { mayWeak(c, all()); } };
+// Carrion Spike, Harbinger of Tyranny (Shielded: from the card data)
+A.HMW_066 = { stat: (s, u) => { if (u !== s) return null; const n = baseUpgrades(ctrlOf(s)).length; return n ? { p: n, kw: { restore: n } } : null; } };
+// The Great Progenitor, First of the Drengir
+A.HMW_067 = { when: [{ ev: 'attackEnds', if: c => c.ev.u === c.me && isUnit(c.me), may: 'give a Weakness token to The Great Progenitor (a Beast token for each Weakness token on it)', run: c => {
+  giveWeak(c.me);
+  if (isUnit(c.me) && card(c.me).wk) beasts(c.p, card(c.me).wk);
+} }] };
+// Imperial Commandos
+A.HMW_068 = { played: c => { const t = pick(c, 'You may defeat a non-leader unit with 4 or less power', all().filter(u => nonLeader(u) && power(u) <= 4), { may: true, hint: 'foe' }); if (t !== null) defeat(t); } };
+// Dark Sanctum (Fortify): attached base gains "When the regroup phase starts: Draw a card and deal 2 damage to this base."
+A.HMW_070 = { when: [{ ev: 'regroupStart', if: c => host(c.me) !== undefined, run: c => { draw(c.p, 1); damageBase(c.p, 2); } }] };
+// Ravage: up to 3 Weakness tokens, one at a time, on any units (the same one again too)
+E('HMW_071', c => {
+  for (let k = 0; k < 3; k++) { const t = pick(c, `Give a Weakness token to a unit (${k + 1} of up to 3)`, all(), { may: true, hint: 'foe' }); if (t === null) break; giveWeak(t); }
+});
+// Grand Army Marine
+A.HMW_072 = { played: c => { const t = pick(c, 'Give a Shield token to a friendly Gungan unit', mine(c).filter(u => hasTrait(u, 'Gungan')), { hint: 'ally' }); if (t !== null) giveShield(t); } };
+// Peppi Bow, Shaak Herder (Restore 1: from the card data)
+A.HMW_073 = { stat: (s, u) => (u === s && isUpgraded(s) ? { p: 1, h: 1 } : null) };
+// Yord Fandar, Devoutly Disciplined
+A.HMW_074 = { stat: (s, u) => (u === s && players().some(q => baseDmg(q) >= 15) ? { kw: { sentinel: true } } : null) };
+// Boss Nass, Otoh Gunga Boss
+const nass = c => {
+  const t = pick(c, 'You may defeat a Shield token on a friendly Gungan unit (create a Beast token with a Shield token)', mine(c).filter(u => hasTrait(u, 'Gungan') && card(u).sh > 0), { may: true, hint: 'sac' });
+  if (t === null) return;
+  defeatUpgrade(upgradesOn(t).find(it => it.k === 'sh'));
+  const [b] = beasts(c.p, 1);
+  if (b !== undefined) giveShield(b);
+};
+A.HMW_077 = { played: nass, attack: nass };
+// Qui-Gon Jinn, We'll Handle This (Grit: from the card data)
+A.HMW_078 = { played: c => {
+  const atk = [...new Set(ph().attacks.filter(a => a.t === 'base' && (a.q === undefined ? ctrlOf(a.u) !== c.p : a.q === c.p)).map(a => a.u))].filter(u => isUnit(u) && ctrlOf(u) !== c.p);
+  const t = pick(c, 'You may defeat a unit that attacked your base this phase', atk, { may: true, hint: 'foe' });
+  if (t === null) return;
+  const lead = isLeader(t);
+  defeat(t);
+  if (lead && isUnit(c.me)) defeat(c.me);
+} };
+// Radiant VII, Negotiating for Naboo
+A.HMW_079 = { played: c => { if (yn(c.p, 'Radiant VII: deal 3 damage to it to give it a Shield token?', { src: c.me }) && damage(c.me, 3) > 0 && isUnit(c.me)) giveShield(c.me); } };
+// Fambaa Shield Team
+A.HMW_080 = { played: c => { for (const u of mine(c).filter(x => ground(x) && !card(x).sh)) giveShield(u); } };
+// Alliance Shield Generator (Fortify): core.js damageBase reads basePrevent
+A.HMW_081 = { basePrevent: (s, p, n) => {
+  if (host(s) === undefined || ctrlOf(s) !== p || n < 5) return false;
+  defeatUpgrade({ k: 'up', u: host(s), up: s }); draw(p, 1);
+  return true;
+} };
+// Batcher, Loyal Hound (Restore 1: from the card data)
+A.HMW_083 = { stat: (s, u) => { const a = atkNow(); return u === s && a && (a.t === s || a.t2 === s) ? { p: 1 } : null; } };
+// Gunga City Guard (Restore 1: from the card data): Shielded while you control another Gungan unit or a Naboo base
+A.HMW_084 = { stat: (s, u) => (u === s && (units(ctrlOf(s)).some(x => x !== s && hasTrait(x, 'Gungan')) || hasTrait(P(ctrlOf(s)).base, 'Naboo')) ? { kw: { shielded: true } } : null) };
+// Remote Scout
+A.HMW_085 = { played: c => { searchTop(c.p, 8, u => data(u).t === 'upgrade', 1); } };
+// N-1 Patroller
+A.HMW_086 = { played: c => { const t = pick(c, 'You may defeat a non-leader unit with 1 or less remaining HP', all().filter(u => nonLeader(u) && remaining(u) <= 1), { may: true, hint: 'foe' }); if (t !== null) defeat(t); } };
+// Venomous Wyyyshokk
+A.HMW_087 = { defeated: c => { mayWeak(c, all().filter(isDamaged), 'You may give a Weakness token to a damaged unit'); } };
+// Numa, Still Fighting (Restore 1: from the card data): core.js damage reads lessDamage
+A.HMW_088 = { lessDamage: (s, u, n) => (u === s ? Math.max(0, n - 1) : n) };
+// Opee Sea Killer
+A.HMW_090 = { stat: (s, u) => (u === s && hasTrait(P(ctrlOf(s)).base, 'Naboo') ? { kw: { grit: true } } : null) };
