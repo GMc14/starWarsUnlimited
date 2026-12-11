@@ -15,12 +15,14 @@ import {
   moveTo, shuffleDeck, draw, topCards, discardFromHand, discardTop, addResource, addFx, damage, damageBase, healBase, heal,
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, sweep, arenaOf, ph, rnd, seatName, GRANTS, CARDS,
   capture, capturedBy, rescue, bountiesOf, hasBounty, collectBounty, isUpgraded, controlResource, abilOf, abilLost, isToken, printedKw,
+  opponents, players,
 } from './core.js';
 import { attackWith, playCard, canPlay, attackTargets, pay, canPay, smuggleOpts, printedSmuggle, upgradeHosts } from './rules.js';
 import {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, hasForce, controls, peek, pickUnitOrBase, hitAny,
-  searchTop, bottomRandom, playFromHand, divide, nameACard, canAttackU, host, readyResOf,
+  searchTop, bottomRandom, playFromHand, divide, nameACard, canAttackU, host, readyResOf, opps, pickOpp, defender,
 } from './cards.js';
+const enemyUnits = p => opponents(p).flatMap(units);
 
 // ---------------------------------------------------------------------------------------------
 // Helpers of this set
@@ -28,7 +30,7 @@ import {
 const space = u => arenaOf(u) === 'space';
 const once = (c, k = 'kr') => card(c.me)[k] !== G().round;
 const used = (c, k = 'kr') => { card(c.me)[k] = G().round; };
-const enemyBounty = p => units(other(p)).some(hasBounty);
+const enemyBounty = p => enemyUnits(p).some(hasBounty);
 /** Every upgrade (card or token) on the units, as pickUpgrade items, filtered; one choice; returns the item or null. */
 function pickUpg(p, prompt, filter, o = {}) {
   const seen = new Set(), opts = [];
@@ -98,7 +100,7 @@ function keyworded(u) {
 /** A friendly unit captures an enemy non-leader unit (filter on the pair); returns whether one was captured. */
 function captureWith(c, captor, filter = () => true, may = false) {
   if (captor === null || !isUnit(captor)) return false;
-  const t = pick(c, `${nameOf(captor)} captures an enemy non-leader unit`, units(other(ctrlOf(captor))).filter(u => nonLeader(u) && filter(u)), { may, hint: 'foe' });
+  const t = pick(c, `${nameOf(captor)} captures an enemy non-leader unit`, enemyUnits(ctrlOf(captor)).filter(u => nonLeader(u) && filter(u)), { may, hint: 'foe' });
   return t !== null && capture(captor, t);
 }
 const lkiOf = u => ({ u, id: card(u).id, ctrl: ctrlOf(u), own: ownerOf(u), unique: isUnique(u), n: nameOf(u) });
@@ -213,7 +215,7 @@ A.SHD_013 = {
   lead: { action: [{ label: 'Play a unit from your hand (it costs 1 less); deal 2 damage to it', cost: { exh: 1 }, can: c => P(c.p).hand.some(u => data(u).t === 'unit' && canPlay(c.p, u, { reduce: 1 })), run: hanPlay }] },
   unit: { action: [{ label: 'Play a unit from your hand (it costs 1 less); deal 2 damage to it', can: c => P(c.p).hand.some(u => data(u).t === 'unit' && canPlay(c.p, u, { reduce: 1 })), run: hanPlay }] },
 };
-const cadHit = (c, n) => { const q = opp(c); const t = pickUnit(q, `Cad Bane: choose a unit you control to take ${n} damage`, units(q), { hint: 'sac' }); if (t !== null) damage(t, n); };
+const cadHit = (c, n) => { const q = pickOpp(c, 'Cad Bane: which opponent chooses a unit they control?'); const t = pickUnit(q, `Cad Bane: choose a unit you control to take ${n} damage`, units(q), { hint: 'sac' }); if (t !== null) damage(t, n); };
 A.SHD_014 = {
   lead: { when: [{ ev: 'played', if: c => c.ev.p === c.p && hasTrait(c.ev.u, 'Underworld') && !card(c.me).x, may: 'exhaust Cad Bane: an opponent chooses a unit they control to take 1 damage', run: c => { exhaust(c.me); cadHit(c, 1); } }] },
   unit: { when: [{ ev: 'played', if: c => c.ev.p === c.p && hasTrait(c.ev.u, 'Underworld') && once(c), may: 'an opponent chooses a unit they control to take 2 damage', run: c => { used(c); cadHit(c, 2); } }] },
@@ -294,7 +296,7 @@ A.SHD_047 = { played: c => { for (const u of pickMany(c.p, 'Give a Shield token 
 A.SHD_048 = { attack: c => { const n = card(c.me).d; const t = pick(c, `You may heal ${n} damage from another unit`, all().filter(u => u !== c.me), { may: true, hint: 'heal' }); if (t !== null) heal(t, n); } };
 A.SHD_049 = { played: c => { const t = pick(c, 'You may heal all damage from a unit that costs 2 or less and give 2 Shield tokens to it', all().filter(u => costOfCard(u) <= 2), { may: true, hint: 'ally' }); if (t === null) return; heal(t, card(t).d); giveShield(t, 2); } };
 A.SHD_050 = { played: c => { const t = pick(c, 'You may defeat a unit with 5 or less remaining HP', all().filter(u => remaining(u) <= 5), { may: true, hint: 'foe' }); if (t !== null) defeat(t); } };
-A.SHD_052 = { stat: (s, u) => (u === s && units(other(ctrlOf(s))).some(isUpgraded) ? { kw: { sentinel: true } } : null) };
+A.SHD_052 = { stat: (s, u) => (u === s && enemyUnits(ctrlOf(s)).some(isUpgraded) ? { kw: { sentinel: true } } : null) };
 A.SHD_056 = { stat: (s, u) => (u === s && isUpgraded(s) ? { p: 1, h: 1 } : null) };
 A.SHD_057 = { attack: c => {
   const top = topCards(c.p, 1)[0]; if (top === undefined || !yn(c.p, 'Reveal the top card of your deck?')) return;
@@ -378,7 +380,7 @@ A.SHD_107 = { defeated: c => {
 A.SHD_112 = { stat: otherAspect('Command', { sentinel: true }) };
 A.SHD_113 = { played: c => { if (c.ev.o && c.ev.o.smug) giveExp(c.me, 3); } };
 A.SHD_114 = { played: c => {
-  const q = opp(c);
+  const q = pickOpp(c, 'Scanning Officer: reveal 3 resources of which opponent?', { hint: 'foe' });   // one opponent's (GUESSES)
   const pool = P(q).res.slice();
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const shown = pool.slice(0, 3);
@@ -424,7 +426,7 @@ A.SHD_142 = { played: preVizsla, attack: preVizsla };
 A.SHD_147 = { combat: c => { if (!c.ev.toBase) return; const it = pickUpg(c.p, 'You may defeat an upgrade that costs 2 or less', x => x.k === 'up' && costOfCard(x.up) <= 2, { may: true, hint: 'foe' }); if (it) removeUp(it); } };
 A.SHD_148 = { played: c => { if (c.ev.o && c.ev.o.smug) ready(c.me); } };
 A.SHD_150 = { attack: c => { if (!isUpgraded(c.me)) return; const t = pick(c, 'You may deal 2 damage to a ground unit', all().filter(ground), { may: true, hint: 'foe' }); if (t !== null) damage(t, 2); } };
-A.SHD_151 = { attack: c => { if (P(opp(c)).res.length > P(c.p).res.length) stFx(c.me, 2, 0, 'attack'); } };
+A.SHD_151 = { attack: c => { if (P(defender(c)).res.length > P(c.p).res.length) stFx(c.me, 2, 0, 'attack'); } };
 A.SHD_153 = { attack: c => {
   const ds = pickMany(c.p, 'Discard a card from your hand (for each, choose a different option)', P(c.p).hand, 3, { hint: 'worst' });
   if (!ds.length) return;
@@ -432,7 +434,7 @@ A.SHD_153 = { attack: c => {
   const modes = [
     ['dmg', 'Deal 2 damage to a unit or base', () => { const t = pickUnitOrBase(c.p, 'Deal 2 damage to a unit or base', all(), { hint: 'foe' }); if (t !== null) hitAny(t, 2, c.p); }],
     ['up', 'Defeat an upgrade', () => { const it = pickUpg(c.p, 'Defeat an upgrade', () => true, { hint: 'foe' }); if (it) removeUp(it); }],
-    ['disc', 'An opponent discards a card from their hand', () => { const q = opp(c); const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); }],
+    ['disc', 'An opponent discards a card from their hand', () => { const q = pickOpp(c, 'Poe Dameron: which opponent discards a card?'); const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); }],
   ];
   let left = modes.slice();
   for (let k = 0; k < ds.length && left.length; k++) {
@@ -446,11 +448,11 @@ A.SHD_154 = { played: c => {
   moveTo(r, 'disc'); say(`${seatName(c.p)} defeats a resource`);
   const t = pick(c, 'Deal 5 damage to a ground unit', all().filter(ground), { hint: 'foe' }); if (t !== null) damage(t, 5);
 } };
-A.SHD_157 = { defeated: c => { const n = [0, 1].filter(q => card(P(q).base).d >= 15).length; if (n) draw(c.p, n); } };
+A.SHD_157 = { defeated: c => { const n = players().filter(q => card(P(q).base).d >= 15).length; if (n) draw(c.p, n); } };
 A.SHD_158 = { played: c => { for (const u of all().filter(x => x !== c.me && ground(x))) damage(u, 2, { defer: true }); sweep(); } };
-A.SHD_160 = { played: c => { damageBase(opp(c), 1, { by: c.p }); damageBase(c.p, 1); } };
+A.SHD_160 = { played: c => { for (const q of opps(c)) damageBase(q, 1, { by: c.p }); damageBase(c.p, 1); } };
 A.SHD_161 = {
-  played: c => { if (c.ev.o && c.ev.o.from === 'hand' && isUnit(c.me)) takeControl(c.me, opp(c)); },
+  played: c => { if (c.ev.o && c.ev.o.from === 'hand' && isUnit(c.me)) takeControl(c.me, pickOpp(c, 'Stolen Landspeeder: which opponent takes control of it?')); },
   bounty: { label: 'If you own this unit, play it from your discard pile for free and give it an Experience token', run: c => {
     if (ownerOf(c.me) !== c.p || card(c.me).z !== 'disc') return;
     playCard(c.p, c.me, { free: true });
@@ -464,7 +466,7 @@ A.SHD_167 = { bounty: { label: 'Deal 2 damage to a unit', run: c => { const t = 
 A.SHD_168 = { stat: otherAspect('Aggression', { raid: 2 }) };
 A.SHD_169 = { stat: upgradedKw({ overwhelm: true }) };
 A.SHD_170 = {
-  captureInstead: c => { say('IG-11 cannot be captured: he is defeated and deals 3 damage to each enemy ground unit'); const q = other(c.p); defeat(c.me); for (const u of units(q).filter(ground)) damage(u, 3, { defer: true }); sweep(); },
+  captureInstead: c => { say('IG-11 cannot be captured: he is defeated and deals 3 damage to each enemy ground unit'); defeat(c.me); for (const u of enemyUnits(c.p).filter(ground)) damage(u, 3, { defer: true }); sweep(); },
   attack: c => { const t = pick(c, 'You may deal 3 damage to a damaged ground unit', all().filter(u => ground(u) && isDamaged(u)), { may: true, hint: 'foe' }); if (t !== null) damage(t, 3); },
 };
 const rivals = c => { const t = pick(c, 'You may deal 2 damage to a unit with a Bounty', all().filter(hasBounty), { may: true, hint: 'foe' }); if (t !== null) damage(t, 2); };
@@ -476,7 +478,7 @@ A.SHD_172 = { when: [{ ev: 'played', if: c => c.ev.p !== c.p, may: 'deal damage 
 } }] };
 A.SHD_183 = { attack: c => { for (const t of [c.ev.t, c.ev.t2]) if (t !== undefined && t !== 'base' && isUnit(t)) exhaust(t); } };
 A.SHD_184 = { played: c => {
-  const q = opp(c); peek(c.p, P(q).hand); say(`${seatName(c.p)} looks at ${seatName(q)}'s hand`);
+  const q = pickOpp(c, 'Bazine Netal: look at which opponent\'s hand?'); peek(c.p, P(q).hand); say(`${seatName(c.p)} looks at ${seatName(q)}'s hand`);
   const t = pickUnit(c.p, `${seatName(q)}'s hand: you may discard a card (they draw a card)`, P(q).hand, { may: true, hint: 'foe' });
   if (t !== null) { discardFromHand(q, t); draw(q, 1); }
 } };
@@ -489,7 +491,7 @@ A.SHD_190 = { stat: (s, u) => (ctrlOf(u) === ctrlOf(s) && nameOf(u) === '4-LOM' 
 const xanadu = c => {
   const t = pick(c, 'You may return another friendly non-leader UNDERWORLD unit to its owner\'s hand (then exhaust an enemy unit or resource)', mine(c).filter(u => u !== c.me && nonLeader(u) && hasTrait(u, 'Underworld')), { may: true, hint: 'sac' });
   if (t === null || !bounce(t)) return;
-  const q = opp(c);
+  const q = pickOpp(c, 'Xanadu Blood: exhaust a unit or resource of which opponent?', { hint: 'foe', filter: x => P(x).res.some(r => !card(r).x) || units(x).length > 0 });
   const opts = [];
   if (P(q).res.some(r => !card(r).x)) opts.push(['res', 'Exhaust an enemy resource']);
   if (units(q).length) opts.push(['unit', 'Exhaust an enemy unit']);
@@ -516,7 +518,7 @@ A.SHD_198 = {
 A.SHD_199 = { attack: c => { const q = pickPlayer(c.p, 'You may ready a resource: whose?', { may: true, hint: 'me' }); if (q === null) return; const r = P(q).res.find(u => card(u).x); if (r !== undefined) { ready(r); say(`${seatName(q)} readies a resource`); } } };
 A.SHD_201 = { attack: c => { const t = pick(c, 'You may exhaust a ground unit', all().filter(ground), { may: true, hint: 'foe' }); if (t !== null) exhaust(t); } };
 A.SHD_202 = {
-  played: c => { const q = opp(c); peek(c.p, P(q).hand); say(`${seatName(c.p)} looks at ${seatName(q)}'s hand`); const n = nameACard(c, 'Name a card: it costs 3 more for your opponents to play while Qi\'ra is in play'); card(c.me).qname = n; say(`${seatName(c.p)} names ${n}`); },
+  played: c => { const q = pickOpp(c, 'Qi\'ra: look at which opponent\'s hand?'); peek(c.p, P(q).hand); say(`${seatName(c.p)} looks at ${seatName(q)}'s hand`); const n = nameACard(c, 'Name a card: it costs 3 more for your opponents to play while Qi\'ra is in play'); card(c.me).qname = n; say(`${seatName(c.p)} names ${n}`); },
   costMod: (s, p, u) => (ctrlOf(s) !== p && card(s).qname === nameOf(u) ? 3 : 0),
 };
 A.SHD_203 = { attack: c => { draw(c.p, 1); addFx({ k: 'atRegroup', name: 'zorii', p: c.p }); } };
@@ -526,7 +528,7 @@ A.SHD_211 = { bounty: { label: 'Exhaust a unit', run: c => { const t = pick(c, '
 A.SHD_212 = { stat: otherAspect('Cunning', { shielded: true }) };
 A.SHD_213 = { played: c => {
   if (!(c.ev.o && c.ev.o.smug) || !isUnit(c.me)) return;
-  const q = opp(c); const rs = P(q).res; if (!rs.length) return;
+  const q = pickOpp(c, 'DJ: take control of a resource of which opponent?', { hint: 'foe', filter: x => P(x).res.length > 0 }); const rs = P(q).res; if (!rs.length) return;
   const rdy = rs.filter(r => !card(r).x), from = rdy.length ? rdy : rs;
   const r = from[Math.floor(rnd() * from.length)];
   controlResource(r, c.p);
@@ -557,7 +559,7 @@ A.SHD_242 = { played: c => {
 } };
 A.SHD_245 = { played: c => searchTop(c.p, 5, u => data(u).t === 'upgrade', 1) };
 A.SHD_246 = { attack: c => {
-  const q = opp(c);
+  const q = pickOpp(c, 'Grey Squadron Y-Wing: which opponent chooses a unit or base they control?');
   const t = pickUnitOrBase(q, 'Grey Squadron Y-Wing: choose a unit or base you control (it may take 2 damage)', units(q), { bases: [q], hint: 'sac' });
   if (t !== null && yn(c.p, `Deal 2 damage to ${typeof t === 'string' ? `${seatName(q)}'s base` : nameOf(t)}?`)) hitAny(t, 2, c.p);
 } };
@@ -634,7 +636,7 @@ E('SHD_132', c => {
   const f = pick(c, 'Choose a friendly non-leader unit', mine(c).filter(nonLeader), { hint: 'sac' });
   const e = pick(c, 'Choose an enemy non-leader unit', foes(c).filter(nonLeader), { hint: 'foe' });
   if (f === null || e === null) return;
-  takeControl(f, opp(c)); takeControl(e, c.p);
+  takeControl(f, ctrlOf(e)); takeControl(e, c.p);   // exchange control: the friendly unit goes to the enemy unit's controller
 });
 E('SHD_144', c => {
   const t = pick(c, 'Deal 1 damage to an enemy unit (its controller\'s next action must be an attack with it)', foes(c), { hint: 'foe' }); if (t === null) return;
@@ -642,8 +644,8 @@ E('SHD_144', c => {
   if (isUnit(t)) { addFx({ k: 'mustAttack', u: t, p: ctrlOf(t), until: 'phase' }); say(`${seatName(ctrlOf(t))}'s next action must be an attack with ${nameOf(t)}, on a unit if able`); }
 });
 E('SHD_145', c => { for (let k = 0; k < 3; k++) if (!attackWith(c.p, { may: true, noBase: true, bonusFn: u => (hasTrait(u, 'Bounty Hunter') ? 2 : 0), prompt: `You may attack with a unit, not a base (${k + 1} of up to 3; a Bounty Hunter gets +2/+0)` })) break; });
-E('SHD_156', c => { draw(c.p, 1); const q = opp(c); if (P(q).res.length > P(c.p).res.length) { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } });
-E('SHD_159', () => { const n = [0, 1].map(q => P(q).hand.length); damageBase(1 - G().act, n[1 - G().act]); damageBase(G().act, n[G().act]); });
+E('SHD_156', c => { draw(c.p, 1); for (const q of opps(c)) if (P(q).res.length > P(c.p).res.length) { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } });
+E('SHD_159', () => { const a = G().act, n = G().p.map(z => z.hand.length); for (const q of [...opponents(a), a]) damageBase(q, n[q]); });
 E('SHD_178', c => { const t = pickUnitOrBase(c.p, 'Deal 2 damage to a unit or base', all(), { hint: 'foe' }); if (t !== null) hitAny(t, 2, c.p); });
 E('SHD_179', c => { attackWith(c.p, { filter: isDamaged, p: 2, prompt: 'Attack with a damaged unit (+2/+0)' }); });
 E('SHD_180', c => { const t = pick(c, 'Deal 3 damage to a unit (6 if it guards a captured card)', all(), { hint: 'foe' }); if (t !== null) damage(t, capturedBy(t).length ? 6 : 3); });
@@ -654,7 +656,7 @@ E('SHD_194', c => {
   if (u !== null && isUnit(u)) addFx({ k: 'bounceAtEnd', u });
 });
 E('SHD_205', c => {
-  const q = opp(c);
+  const q = pickOpp(c, 'Let the Wookiee Win: which opponent chooses?');
   const v = choose(q, `Let the Wookiee Win: choose for ${seatName(c.p)}`, [['res', 'They ready up to 6 resources'], ['unit', 'They ready a friendly unit (a Wookiee attacks, +2/+0)']]);
   say(`${seatName(q)} chooses: ${v === 'sres' ? 'ready up to 6 resources' : 'ready a friendly unit'}`);
   if (v === 'sres') { let k = 0; for (const r of P(c.p).res) if (card(r).x && k < 6) { card(r).x = 0; k++; } return; }
@@ -698,7 +700,7 @@ E('SHD_232', c => {
 });
 E('SHD_233', () => { for (const u of all().filter(nonLeader)) bounce(u); });
 E('SHD_243', c => { const t = pick(c, 'Discard a captured card guarded by a friendly unit', mine(c).flatMap(capturedBy), { hint: 'foe' }); if (t !== null) { moveTo(t, 'disc'); say(`${nameOf(t)} is discarded`); } });
-E('SHD_244', c => { const q = opp(c); const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); draw(c.p, 1); });
+E('SHD_244', c => { for (const q of opps(c)) { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } draw(c.p, 1); });
 E('SHD_252', c => healBase(c.p, 3));
 E('SHD_253', c => searchTop(c.p, 8, u => hasTrait(u, 'Mandalorian') || data(u).t === 'upgrade', 2));
 
@@ -723,7 +725,7 @@ A.SHD_126 = {
   ignoreAsp: (u, p, o) => (o.to !== undefined && hasTrait(o.to, 'Mandalorian') ? true : null),
   grant: { attack: c => { for (const u of mine(c).filter(x => x !== c.me && hasTrait(x, 'Mandalorian'))) giveExp(u); } },
 };
-A.SHD_143 = { grant: { defeats: c => damageBase(opp(c), 2, { by: c.p }) } };
+A.SHD_143 = { grant: { defeats: c => damageBase(defender(c), 2, { by: c.p }) } };
 A.SHD_155 = { giveAction: (s, u) => (host(s) === u && !abilLost(u) ? [{
   label: 'Attack with this unit (+4/+0 and Overwhelm); defeat Heroic Resolve', cost: { res: 2, defeatUp: 1 }, up: s,
   can: c => canAttackU(c.me),
@@ -733,7 +735,7 @@ A.SHD_173 = { grant: { bounty: { label: 'Deal 2 damage to a base (3 if this unit
 A.SHD_174 = { played: c => { const h = c.ev.host; if (c.ev.smug && isUnit(h) && canAttackU(h)) attackWith(ctrlOf(h), { filter: u => u === h }); } };
 A.SHD_175 = { grant: { attack: c => { const t = pick(c, 'Give another friendly unit +2/+0 for this phase', mine(c).filter(u => u !== c.me), { hint: 'ally' }); if (t !== null) stFx(t, 2, 0); } } };
 A.SHD_176 = { grant: { bounty: { label: 'Draw 2 cards', run: c => draw(c.p, 2) } } };
-A.SHD_177 = { grant: { attack: c => { const es = () => units(other(c.p)).filter(ground); if (es().length && yn(c.p, 'Deal 3 damage divided as you choose among enemy ground units?')) divide(c.p, 3, es, 'Deal 3 damage divided among enemy ground units'); } } };
+A.SHD_177 = { grant: { attack: c => { const es = () => enemyUnits(c.p).filter(ground); if (es().length && yn(c.p, 'Deal 3 damage divided as you choose among enemy ground units?')) divide(c.p, 3, es, 'Deal 3 damage divided among enemy ground units'); } } };
 A.SHD_193 = { noReady: true, played: c => { if (isUnit(c.ev.host)) exhaust(c.ev.host); } };
 A.SHD_221 = { grant: { bounty: { label: 'Ready 2 friendly resources', run: c => { let k = 0; for (const r of P(c.p).res) if (card(r).x && k < 2) { card(r).x = 0; k++; } if (k) say(`${seatName(c.p)} readies ${k === 1 ? 'a resource' : '2 resources'}`); } } } };
 A.SHD_222 = { grant: { bounty: { label: 'Search the top 10 cards for 2 non-unit cards and draw them (then discard a card if this unit isn\'t unique)', run: c => {

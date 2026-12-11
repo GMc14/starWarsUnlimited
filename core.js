@@ -959,7 +959,7 @@ export function defeat(u, o = {}) {
   for (let i = 0; i < (noWD ? 0 : krells); i++) wd.push({ label: 'draw a card (General Krell)', fn: c2 => { if (yn(c2.p, `${lki.n} (General Krell): draw a card?`)) draw(c2.p, 1); } });
   const own = wd.map((w, i) => ({ seat: lki.ctrl, src: u, key: `def:${u}:${i}`, label: `${lki.n}: ${w.label}`, run: () => useWhenDefeated(u, w.fn, lki.ctrl, lki) }));
   own.push(...upgradeDefeatedItems(lki.ups));
-  own.push(...bountyItems(lki, bounties));
+  own.push(...bountyItems(lki, bounties, ph().defeated[ph().defeated.length - 1].by));
   emit('unitDefeated', { u, ...lki, wd }, own);
   emit('leavesPlay', { u, ...lki });
   return true;
@@ -1036,8 +1036,9 @@ export function bountiesOf(u) {
 }
 export const hasBounty = u => bountiesOf(u).length > 0;
 /** The trigger-window items for collecting the Bounties read from a unit that just left play. */
-function bountyItems(lki, list) {
-  const q = other(lki.ctrl);
+function bountyItems(lki, list, by) {
+  // with three or more players, the opponent who defeated or captured it collects (two players: the opponent)
+  const q = S.g.p.length > 2 && by !== undefined && by !== null && by !== lki.ctrl && !isOut(by) ? by : other(lki.ctrl);
   return list.map((b, i) => ({ seat: q, key: `bounty:${lki.u}:${i}`, label: `Bounty on ${CARDS[lki.id].n}: ${b.label}`, run: () => collectBounty(q, lki, b) }));
 }
 /** Player q may collect Bounty b of the unit lki describes (o.must: no "may"). Returns whether it was collected. */
@@ -1067,7 +1068,7 @@ export function capture(captor, t) {
   (S.g.c[captor].cap ||= []).push(t);
   say(`${S.g.c[captor].z === 'base' ? `${S.seats[S.g.c[captor].own].name}'s base` : nameOf(captor)} captures ${CARDS[lki.id].n}`);
   ph().left.push({ u: t, ctrl: lki.ctrl });
-  emit('captured', { u: t, ...lki, by: captor }, bountyItems(lki, bounties));
+  emit('captured', { u: t, ...lki, by: captor }, bountyItems(lki, bounties, S.g.c[captor].ctrl));
   emit('leavesPlay', { u: t, ...lki });
   return true;
 }
