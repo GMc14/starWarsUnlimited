@@ -15,6 +15,7 @@ import {
   isToken, pickMany, holdTriggers, emitItems, as, costOfCard, printedKw, forceWith, useForce, playedAgain,
   canPilot, upgradeDefeated, traitsOf, enteredPlay, printedPlot, num, capture, isUnique, usableCredits, defeatCredits,
   players, opponents, clockwise, isOut, zeros, leaderCards, leadersHome, putOnBottom, eliminate,
+  supportAbil, advAttackEnds,
 } from './core.js';
 import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS, TS_TILES, TS_SAMPLE_KEYS } from './data.js';
@@ -57,6 +58,8 @@ export function aspectPenalty(p, u, o = {}) {
   const ign = abilOf(u).ignoreAsp ? abilOf(u).ignoreAsp(u, p, o) : null;
   if (ign === true) return 0;
   const have = [...leaderCards(p).flatMap(aspectsOf), ...aspectsOf(P(p).base)];   // Twin Suns: both leaders' icons (CR 12.3.2)
+  // "While you are paying costs, this unit provides its aspect icons" (The Darksaber, Ashes of the Empire): upgrade provideAsp
+  for (const x of units(p)) if (card(x).ups.some(up => (REG.abil[card(up).id] || {}).provideAsp)) have.push(...aspectsOf(x));
   const list = (o.asp || aspectsOf(u)).slice();
   if (Array.isArray(ign)) for (const a of ign) { const i = list.indexOf(a); if (i >= 0) list.splice(i, 1); }
   let pen = 0, skip = o.ignoreOne ? 1 : 0;
@@ -181,7 +184,7 @@ export function playCost(p, u, o = {}) {
 export const halved = (p, n) => (sources().some(s => ctrlOf(s) === p && isUnit(s) && !abilLost(s) && abilOf(s).halfCosts) ? Math.ceil(n / 2) : n);
 /** The keywords a card has: in play, what it has now; elsewhere, what is printed on it. */
 export const keywordsOf = u => Object.keys(isUnit(u) ? kwOf(u) : printedKw(card(u).id)).filter(k => KEYWORDS.includes(k));
-const KEYWORDS = ['ambush', 'grit', 'hidden', 'overwhelm', 'raid', 'restore', 'saboteur', 'sentinel', 'shielded', 'bounty', 'smuggle', 'coordinate', 'exploit', 'piloting', 'plot'];
+const KEYWORDS = ['ambush', 'grit', 'hidden', 'overwhelm', 'raid', 'restore', 'saboteur', 'sentinel', 'shielded', 'bounty', 'smuggle', 'coordinate', 'exploit', 'piloting', 'plot', 'support'];
 /** What kind of card u is being played as: a unit played with Piloting is an upgrade (Jump to Lightspeed). */
 export const playedAs = (u, o = {}) => (o.pilot ? 'upgrade' : data(u).t);
 /** The Piloting cost printed on a unit ("Piloting [C=2 …]"), or null. */
@@ -275,7 +278,8 @@ export function upgradeHosts(p, u) {
   const m = /^Attach to an? ([^.]*?)\s*unit\b/i.exec(data(u).text || '');
   const words = m ? m[1].split(/\s+/).filter(Boolean) : [];
   const own = abilOf(u).host;
-  const is = (h, w) => { const x = w.toLowerCase(); return x === 'token' ? isToken(h) : x === 'leader' ? isLeader(h) : x === 'unique' ? isUnique(h) : hasTrait(h, w); };
+  // "Attach to a damaged unit" (Mark My Words, ASH)
+  const is = (h, w) => { const x = w.toLowerCase(); return x === 'token' ? isToken(h) : x === 'leader' ? isLeader(h) : x === 'unique' ? isUnique(h) : x === 'damaged' ? card(h).d > 0 : hasTrait(h, w); };
   return [...units(p), ...opponents(p).flatMap(units)].filter(h => (!own || own(h, p)) && words.every(w => {
     if (/^friendly$/i.test(w)) return ctrlOf(h) === p;
     if (/^enemy$/i.test(w)) return ctrlOf(h) !== p;
@@ -300,7 +304,7 @@ export function playCard(p, u, o = {}) {
   o = { ...o, exploited: ex.exploited, paid: cost };
   let crUsed = 0;
   if (o.smug) crUsed = paySmuggle(p, u, cost, smuggleOpts(p, u)[o.smug - 1]);
-  else if (o.plot) crUsed = payFromRes(p, u, cost);
+  else if (o.plot || o.fromRes) crUsed = payFromRes(p, u, cost);   // fromRes: "play an upgrade from your resources" (The Armorer, Ashes of the Empire)
   else if (o.alt !== undefined) { discardFromHand(p, o.alt); } else crUsed = pay(p, cost, { what: d.n });
   // "If you defeated a Credit while paying its cost, that unit gains …" (Jabba the Hutt): o.creditFx, lasting effects on the unit
   if (crUsed && o.creditFx) o = { ...o, fx: [...(o.fx || []), ...o.creditFx] };
@@ -336,7 +340,10 @@ export function playCard(p, u, o = {}) {
     moveTo(u, data(u).ar[0], p);
     const c = g.c[u]; c.ent = g.round; c.pf = o.from;
     const er = abilOf(u).entersReady;   // true, or a condition (Corellian Hounds)
-    if (!(o.ready || (er && !abilLost(u) && (er === true || er(u, p))))) c.x = 1;
+    // "the next unit you play this phase with 1 or less power enters play ready" (Neel, Ashes of the Empire): { k: 'nextReady', p, maxP }
+    const nr = g.fx.find(f => f.k === 'nextReady' && f.p === p && (data(u).p || 0) <= f.maxP);
+    if (nr) g.fx = g.fx.filter(f => f !== nr);
+    if (!(o.ready || nr || (er && !abilLost(u) && (er === true || er(u, p))))) c.x = 1;
     if (o.fx) for (const f of o.fx) addFx({ ...f, u });
     // "the next unit you play this phase gains …" (Third Sister, Deceptive Shade): { k: 'nextUnit', p, kw }
     const nx = g.fx.find(f => f.k === 'nextUnit' && f.p === p);
@@ -349,6 +356,7 @@ export function playCard(p, u, o = {}) {
     // When Played, Ambush and other cards' "when a unit is played" reactions: one window (CR 7.6.10; Forceteki AmbushAbility)
     const own = [...selfItems(u, 'played', { o }), ...ex.held];
     if (hasKw(u, 'ambush')) own.push({ seat: p, src: u, key: `ambush:${u}`, label: `${d.n}: Ambush`, last: true, run: () => { if (isUnit(u) && hasKw(u, 'ambush')) ambush(u); } });
+    if (hasKw(u, 'support')) own.push(supportItem(u, p));
     emit('played', info, own);
     sweep();
   } else if (d.t === 'upgrade') {
@@ -440,6 +448,30 @@ export function ambush(u) {
   const t = pickTarget(p, u, ts);
   doAttack(u, t, { ambush: true });
 }
+/**
+ * Support (Ashes of the Empire): "When you play this unit [a leader: when you deploy this leader], you may attack with
+ * another unit. It gains this unit's other abilities for this attack." One trigger in the When Played / When Deployed
+ * window, like Ambush. The attacker (another friendly unit that can attack) borrows, for that attack only (g.atk.o.sup =
+ * the Support unit; core.js supportAbil gives its entry, a leader's unit side): its printed keywords but Support (o.kw:
+ * Raid, Overwhelm, Saboteur, Restore, Grit…), its On Attack (attack), combat, completes and defeats abilities (core.js
+ * selfItems), its `when` entries on 'attackEnds' (When Attack Ends: run with c.me = the attacker) and its stat(src, u),
+ * called with src = the attacker (core.js calc): write a Support unit's "while attacking" stats as
+ * `stat: (s, u) => (G().atk && G().atk.u === s && …) ? {…} : null` so they follow the attacker.
+ */
+export function support(s) {
+  const p = ctrlOf(s);
+  const kw = supportKw(s);
+  const cands = units(p).filter(u => u !== s && canAttack(u, { kw }));
+  if (!cands.length) return;
+  const u = pickUnit(p, `Support (${nameOf(s)}): you may attack with another unit (it gains ${nameOf(s)}'s other abilities for this attack)`, cands, { may: true, hint: 'ally', src: s, mayLabel: 'No attack' });
+  if (u === null) return;
+  const t = pickTarget(p, u, attackTargets(u, { kw }));
+  say(`${nameOf(u)} gains ${nameOf(s)}'s abilities for this attack (Support)`);
+  doAttack(u, t, { kw, sup: s });
+}
+/** The keywords an attack borrowing card s's abilities gains: s's printed ones (a leader in play: its unit side) but Support. */
+export const supportKw = s => ((isUnit(s) && abilLost(s)) ? {} : Object.fromEntries(Object.entries(printedKw(card(s).id, card(s).dep)).filter(([k]) => k !== 'support')));
+const supportItem = (u, p) => ({ seat: p, src: u, key: `support:${u}`, label: `${nameOf(u)}: Support`, last: true, run: () => { if (isUnit(u) && hasKw(u, 'support')) support(u); } });
 
 // ---------------------------------------------------------------------------------------------
 // Attacking
@@ -481,6 +513,8 @@ const abilBlocksAttack = u => sources().some(s => abilOf(s).cantAttack && abilOf
 const noCombatDamage = u => G().fx.some(f => f.k === 'noDealCombat' && f.u === u);
 /** "Attack with a unit": the player picks the attacker and its target; returns false when nothing can attack. */
 export function attackWith(p, o = {}) {
+  // o.sup: a card (in play or not: Improvised Identity) whose abilities the attacker gains for this attack, as Support does
+  if (o.sup !== undefined) o = { ...o, kw: { ...supportKw(o.sup), ...(o.kw || {}) } };
   const cands = units(p).filter(u => (!o.filter || o.filter(u)) && canAttack(u, o));
   if (!cands.length) return false;
   const u = pickUnit(p, o.prompt || 'Attack with', cands, { hint: 'ally', may: !!o.may });
@@ -513,7 +547,7 @@ export function doAttack(u, t, o = {}) {
     t2 = pickUnit(p, `${nameOf(u)} may also attack a second unit`, more, { may: true, hint: 'foe' });
     if (t2 === null) t2 = undefined;
   }
-  g.atk = { u, t, ...(t2 !== undefined ? { t2 } : {}), ...(g.p.length > 2 ? { q } : {}), o: Object.fromEntries(Object.entries(o).filter(([k, v]) => ['p', 'kw', 'first', 'defeatSelf', 'sab', 'noBase', 'dp', 'ambush', 'noDmg', 'grant', 'hpDmg', 'defeatAfter'].includes(k) && v !== undefined)) };
+  g.atk = { u, t, ...(t2 !== undefined ? { t2 } : {}), ...(g.p.length > 2 ? { q } : {}), o: Object.fromEntries(Object.entries(o).filter(([k, v]) => ['p', 'kw', 'first', 'defeatSelf', 'sab', 'noBase', 'dp', 'ambush', 'noDmg', 'grant', 'hpDmg', 'defeatAfter', 'sup'].includes(k) && v !== undefined)) };
   g.lastAttacker = u;
   // "While attacking or defending, this unit deals combat damage after the other attacking or defending unit" (Greedo,
   // Big-Timer, Icons 2027: dmgLast): the other side deals its combat damage first (o.defFirst / o.first)
@@ -521,7 +555,7 @@ export function doAttack(u, t, o = {}) {
   if (last(u) && !last(t)) g.atk.o.defFirst = true; else if (last(t) && !last(u)) g.atk.o.first = true;
   if (t === 'base' && g.cur) { g.cur.base = true; if (g.p.length > 2) (g.cur.bases ||= []).push(q); }
   ph().attacked.push(u);
-  ph().attacks.push({ u, t, p, tr: traitsOf(u) });
+  ph().attacks.push({ u, t, p, q, tr: traitsOf(u) });   // q: the defending player ("if your base was attacked this phase")
   // what attacked this phase, as it was (Jump to Lightspeed: "if you attacked with a Fighter / non-token Vehicle unit this phase")
   const tr0 = traitsOf(u);
   (ph().atks = ph().atks || []).push({ u, p, tr: tr0, token: isToken(u) });
@@ -598,7 +632,15 @@ export function doAttack(u, t, o = {}) {
   if (isUnit(u)) fireSelf(u, 'completes', { t, defeated: defeatedT, excess: excess0 });
   // "When Attack Ends" / "when a friendly unit's attack ends" (A Lawless Time): who attacked, whether the defender was
   // defeated, whether the attacker survived and dealt combat damage to a base
-  emit('attackEnds', { u, t, p, tr: tr0, defeated: defeatedT, survived: isUnit(u), toBase: dealtToBase, tUnit: t !== 'base' });
+  // q: the defending player (Whistling Birds, Rash Action, ASH: "that opponent")
+  const endD = { u, t, p, q, tr: tr0, defeated: defeatedT, survived: isUnit(u), toBase: dealtToBase, tUnit: t !== 'base' };
+  // Advantage tokens on the attacker and the defenders now: defeated when this attack ends (after the When Attack Ends window)
+  const advs = [u, t, t2].filter(x => x !== undefined && x !== 'base' && isUnit(x) && card(x).adv > 0).map(x => [x, card(x).adv]);
+  // Support: the Support unit's When Attack Ends, used by the attacker (c.me = the attacker)
+  const supEnds = o.sup !== undefined && isUnit(u) && !abilLost(u) ? (supportAbil(o.sup).when || []).map((w, i) => [w, i]).filter(([w]) => w.ev === 'attackEnds' && (!w.if || w.if({ me: u, p, ev: endD })))
+    .map(([w, i]) => ({ seat: p, src: u, key: `supEnd:${u}:${i}`, label: `${nameOf(u)}: When Attack Ends (${nameOf(o.sup)})`, run: () => { if (w.may && !yn(p, `${nameOf(u)}: ${w.may}?`, { src: u })) return; w.run({ me: u, p, ev: endD }); } })) : [];
+  emit('attackEnds', endD, supEnds);
+  advAttackEnds(advs);
   g.atk = null;
   expireFx('attack');
   sweep();
@@ -653,6 +695,7 @@ export function deployLeader(u, p) {
   const a = abilOf(u);
   // its When Deployed and "when you deploy a leader" reactions (Droid Manufactory): one window
   const own = a.deployed ? [{ seat: p, src: u, key: `dep:${u}`, label: `${nameOf(u)}: When Deployed`, run: () => { if (isUnit(u)) a.deployed({ me: u, p, ev: {} }); } }] : [];
+  if (hasKw(u, 'support')) own.push(supportItem(u, p));   // Support on a leader's unit side: "When you deploy this leader, …"
   emit('leaderDeployed', { u, p }, [...own, ...plotItems(p)]);   // Plot: each Plot card in p's resources triggers
   sweep();
 }

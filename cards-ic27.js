@@ -122,7 +122,7 @@ const REPRINTS = {
   IC27_105: 'IBH_068', IC27_108: 'TWI_137', IC27_111: 'LOF_139', IC27_112: 'SEC_146', IC27_118: 'LOF_145', IC27_125: 'TWI_153',
   IC27_128: 'SEC_160', IC27_129: 'LOF_155', IC27_130: 'LOF_157', IC27_131: 'JTL_164', IC27_132: 'JTL_168', IC27_133: 'SOR_166',
   IC27_134: 'SHD_179', IC27_135: 'SOR_170', IC27_136: 'SOR_172', IC27_137: 'SHD_183', IC27_139: 'SOR_177', IC27_140: 'TWI_180',
-  IC27_141: 'LOF_181', IC27_150: 'SHD_193', IC27_152: 'SEC_199', IC27_154: 'SHD_196', IC27_156: 'LOF_194', IC27_161: 'IBH_010',
+  IC27_141: 'LOF_181', IC27_174: 'ASH_228',IC27_150: 'SHD_193', IC27_152: 'SEC_199', IC27_154: 'SHD_196', IC27_156: 'LOF_194', IC27_161: 'IBH_010',
   IC27_164: 'IBH_031', IC27_169: 'SEC_213', IC27_170: 'TWI_207', IC27_171: 'SOR_210', IC27_173: 'TWI_214', IC27_175: 'SOR_217',
   IC27_176: 'TWI_224', IC27_177: 'LOF_223', IC27_178: 'SOR_225', IC27_180: 'TWI_230', IC27_181: 'JTL_241', IC27_182: 'LOF_235',
   IC27_183: 'SOR_232', IC27_184: 'LOF_239', IC27_185: 'SOR_233', IC27_186: 'SOR_236', IC27_188: 'SOR_238', IC27_189: 'TWI_241',
@@ -356,8 +356,6 @@ A.IC27_076 = { when: [
   { ev: 'leaderDeployed', if: c => !c.ev.pilot && codyIf(c, c.ev.u), run: codyRun },
   { ev: 'created', if: c => codyIf(c, c.ev.u), run: codyRun },
 ] };
-// Preparation (first printed in Ashes of the Empire, not in this engine yet): "When Played: Exhaust attached unit."
-A.IC27_174 = { played: c => { const h = c.ev.host; if (h !== undefined && isUnit(h)) { exhaust(h); say(`${nameOf(h)} is exhausted`); } } };
 // Mon Mothma, Truth is an Abyss
 A.IC27_077 = { played: c => {
   attackWith(c.p, { filter: u => u !== c.me, any: true, noBase: true, kw: { overwhelm: true }, may: true, prompt: 'You may attack with another unit, even if exhausted (it gains Overwhelm and can\'t attack bases)' });
