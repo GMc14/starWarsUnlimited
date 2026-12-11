@@ -109,6 +109,33 @@
   board shows Weakness tokens. 23 HMW cases in `set-tests/hmw-test.js` (engine, one file per card range, 10 bot games
   with random HMW decks); a 200-game random HMW deck stress run found no errors. No official HMW starter deck is known,
   so no new lobby tile.
+- 2026-12-11: Homeworlds checked against Forceteki (GMC-4705). Every HMW card with text in 035–226 was compared with
+  its Forceteki file. In 227–272, Forceteki was read for the cards where it could rule differently (Dragonboat
+  Freighter, Forced Pacification, Booma Ball, Renew, Familiar Strategem, Wrecker, Lakeside Shaaks, Separatist
+  Harbinger, Twi'lek Kalikori, Wild Space Wanderer, Mon Cal Cruiser, Ben Kenobi, Ewok Archers, Raiding Party,
+  Sandstorm, Surveillance Cruiser, Defoliator Tank, Easy Prey, C-3PO, Imperial Cavalry, Villainous Ambition, Heroic
+  Bravery, Queen Amidala, Blockade Ship, Howl, Frenzied Tri-Fighters, Occupation Officer, Ritual Dragon, Awakened
+  Exogorth, Gaderffii Stick, Pack Guardian); all of those matched, and the rest of that range (simple stat, draw and
+  token cards) was checked against the printed text only. Howl's return is a "may" as printed, though Forceteki makes
+  it mandatory. Frenzied Tri-Fighters and Sandcrawler Sales Team still offer token upgrades (cost 0), as SEC's and
+  ASH's "upgrade that costs N or less" do. Forceteki asks `card.hasCost()` there, so it may leave tokens out; its
+  token cost was not settled. Reprints: Devotion (SOR_070) and Pounce (LOF_224) now reuse their first printing's
+  entry (`REPRINTS` in `cards-hmw.js`). The 3 reprinted bases have no text. Changed to match Forceteki:
+  - Third Sister stops the chain when a step's damage is all prevented ("if you do").
+  - Sando Aqua Monster may choose himself.
+  - Nute Gunray: with fewer enemy units than friendly ones, the player chooses which friendly units deal the damage.
+  - Tireless Magnaguard: only its owner gets the free play.
+  - Chewbacca, Resourceful Wookiee has Overwhelm with no resources.
+  - Rex counts gained keywords and granted abilities, and treats a unit that lost its abilities as having none.
+  - Trap Field and Boba Fett, Family Found also see units that enter play neither played nor created (a new core.js
+    'entered' event, emitted on a rescue, an ejected Pilot and Death From Above).
+  - Origin Tree Shyyyo leaves units played as Pilots out of its discount and its count.
+  - Commander Gree counts upgrades you control on enemy units.
+  - Rebel Operation counts a Rebel leader deployed as a Pilot.
+  - Tech, Arena Acklay and Gungi trigger only if they survive.
+  - The Chieftain gives a defending Tusken unit its whole Raid, gained Raid included.
+
+  Left as is: Defoliator Tank looks only at the first defender of an attack with two.
 - 2026-12-11: Twin Suns engine (GMC-4657, part 1 of GMC-4500): three or four players (CR 11) and the Twin Suns format
   (CR 12, option `format: 'twinSuns'`): turn order clockwise, the action phase ending when every player has passed in
   a row, two leaders each (both give their aspects, each deploys on its own), the blast / plan / initiative counters

@@ -8,7 +8,8 @@ import {
   G, card, data, nameOf, ctrlOf, P, say, isLeader, isUnit, units, hasTrait, hasAspect, costOfCard, power, isDamaged, kwOf, yn,
   choose, topCards, addResource, damage, damageBase, healBase, heal, giveShield, giveWeak, beasts, exhaust, ready, defeat, arenaOf,
   ph, seatName, opponents, players, discardFromHand, draw, resources, hasInitiative, reveal, sweep, traitsOf, pickUnit, moveTo,
-  upgradesOn, readyRes, leadersHome, leaderCards, baseHp, baseDmg, takeControl, remaining, defeatUpgrade, CARDS,
+  upgradesOn, readyRes, leadersHome, leaderCards, baseHp, baseDmg, takeControl, remaining, defeatUpgrade, CARDS, pickMany, abilLost,
+  KEYWORD_NAMES,
 } from './core.js';
 import { attackWith, playCard, canPlay, canPayN, pay, funds } from './rules.js';
 import { A, E, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, playFromHand, searchTop, host, pickOpp, canAttackU, opps } from './cards.js';
@@ -33,7 +34,7 @@ A.HMW_094 = { played: c => {
   if (!baseHas(c.p, 'Naboo')) return;
   const got = []; let sum = 0;
   for (;;) {
-    const cs = all().filter(u => ground(u) && u !== c.me && !got.includes(u) && sum + power(u) <= power(c.me));
+    const cs = all().filter(u => ground(u) && !got.includes(u) && sum + power(u) <= power(c.me));   // itself too (Forceteki)
     const t = pick(c, `You may defeat a ground unit (combined power ${sum} of up to ${power(c.me)})`, cs, { may: true, hint: 'foe' });
     if (t === null) break;
     got.push(t); sum += power(t);
@@ -46,8 +47,7 @@ A.HMW_095 = { action: [{ label: 'Defeat Carbonite Chamber: a non-Vehicle unit do
   const t = pick(c, 'Choose a non-Vehicle unit: it doesn\'t ready during the next regroup phase', all().filter(u => !hasTrait(u, 'Vehicle')), { hint: 'foe' });
   if (t !== null) { G().fx.push({ k: 'noReady', u: t, until: 'regroup' }); say(`${nameOf(t)} doesn't ready during the next regroup phase`); }
 } }] };
-// Devotion (Restore 2 for the attached unit)
-A.HMW_096 = { stat: (s, u) => (host(s) === u ? { kw: { restore: 2 } } : null) };
+// Devotion: a reprint of SOR_070 (cards-hmw.js REPRINTS)
 // Dire Prowess
 A.HMW_097 = { played: c => { const t = pick(c, 'You may give a Weakness token to a unit', all(), { may: true, hint: 'foe' }); if (t !== null) giveWeak(t); } };
 // Resonate
@@ -82,10 +82,12 @@ A.HMW_104 = {
   stat: (s, u) => (u === s && opponents(ctrlOf(s)).some(q => units(q).some(x => data(x).u)) ? { kw: { hidden: true } } : null),
   when: [{ ev: 'attackEnds', if: c => c.ev.u === c.me && others(c).some(u => canAttackU(u)), run: c => attackWith(c.p, { filter: u => u !== c.me, may: true, prompt: 'You may attack with another unit' }) }],
 };
-// Nute Gunray, Perfectly Legal: each friendly unit deals 1 damage to a different enemy unit
+// Nute Gunray, Perfectly Legal: each friendly unit deals 1 damage to a different enemy unit (with fewer enemy units than
+// friendly ones, the player chooses which friendly units deal it, as Forceteki has it)
 A.HMW_105 = { played: c => {
-  const used = [];
-  for (const f of mine(c)) {
+  const used = [], n = foes(c).length;
+  const dealers = mine(c).length > n ? pickMany(c.p, 'Choose a friendly unit to deal 1 damage to a different enemy unit', mine(c), n, { min: n, hint: 'ally' }) : mine(c);
+  for (const f of dealers) {
     const t = pick(c, `${nameOf(f)} deals 1 damage to a different enemy unit`, foes(c).filter(u => !used.includes(u)), { hint: 'foe' });
     if (t === null) break;
     used.push(t); damage(t, 1, { src: f, defer: true });
@@ -108,7 +110,7 @@ A.HMW_107 = { stat: (s, u) => (u === s && units(ctrlOf(s)).some(x => x !== s && 
 // gets 2 Weakness tokens
 A.HMW_109 = {
   defeated: c => {
-    if (!c.ev.lki || c.ev.lki.p < 5 || card(c.me).z !== 'disc') return;
+    if (!c.ev.lki || c.ev.lki.p < 5 || card(c.me).z !== 'disc' || card(c.me).own !== c.p) return;   // its owner only (Forceteki)
     G().fx.push({ k: 'playDisc', p: c.p, u: c.me, free: true, until: 'phase' }); card(c.me).mgw = 1;
     say(`${seatName(c.p)} may play Tireless Magnaguard from their discard pile for free this phase`);
   },
@@ -146,7 +148,7 @@ A.HMW_115 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'unit
 A.HMW_117 = { stat: (s, u) => {
   if (u !== s) return null;
   const res = P(ctrlOf(s)).res, ex = res.filter(r => card(r).x).length;
-  return { kw: { raid: ex, ...(res.length && ex === res.length ? { overwhelm: true } : {}) } };
+  return { kw: { raid: ex, ...(ex === res.length ? { overwhelm: true } : {}) } };   // no resources: each is exhausted (Forceteki)
 } };
 // Ryyk Blademaster
 A.HMW_118 = { stat: (s, u) => (u === s && resources(ctrlOf(s)) >= 6 ? { kw: { ambush: true, overwhelm: true } } : null) };
@@ -207,22 +209,31 @@ A.HMW_136 = { played: c => { if (mine(c).length >= 3 && yn(c.p, 'Lifetree Carava
 A.HMW_134 = { ownTraits: u => { const c = card(u); return leaderCards(c.ctrl ?? c.own).flatMap(l => CARDS[card(l).id].tr || []).filter(t => t !== 'Force'); } };
 // V-19 Skirmisher
 A.HMW_137 = { stat: (s, u) => (u === s && units(ctrlOf(s)).length >= 3 ? { kw: { sentinel: true } } : null) };
-// Commander Gree: 3 or more Command icons among friendly units and upgrades
+// Commander Gree: 3 or more Command icons among friendly units and upgrades (the upgrades p controls on any unit)
 A.HMW_138 = { stat: (s, u) => {
   if (u !== s) return null;
-  const p = ctrlOf(s), cards = [...units(p), ...units(p).flatMap(x => card(x).ups).filter(x => ctrlOf(x) === p)];
+  const p = ctrlOf(s), cards = [...units(p), ...players().flatMap(units).flatMap(x => card(x).ups).filter(x => ctrlOf(x) === p)];
   const n = cards.reduce((k, x) => k + (data(x).asp || []).filter(a => a === 'Command').length, 0);
   return n >= 3 ? { kw: { raid: 4 } } : null;
 } };
-// Rex, Outserved His Purpose: friendly units with no abilities (no text, no keywords)
-A.HMW_141 = { stat: (s, u) => (ctrlOf(u) === ctrlOf(s) && !data(u).text && !Object.values(kwOf0(u)).some(Boolean) ? { p: 1, h: 1 } : null) };
-const kwOf0 = u => (data(u).kw || []).reduce((o, k) => ({ ...o, [k]: true }), {});
+// Rex, Outserved His Purpose: friendly units with no abilities, as Forceteki counts them: none printed, none gained (a
+// keyword from another card, an upgrade's or a lasting effect's granted ability); a unit that lost all its abilities has none
+let rexIn = false;
+const noAbilities = u => {
+  if (abilLost(u)) return true;
+  if (data(u).text || card(u).ups.some(up => (A[card(up).id] || {}).grant) || G().fx.some(f => f.k === 'grant' && f.u === u)) return false;
+  rexIn = true;
+  try { const kw = kwOf(u); return !KEYWORD_NAMES.some(k => kw[k]); } finally { rexIn = false; }
+};
+A.HMW_141 = { stat: (s, u) => (!rexIn && ctrlOf(u) === ctrlOf(s) && noAbilities(u) ? { p: 1, h: 1 } : null) };
 // Wookiee Rangers
 A.HMW_142 = { stat: (s, u) => (u === s && (units(ctrlOf(s)).some(x => x !== s && hasTrait(x, 'Wookiee')) || baseHas(ctrlOf(s), 'Kashyyyk')) ? { kw: { sentinel: true } } : null) };
-// Origin Tree Shyyyo (Restore 1: from the card data): the units p played this round so far (the action phase's list)
-A.HMW_145 = { costMod: (s, p, u) => {
-  if (ctrlOf(s) !== p || data(u).t !== 'unit' || !baseHas(p, 'Kashyyyk')) return 0;
-  const n = ph().played[p].filter(x => CARDS[card(x).id].t === 'unit').length;
+// Origin Tree Shyyyo (Restore 1: from the card data): the units p played this round so far (the action phase's list); a
+// unit played as a Pilot upgrade neither counts nor costs less (Forceteki: played as a unit)
+A.HMW_145 = { costMod: (s, p, u, o = {}) => {
+  if (ctrlOf(s) !== p || data(u).t !== 'unit' || o.pilot || !baseHas(p, 'Kashyyyk')) return 0;
+  const pilots = ph().pilots || [];
+  const n = ph().played[p].filter(x => CARDS[card(x).id].t === 'unit' && !pilots.includes(x)).length;
   return n < 3 ? -(n + 1) : 0;
 } };
 // Howler Pack
@@ -269,8 +280,8 @@ A.HMW_154 = { played: c => {
   if (!mine(c).some(u => costOfCard(u) <= 1)) return;
   for (const q of opps(c)) { if (!P(q).hand.length) continue; const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); }
 } };
-// Arena Acklay: "When this unit is dealt damage and survives"
-A.HMW_156 = { when: [{ ev: 'unitDamaged', if: c => c.ev.u === c.me && c.ev.n > 0 && isUnit(c.me), run: c => { for (const q of opps(c)) damageBase(q, 2, { by: c.p }); } }] };
+// Arena Acklay: "When this unit is dealt damage and survives" (unitDamaged comes before the defeat check)
+A.HMW_156 = { when: [{ ev: 'unitDamaged', if: c => c.ev.u === c.me && c.ev.n > 0 && isUnit(c.me) && remaining(c.me) > 0, run: c => { for (const q of opps(c)) damageBase(q, 2, { by: c.p }); } }] };
 // Battle-Scarred Destroyer
 A.HMW_158 = { played: c => { const t = pick(c, 'Deal 4 damage to a friendly unit', mine(c), { hint: 'sac' }); if (t !== null) damage(t, 4); } };
 // General Grievous, Scourge of Dathomir: bases can't be healed (noBaseHeal, Twilight of the Republic)
@@ -294,7 +305,7 @@ A.HMW_164 = { stat: (s, u) => (u === s ? { p: units(ctrlOf(s)).filter(x => x !==
 // Commandeered Tour Shuttle
 A.HMW_165 = { played: c => { const t = pick(c, 'You may ready another unit with 3 or less power', all().filter(u => u !== c.me && power(u) <= 3 && card(u).x), { may: true, hint: 'ally' }); if (t !== null) ready(t); } };
 // Gungi, Fighting for Kashyyyk (Grit: from the card data)
-A.HMW_166 = { when: [{ ev: 'unitDamaged', if: c => c.ev.u === c.me && c.ev.n > 0 && isUnit(c.me) && P(c.p).hand.length > 0, run: c => {
+A.HMW_166 = { when: [{ ev: 'unitDamaged', if: c => c.ev.u === c.me && c.ev.n > 0 && isUnit(c.me) && remaining(c.me) > 0 && P(c.p).hand.length > 0, run: c => {   // "and survives"
   const t = pick(c, 'Gungi: you may discard a card from your hand to ready him', P(c.p).hand, { may: true, hint: 'worst' });
   if (t !== null) { discardFromHand(c.p, t); ready(c.me); }
 } }] };
@@ -307,11 +318,13 @@ A.HMW_169 = { when: [
 ] };
 // Han Solo, My Team's Ready
 A.HMW_170 = { action: [{ label: 'Ready another unit', cost: { exh: 1 }, can: c => all().some(u => u !== c.me && card(u).x), run: c => { const t = pick(c, 'Ready another unit', all().filter(u => u !== c.me && card(u).x), { hint: 'ally' }); if (t !== null) ready(t); } }] };
-// Trap Field (Fortify): a non-leader ground unit enters play (played or created)
+// Trap Field (Fortify): a non-leader ground unit enters play (played, created, or otherwise: core.js 'entered')
 const trap = c => { if (host(c.me) === undefined || !isUnit(c.ev.u)) return; const u = c.ev.u; defeatUpgrade({ k: 'up', u: host(c.me), up: c.me }); damage(u, 3); };
+const trapIf = c => host(c.me) !== undefined && isUnit(c.ev.u) && !isLeader(c.ev.u) && ground(c.ev.u);
 A.HMW_171 = { when: [
-  { ev: 'played', if: c => host(c.me) !== undefined && c.ev.t === 'unit' && isUnit(c.ev.u) && ground(c.ev.u), may: 'defeat Trap Field to deal 3 damage to that unit', run: trap },
-  { ev: 'created', if: c => host(c.me) !== undefined && isUnit(c.ev.u) && ground(c.ev.u), may: 'defeat Trap Field to deal 3 damage to that unit', run: trap },
+  { ev: 'played', if: c => c.ev.t === 'unit' && trapIf(c), may: 'defeat Trap Field to deal 3 damage to that unit', run: trap },
+  { ev: 'created', if: trapIf, may: 'defeat Trap Field to deal 3 damage to that unit', run: trap },
+  { ev: 'entered', if: trapIf, may: 'defeat Trap Field to deal 3 damage to that unit', run: trap },
 ] };
 // Heavy Ion Cannon (Fortify)
 A.HMW_172 = {
@@ -321,8 +334,9 @@ A.HMW_172 = {
     const t = pick(c, 'Deal 2 damage to a unit', all(), { hint: 'foe' }); if (t !== null) damage(t, 2);
   } }],
 };
-// Rebel Operation
-A.HMW_173 = { costSelf: (u, p) => -(units(p).filter(x => hasTrait(x, 'Rebel')).length + leadersHome(p).filter(l => hasTrait(l, 'Rebel')).length), event: c => draw(c.p, 2) };
+// Rebel Operation: Rebel units and leaders, a leader deployed as a Pilot upgrade too
+const rebelLeaders = p => [...leadersHome(p), ...leaderCards(p).filter(l => card(l).z === 'up')].filter(l => hasTrait(l, 'Rebel'));
+A.HMW_173 = { costSelf: (u, p) => -(units(p).filter(x => hasTrait(x, 'Rebel')).length + rebelLeaders(p).length), event: c => draw(c.p, 2) };
 // Village Troublemaker
 A.HMW_176 = { stat: (s, u) => (u === s && baseHas(ctrlOf(s), 'Endor') ? { kw: { hidden: true, saboteur: true } } : null) };
 // Adamant Ewoks

@@ -1,6 +1,7 @@
 /** hmw/engine.js — Homeworlds: Weakness tokens, Beast tokens, Fortify (see ../hmw-test.js). */
 import assert from 'node:assert/strict';
-import { enter, card, P, power, maxHp, isUnit, isUpgraded, upgradesOn, defeatUpgrade, giveWeak, giveShield, beasts, hasKw, arenaOf, baseUpgrades, tokensGivenThisPhase, hasTokenUp, nameOf } from '../../core.js';
+import { enter, card, P, power, maxHp, isUnit, isUpgraded, upgradesOn, defeatUpgrade, giveWeak, giveShield, beasts, hasKw, arenaOf, baseUpgrades, tokensGivenThisPhase, hasTokenUp, nameOf, REG, CARDS } from '../../core.js';
+import { REPRINTS } from '../../cards-hmw.js';
 import { test, table, uid, play } from '../../test-kit.js';
 
 const logHas = (st, re) => st.log.some(l => re.test(l));
@@ -36,4 +37,12 @@ test('HMW engine: a Fortify upgrade is played onto its controller\'s base; its c
   assert.deepEqual(baseUpgrades(0).map(nameOf), ['Military Academy']);
   assert.equal(card(baseUpgrades(0)[0]).on, P(0).base);
   assert.ok(hasKw(uid(st, 'Battlefield Marine', 0), 'overwhelm'));
+});
+test('HMW reprints (Devotion, Pounce) reuse their first printing\'s entry', () => {
+  assert.ok(Object.keys(REPRINTS).length >= 2);
+  for (const [id, old] of Object.entries(REPRINTS)) {
+    assert.equal(CARDS[id].n, CARDS[old].n, id); assert.equal(CARDS[id].sub || '', CARDS[old].sub || '', id);
+    assert.equal(CARDS[id].text, CARDS[old].text, id);
+    assert.ok(REG.abil[old], old); assert.equal(REG.abil[id], REG.abil[old], id);
+  }
 });

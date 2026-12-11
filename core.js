@@ -465,6 +465,8 @@ function removeFromZone(u) {
  * ph.entered lists { u, p } for every unit that entered an arena this phase (played, created, deployed, rescued, a Pilot
  * becoming a unit), p the player it entered under (Forceteki CardsEnteredPlayThisPhaseWatcher).
  */
+// A unit that enters play neither played nor created (rescued, a Pilot ejected to an arena, Death From Above) emits
+// 'entered' { u, p }: "when a unit enters play" listens to 'played', 'created' and 'entered' (Trap Field, Homeworlds)
 export function enteredPlay(u, p) { if (S.g.ph) (S.g.ph.entered ||= []).push({ u, p }); }
 /** Put a card in a zone of its owner (or of p for arenas and resources): hand, disc, deck (top), deckBottom, res, ground, space. */
 const HIDDEN_ZONES = ['deck', 'hand', 'res', 'out'];
@@ -1216,6 +1218,7 @@ export function rescue(r) {
   const rdy = sources().some(s => S.g.c[s].ctrl === c.own && !(isUnit(s) && abilLost(s)) && abilOf(s).rescuedReady);
   c.x = rdy ? 0 : 1; c.ent = S.g.round;
   say(`${nameOf(r)} is rescued`);
+  emit('entered', { u: r, p: c.own });
 }
 
 // ---------------------------------------------------------------------------------------------

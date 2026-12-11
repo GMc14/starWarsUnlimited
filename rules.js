@@ -430,6 +430,7 @@ export function pilotToArena(up, arena = 'ground', o = {}) {
   else moveTo(up, arena, p);
   c.x = o.ready ? 0 : 1; c.ent = g.round;
   say(`${nameOf(up)} moves to the ${arena} arena as a unit`);
+  emit('entered', { u: up, p });
 }
 /** Deploy a leader as a Pilot upgrade on a friendly Vehicle (Jump to Lightspeed): "When deployed as an upgrade" is pilot.deployed. */
 export function deployPilot(u, host, p) {
@@ -683,6 +684,7 @@ function deathFromAbove(u, p) {
     const g = G();
     g.atk.u = h; g.atk.o = { ...g.atk.o, p: 0, kw: undefined };
     say(`${nameOf(h)} is put into play as the attacker`);
+    emit('entered', { u: h, p });
     return h;
   }
   return null;
