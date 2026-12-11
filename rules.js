@@ -15,7 +15,7 @@ import {
   isToken, pickMany, holdTriggers, emitItems, as, costOfCard, printedKw, forceWith, useForce, playedAgain,
   canPilot, upgradeDefeated, traitsOf, enteredPlay, printedPlot, num, capture, isUnique, usableCredits, defeatCredits,
   players, opponents, clockwise, isOut, zeros, leaderCards, leadersHome, putOnBottom, eliminate,
-  supportAbil, advAttackEnds,
+  supportAbil, advAttackEnds, defeatUpgrade,
 } from './core.js';
 import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS, TS_TILES, TS_SAMPLE_KEYS } from './data.js';
@@ -30,6 +30,7 @@ import './cards-sec.js';
 import './cards-ts26.js';
 import './cards-law.js';
 import './cards-ash.js';
+import './cards-hmw.js';
 import './cards-ic27.js';
 
 import { botMove } from './bot.js';
@@ -60,7 +61,8 @@ export function aspectPenalty(p, u, o = {}) {
   const have = [...leaderCards(p).flatMap(aspectsOf), ...aspectsOf(P(p).base)];   // Twin Suns: both leaders' icons (CR 12.3.2)
   // "While you are paying costs, this unit provides its aspect icons" (The Darksaber, Ashes of the Empire): upgrade provideAsp
   for (const x of units(p)) if (card(x).ups.some(up => (REG.abil[card(up).id] || {}).provideAsp)) have.push(...aspectsOf(x));
-  const list = (o.asp || aspectsOf(u)).slice();
+  // o.ignoreAsp: "ignoring its Villainy aspect penalties" (Osha, Homeworlds): every icon of those aspects
+  const list = (o.asp || aspectsOf(u)).filter(a => !(o.ignoreAsp || []).includes(a));
   if (Array.isArray(ign)) for (const a of ign) { const i = list.indexOf(a); if (i >= 0) list.splice(i, 1); }
   let pen = 0, skip = o.ignoreOne ? 1 : 0;
   for (const a of list) { const i = have.indexOf(a); if (i >= 0) have.splice(i, 1); else if (skip && o.ignoreOne.includes(a)) skip--; else pen += 2; }
@@ -184,7 +186,7 @@ export function playCost(p, u, o = {}) {
 export const halved = (p, n) => (sources().some(s => ctrlOf(s) === p && isUnit(s) && !abilLost(s) && abilOf(s).halfCosts) ? Math.ceil(n / 2) : n);
 /** The keywords a card has: in play, what it has now; elsewhere, what is printed on it. */
 export const keywordsOf = u => Object.keys(isUnit(u) ? kwOf(u) : printedKw(card(u).id)).filter(k => KEYWORDS.includes(k));
-const KEYWORDS = ['ambush', 'grit', 'hidden', 'overwhelm', 'raid', 'restore', 'saboteur', 'sentinel', 'shielded', 'bounty', 'smuggle', 'coordinate', 'exploit', 'piloting', 'plot', 'support'];
+const KEYWORDS = ['ambush', 'grit', 'hidden', 'overwhelm', 'raid', 'restore', 'saboteur', 'sentinel', 'shielded', 'bounty', 'smuggle', 'coordinate', 'exploit', 'piloting', 'plot', 'support', 'fortify'];
 /** What kind of card u is being played as: a unit played with Piloting is an upgrade (Jump to Lightspeed). */
 export const playedAs = (u, o = {}) => (o.pilot ? 'upgrade' : data(u).t);
 /** The Piloting cost printed on a unit ("Piloting [C=2 …]"), or null. */
@@ -264,7 +266,10 @@ export function canPlay(p, u, o = {}) {
   // "they can't play events for this phase" (Trade Route Taxation): { k: 'noEvents', p }
   if (d.t === 'event' && !o.pilot && G().fx.some(f => f.k === 'noEvents' && f.p === p)) return false;
   if (d.t === 'upgrade' && o.to === undefined) return upgradeHosts(p, u).some(h => canPlay(p, u, { ...o, to: h }));
-  if (funds(p) < playCost(p, u, o) - exploitMax(p, u, o)) return false;   // Exploit (and Credit tokens) can pay part of it
+  // "While playing this unit, you may …: for each …, it costs N less" (Homeworlds: Greater Sarlacc, The Marauder): prePay.max(p, u)
+  // is how much more it lets p afford
+  const pre = !o.free && abilOf(u).prePay ? abilOf(u).prePay.max(p, u) : 0;
+  if (funds(p) + pre < playCost(p, u, o) - exploitMax(p, u, o)) return false;   // Exploit (and Credit tokens) can pay part of it
   if (opponents(p).some(q => units(q).some(x => card(x).named === d.n && !abilLost(x)))) return false;
   if (G().fx.some(f => f.k === 'noPlayName' && f.name === d.n)) return false;   // Transmission Jamming: "can't be played this phase"
   return true;
@@ -275,7 +280,9 @@ export function canPlay(p, u, o = {}) {
  * host(h, p) adds one.
  */
 export function upgradeHosts(p, u) {
-  const m = /^Attach to an? ([^.]*?)\s*unit\b/i.exec(data(u).text || '');
+  // Fortify (Homeworlds): "Attach this to your base, not a unit"
+  if (printedKw(card(u).id).fortify) return [P(p).base];
+  const m =/^Attach to an? ([^.]*?)\s*unit\b/i.exec(data(u).text || '');
   const words = m ? m[1].split(/\s+/).filter(Boolean) : [];
   const own = abilOf(u).host;
   // "Attach to a damaged unit" (Mark My Words, ASH)
@@ -297,6 +304,8 @@ export function playCard(p, u, o = {}) {
     const full = playCost(p, u, { ...o, noFree: 1 });
     if (full > 0 && canPay(p, full) && !yn(p, `Play ${d.n} for free (Jump to Lightspeed)?`, { yes: 'For free', no: `Pay ${full}` })) o = { ...o, noFree: 1 };
   }
+  // prePay.run(p, u, cost) → the reduction the player chose to buy while playing it (Greater Sarlacc, The Marauder)
+  if (!o.free && abilOf(u).prePay) { const red = abilOf(u).prePay.run(p, u, playCost(p, u, o)); if (red) o = { ...o, reduce: (o.reduce || 0) + red }; }
   let cost = playCost(p, u, o);
   o = { ...o, from: o.from || card(u).z };
   const ex = payExploit(p, u, o, cost);
@@ -343,7 +352,9 @@ export function playCard(p, u, o = {}) {
     // "the next unit you play this phase with 1 or less power enters play ready" (Neel, Ashes of the Empire): { k: 'nextReady', p, maxP }
     const nr = g.fx.find(f => f.k === 'nextReady' && f.p === p && (data(u).p || 0) <= f.maxP);
     if (nr) g.fx = g.fx.filter(f => f !== nr);
-    if (!(o.ready || nr || (er && !abilLost(u) && (er === true || er(u, p))))) c.x = 1;
+    // "friendly units enter play ready" (Ritual Dragon, Homeworlds): a source with unitsReady(src, p)
+    const allReady = sources().some(s => ctrlOf(s) === p && !(isUnit(s) && abilLost(s)) && abilOf(s).unitsReady && abilOf(s).unitsReady(s, p));
+    if (!(o.ready || nr || allReady || (er && !abilLost(u) && (er === true || er(u, p))))) c.x = 1;
     if (o.fx) for (const f of o.fx) addFx({ ...f, u });
     // "the next unit you play this phase gains …" (Third Sister, Deceptive Shade): { k: 'nextUnit', p, kw }
     const nx = g.fx.find(f => f.k === 'nextUnit' && f.p === p);
@@ -441,7 +452,9 @@ const unhome = (p, u) => { const z = G().p[p]; if (z.lead2 === u) z.lead2 = unde
 /** "After you play this unit, it may ready and attack an enemy unit." */
 export function ambush(u) {
   const p = ctrlOf(u);
-  const ts = attackTargets(u, { noBase: true });
+  // "Friendly units can attack bases while using Ambush" (Fett's Firespray, Homeworlds): a source with ambushBases
+  const toBase = sources().some(s => ctrlOf(s) === p && !(isUnit(s) && abilLost(s)) && abilOf(s).ambushBases);
+  const ts = attackTargets(u, toBase ? {} : { noBase: true });
   if (!ts.length) return;
   if (!yn(p, `Ambush: ${nameOf(u)} may ready and attack`, { src: u })) return;
   ready(u);
@@ -730,6 +743,7 @@ export function listAbilities(p) {
   // a base's epic action: a function, or { run, cost?, can? } (A Lawless Time: "Epic Action [C=1]: …")
   if (be && !bc.eu) add(b, { label: `${nameOf(b)}: epic action`, epic: true, cost: be.cost || {}, ...(be.can ? { can: be.can } : {}), run: be.run || be }, 'e');
   ((REG.abil[bc.id] || {}).action || []).forEach((e, i) => add(b, e, i));   // a base's action abilities (Legends of the Force)
+  for (const up of bc.ups || []) if (ctrlOf(up) === p) (abilOf(up).action || []).forEach((e, i) => add(up, e, i));   // an upgrade on the base (Fortify, Homeworlds)
   return out.filter(a => abilityUsable(p, a));
 }
 function abilityUsable(p, a) {
@@ -760,6 +774,8 @@ function useAbility(p, id) {
   for (let k = 0; k < (c.discard || 0); k++) { const t = pickUnit(p, 'Discard a card from your hand', P(p).hand, { hint: 'worst' }); discardFromHand(p, t); }
   if (c.dmgFriendly) { const t = pickUnit(p, `Deal ${c.dmgFriendly} damage to a friendly unit`, units(p), { hint: 'sac' }); damage(t, c.dmgFriendly); }
   if (c.defeatUp && a.up !== undefined) { detach(a.up, 'disc'); say(`${nameOf(a.up)} is defeated`); }
+  // "Action [defeat this upgrade]" (Homeworlds: Bacta Tank, Carbonite Chamber on a base)
+  if (c.defeatThis) defeatUpgrade({ k: 'up', u: card(a.u).on, up: a.u });
   if (c.bounceSelf) bounce(a.u);
   if (c.exhFriendly) { const t = pickUnit(p, 'Exhaust a friendly unit', units(p).filter(x => !card(x).x), { hint: 'sac' }); exhaust(t); }
   say(`${seatName(p)} uses ${nameOf(a.u)}: ${a.label}`);

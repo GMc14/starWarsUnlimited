@@ -1,0 +1,43 @@
+/** hmw/part-3.js — Homeworlds cards HMW_181–272 (cards-hmw-3.js; see ../hmw-test.js). */
+import assert from 'node:assert/strict';
+import { enter, card, P, units, power, hasKw, nameOf, isUnit, baseDmg } from '../../core.js';
+import { test, table, go, uid, play, attack, ans, dmg } from '../../test-kit.js';
+
+const ansIf = (st, which) => (st.g.ask ? ans(st, which) : st);
+const U = (st, p) => { enter(st); return units(p).map(u => nameOf(u)); };
+
+test('Ritual Dragon: with a Tatooine base, friendly units enter play ready', () => {
+  const st = table({ 0: { base: 'HMW_019', ground: ['HMW_234'], hand: ['Battlefield Marine'] }, 1: {} });
+  play(st, 'Battlefield Marine');
+  assert.equal(card(uid(st, 'Battlefield Marine', 0)).x, 0);
+});
+test('Ty Yorrick: a friendly ability may deal 1 more damage', () => {
+  const st = table({ 0: { ground: ['HMW_185'], hand: ['HMW_207'] }, 1: { ground: ['Wampa'] } });
+  play(st, 'Maim'); ansIf(st, 'Wampa');
+  ans(st, 'Yes');
+  assert.equal(dmg(st, 'Wampa', 1), 2);
+});
+test('Catch the Scent: 2 Beast tokens, 1 of them ready', () => {
+  const st = table({ 0: { hand: ['HMW_195'] }, 1: {} });
+  play(st, 'Catch the Scent');
+  if (st.g.ask) ans(st, st.g.ask.opts[0].v);
+  enter(st);
+  const bs = units(0).filter(u => nameOf(u) === 'Beast');
+  assert.equal(bs.length, 2); assert.equal(bs.filter(u => !card(u).x).length, 1);
+});
+test('Wrecker: each player chooses a unit they control; each is dealt 3 damage', () => {
+  const st = table({ 0: { hand: ['HMW_263'], ground: ['Wampa'] }, 1: { ground: ['Battlefield Marine'] } });
+  play(st, 'Wrecker');
+  while (st.g.ask) ans(st, st.g.ask.opts.find(o => o.label === 'Wampa' || o.label === 'Battlefield Marine').v);
+  assert.equal(dmg(st, 'Wampa', 0), 3); assert.ok(!U(st, 1).includes('Battlefield Marine'));
+});
+test('Pack Guardian: Sentinel only while ready; Landing Pad gives friendly space units +1/+0', () => {
+  const st = table({ 0: { ground: ['HMW_259'], space: ['TIE/ln Fighter'], hand: ['HMW_271'] }, 1: {} });
+  enter(st);
+  const g = uid(st, 'Pack Guardian', 0);
+  assert.ok(hasKw(g, 'sentinel')); card(g).x = 1; assert.ok(!hasKw(g, 'sentinel'));
+  const tie = uid(st, 'TIE/ln Fighter', 0), p0 = power(tie);
+  play(st, 'Landing Pad', { to: P(0).base });
+  enter(st);
+  assert.equal(power(tie), p0 + 1);
+});
