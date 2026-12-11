@@ -34,6 +34,7 @@ Two-player games take the old code paths unchanged; every rule below applies onl
 | Starting hand and base HP: CR 12 changes neither (6 cards, the printed HP) | `startHand` | "Twin Suns setup…" |
 | "An opponent": the player who played or controls the card chooses which (CR 11.4.2); "each opponent" is every opponent; "the defending player" is the attacked one | `cards.js` `pickOpp`, `opps`, `defender`, every `cards-*.js` | "three players: …Viper Probe Droid", "…No Bargain…", "…Chopper…" |
 | A Bounty is collected by the opponent who defeated or captured the unit | `core.js` `bountyItems` | "Twin Suns fuzz…" (GUESSES) |
+| The format is the players' choice: a lobby row for three or four players (Premier by default); Twin Suns decks on their own rows | `rules.js` options `format`, `ts0`…`ts3`, `setup` | `render-test.js` (3- and 4-player games, saved two-leader deck tiles) |
 
 ## Costs (CR 8.1)
 

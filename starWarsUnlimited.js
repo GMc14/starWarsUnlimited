@@ -158,7 +158,7 @@ const playback = createPlayback({
   kinds: PB_KINDS, moves: pbMoves, unit: ' ♥', prefix: 'pb', side: '.sw-side',
   pool: s => `.sw-side[data-seat="${s}"] .sw-base`,
   face: id => cardHtml({ u: -1, id }), esc,
-  color: s => (lastCtx ? lastCtx.color(s) : SEAT_COLOURS[s % 2]),
+  color: s => (lastCtx ? lastCtx.color(s) : SEAT_COLOURS[s % SEAT_COLOURS.length]),
 });
 
 /** Twin Suns counters (CR 12.5): what each one does, for the help text and the buttons. */

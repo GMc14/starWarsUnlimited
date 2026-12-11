@@ -5,30 +5,33 @@ with the simplifications, scope and bot decisions. Written by `node guesses.mjs`
 page's `<!?>` tag shows the same list); do not edit by hand. To settle one: check the card's SWU-DB page (text and
 rulings) and the Comprehensive Rules, change the code if needed, and take the entry out of `GUESSES`.
 
-## Rules and scope (8)
+## Rules and scope (9)
 
-1. **Twin Suns: the lobby**: the engine and the cards play three or four players and Twin Suns (CR 11, 12), but the lobby still seats two (a ticket in the game's Linear project).
-   Look up: nothing: scope.
-   Forceteki: is two-player only ("TODO TWIN SUNS" in Game.ts): nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
-2. **Twin Suns: "an opponent" with no choice to make**: a card that names "an opponent" asks its player which, except where the wording ties it to one player: "the defending player" is the attacked unit's controller or the attacked base's owner, and a constant ability that compares you with "an opponent" (more units, more resources, more cards) is met when any opponent meets it.
+1. **Twin Suns sample decks**: no official Twin Suns deck list is in this version, so the two Twin Suns lobby decks are built here: Luke Skywalker and Leia Organa, Darth Vader and Grand Moff Tarkin, each with the first 80 different written Spark of Rebellion cards their aspects allow (no Villainy card in the heroes' deck, no Heroism card in the villains').
+   Look up: an official Twin Suns starter or sample list, if one is published.
+   Forceteki: has no lobby decks: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
+2. **Twin Suns deck import**: a SWU-DB JSON export's second leader is read from "secondleader" (or "secondLeader" / "leader2"); a deck with two leaders is checked by the Twin Suns deck rules and offered on the Twin Suns rows only.
+   Look up: a SWU-DB Twin Suns deck exported as JSON.
+   Forceteki: reads no deck files: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
+3. **Twin Suns: "an opponent" with no choice to make**: a card that names "an opponent" asks its player which, except where the wording ties it to one player: "the defending player" is the attacked unit's controller or the attacked base's owner, and a constant ability that compares you with "an opponent" (more units, more resources, more cards) is met when any opponent meets it.
    Look up: CR 11.4.2 and each card's rulings.
    Forceteki: is two-player only: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
-3. **Twin Suns: Bounties**: with three or more players, the player who defeated or captured the unit collects its Bounty (an ability's controller, or the other side of the attack); when the unit's own controller did it, the next opponent clockwise collects.
+4. **Twin Suns: Bounties**: with three or more players, the player who defeated or captured the unit collects its Bounty (an ability's controller, or the other side of the attack); when the unit's own controller did it, the next opponent clockwise collects.
    Look up: CR 7.5.13 ("your opponent collects its bounty").
    Forceteki: is two-player only: nothing to compare ([abilities/keyword/BountyAbility.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/abilities/keyword/BountyAbility.ts)).
-4. **Twin Suns: one player left**: when every player but one (or every player) is eliminated, the game ends at once rather than at the end of the phase: nobody is left to play the phase out.
+5. **Twin Suns: one player left**: when every player but one (or every player) is eliminated, the game ends at once rather than at the end of the phase: nobody is left to play the phase out.
    Look up: CR 12.7.1 (the game ends once the current phase ends).
    Forceteki: is two-player only: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
-5. **Twin Suns: who eliminated a player**: the player who heals 5 is the one who last dealt damage to the eliminated player's base, through combat or a card ability; damage for drawing from an empty deck has no dealer, and nobody heals.
+6. **Twin Suns: who eliminated a player**: the player who heals 5 is the one who last dealt damage to the eliminated player's base, through combat or a card ability; damage for drawing from an empty deck has no dealer, and nobody heals.
    Look up: CR 12.6.2 ("such as by being the last player to damage the eliminated player's base").
    Forceteki: is two-player only: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
-6. **Twin Suns: the initiative after its holder is eliminated**: the counter goes back to the middle, available; if nobody takes it before the round ends, the next player clockwise from the eliminated one starts the next round.
+7. **Twin Suns: the initiative after its holder is eliminated**: the counter goes back to the middle, available; if nobody takes it before the round ends, the next player clockwise from the eliminated one starts the next round.
    Look up: CR 11.3.4, 11.2.3.
    Forceteki: is two-player only: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
-7. **Cards you look at**: a card an ability lets you look at in your own deck (Thrawn, a search) stays listed under "You looked at" in your hidden panel until the round ends; cards seen in the other hand stay face up there while they stay in it.
+8. **Cards you look at**: a card an ability lets you look at in your own deck (Thrawn, a search) stays listed under "You looked at" in your hidden panel until the round ends; cards seen in the other hand stay face up there while they stay in it.
    Look up: nothing: a reminder on the page, not a rule.
    Forceteki: shows the hand once and keeps no list: this reminder is the page's own ([cards/01_SOR/units/ViperProbeDroid.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/cards/01_SOR/units/ViperProbeDroid.ts)).
-8. **Bots**: the medium bot plays by rules of thumb (keep the hand, play the most expensive card it can, deploy its leader at once, attack what it can defeat, else the base); the easy bot answers at random. No tuning.
+9. **Bots**: the medium bot plays by rules of thumb (keep the hand, play the most expensive card it can, deploy its leader at once, attack what it can defeat, else the base); the easy bot answers at random. No tuning.
    Look up: nothing: bot behaviour, not a rule.
    Forceteki: has no bots to compare with ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
 
