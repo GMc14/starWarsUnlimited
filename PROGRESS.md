@@ -95,8 +95,14 @@
   (targets `b<seat>`; a Sentinel guards only its controller), player elimination (cards leave play, the eliminator
   heals 5) and the game ending with the phase (most HP left wins, ties share), and the 80-card singleton deck rules in
   `deckProblems(deck, { format: 'twinSuns' })` (a lobby value carries the second leader last). Two-player games are
-  unchanged. Still to come: cards that say "an opponent" ask which (part 2: until then they use the next opponent
-  clockwise, GUESSES.md), and the lobby and board for 3–4 seats (part 3: `maxPlayers` is still 2).
+  unchanged. Still to come: the lobby and board for 3–4 seats (part 3: `maxPlayers` is still 2).
+- 2026-12-11: Twin Suns cards (GMC-4658, part 2 of GMC-4500): every card file swept for three or more players. "An
+  opponent" asks the card's player which (`pickOpp` in cards.js; no question with two players or one legal choice),
+  "each opponent" / "each enemy base" applies to every opponent (`opps`), "the defending player" is the attacked
+  player (`defender`), enemy units are every opponent's (`foes`), and "each player" / "choose 2 players" cover every
+  seat. A Bounty goes to whoever defeated or captured the unit. Two-player games play exactly as before. Tests: three
+  3-player card cases and a fuzz of 3- and 4-player Twin Suns bot games (easy and medium) with every written card
+  dealt into an 80-card singleton deck; the guesses this needed are in GUESSES.md.
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.
