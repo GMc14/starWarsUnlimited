@@ -27,6 +27,7 @@ const KW_HELP = {
   saboteur: 'Saboteur: when it attacks, it ignores Sentinel and defeats the defender\'s Shield tokens.',
   sentinel: 'Sentinel: units in its arena can\'t attack your non-Sentinel units or your base.',
   shielded: 'Shielded: enters play with a Shield token.',
+  support: 'Support: when it is played (a leader: deployed), you may attack with another unit, which gains its other abilities for that attack.',
   hidden: 'Hidden: can\'t be attacked the phase it was played (a leader: deployed), unless it has Sentinel.',
   untargetable: 'Can\'t be attacked now (unless it has Sentinel).',
   exploit: 'Exploit N: as you play it, you may defeat up to N of your units; it costs 2 less for each.',
@@ -88,7 +89,7 @@ function cardInfo(id, u = -1) {
   if (u >= 0 && card(u) && card(u).orig) h += `<hr>A Clone: a copy of this unit, with the Clone trait, not unique.`;
   if (u >= 0 && card(u) && isUnit(u)) {
     const c = card(u), kw = kwOf(u);
-    h += `<hr>Now: ⚔ ${power(u)} · ♥ ${maxHp(u) - c.d} of ${maxHp(u)}${c.sh ? ` · 🛡 ${c.sh}` : ''}${c.ex ? ` · ✦ ${c.ex} Experience` : ''}${c.x ? ' · exhausted' : ' · ready'}`;
+    h += `<hr>Now: ⚔ ${power(u)} · ♥ ${maxHp(u) - c.d} of ${maxHp(u)}${c.sh ? ` · 🛡 ${c.sh}` : ''}${c.ex ? ` · ✦ ${c.ex} Experience` : ''}${c.adv ? ` · ▲ ${c.adv} Advantage` : ''}${c.x ? ' · exhausted' : ' · ready'}`;
     const ks = Object.entries(kw).filter(([k]) => KW_HELP[k]).map(([k, v]) => KW_HELP[k].replace(' N', typeof v === 'number' ? ` ${v}` : ''));
     if (ks.length) h += `<br>${ks.map(esc).join('<br>')}`;
     if (c.ups.length) h += `<br>Upgrades: ${c.ups.map(x => esc(nameOf(x))).join(', ')}`;
@@ -108,7 +109,7 @@ function cardHtml(o) {
   const art = artUrl(id);
   const wide = d.t === 'leader' && !(c && c.dep) || d.t === 'base';
   const stats = inPlay ? `<span class="sw-pw">${power(u)}</span><span class="sw-hp">${maxHp(u) - c.d}</span>` : d.t === 'unit' || (d.t === 'leader' && c && c.dep) ? `<span class="sw-pw">${d.p}</span><span class="sw-hp">${d.hp}</span>` : d.t === 'base' ? `<span class="sw-hp">${c ? d.hp - c.d : d.hp}</span>` : d.t === 'upgrade' && (d.p || d.hp) ? `<span class="sw-pw">+${d.p || 0}</span><span class="sw-hp">+${d.hp || 0}</span>` : '';
-  const toks = c && inPlay ? `${c.sh ? `<span class="sw-tok sw-sh" title="Shield tokens">🛡${c.sh > 1 ? c.sh : ''}</span>` : ''}${c.ex ? `<span class="sw-tok sw-xp" title="Experience tokens">✦${c.ex}</span>` : ''}${c.d ? `<span class="sw-tok sw-dmg" title="Damage">${c.d}</span>` : ''}` : '';
+  const toks = c && inPlay ? `${c.sh ? `<span class="sw-tok sw-sh" title="Shield tokens">🛡${c.sh > 1 ? c.sh : ''}</span>` : ''}${c.ex ? `<span class="sw-tok sw-xp" title="Experience tokens">✦${c.ex}</span>` : ''}${c.adv ? `<span class="sw-tok sw-xp sw-adv" title="Advantage tokens (+1/+0 each, defeated when its attack or defense ends)">▲${c.adv}</span>` : ''}${c.d ? `<span class="sw-tok sw-dmg" title="Damage">${c.d}</span>` : ''}` : '';
   const capt = c && inPlay ? capturedBy(u) : [];
   const ups = (c && c.ups && c.ups.length) || capt.length ? `<div class="sw-ups">${c.ups.map(x => `<span class="sw-up" ${helpData(cardInfo(card(x).id))}>${esc(nameOf(x))}</span>`).join('')}${capt.map(x => `<span class="sw-up sw-cap" ${helpData(`Captured, guarded by ${esc(nameOf(u))}: rescued when it leaves play.<hr>${cardInfo(card(x).id)}`)}>⛓ ${esc(nameOf(x))}</span>`).join('')}</div>` : '';
   const cost = d.t !== 'base' && d.t !== 'leader' && d.cost !== undefined ? `<span class="sw-cost">${d.cost}</span>` : '';

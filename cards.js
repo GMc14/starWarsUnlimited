@@ -92,6 +92,7 @@ function pickUnitOrBase(p, prompt, unitCands, o = {}) {
 const hitAny = (t, n, by) => { if (typeof t === 'string') damageBase(Number(t.slice(1)), n, { by }); else damage(t, n); };
 /** Search the top n of p's deck for up to max cards (filter); draw them, the rest go to the bottom in a random order. */
 function searchTop(p, n, filter, max, verb = 'draw') {
+  n = searchCount(p, n);
   const top = topCards(p, n);
   peek(p, top);
   let left = top.slice();
@@ -106,6 +107,14 @@ function searchTop(p, n, filter, max, verb = 'draw') {
   if (verb === 'draw') for (const u of got) { moveTo(u, 'hand'); say(`${seatName(p)} reveals and draws ${nameOf(u)}`); }
   bottomRandom(left);
   return got;
+}
+/**
+ * "If you would search a number of cards from your deck, search twice that number of cards instead" (Arcana Star Map,
+ * Ashes of the Empire): an upgrade with searchTwice on a unit p controls doubles n (once per such upgrade).
+ */
+function searchCount(p, n) {
+  for (const u of units(p)) for (const up of card(u).ups) if ((A[card(up).id] || {}).searchTwice) n *= 2;
+  return n;
 }
 function bottomRandom(list) {
   const l = list.slice();
@@ -677,5 +686,5 @@ export const UNIMPLEMENTED = new Set(Object.values(CARDS).filter(d => d.t !== 't
 export {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, hasForce, controls, playedThisPhase, peek, pickUnitOrBase, hitAny,
   searchTop, bottomRandom, playFromHand, chooseTwo, divide, pickUpgrade, rearrangeTop, allCardNames, nameACard, attackBonus, canAttackU, host,
-  readyResOf, opps, pickOpp, defender,
+  readyResOf, opps, pickOpp, defender, searchCount,
 };

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "node rules-test.js && node set-tests.mjs && node render-test.js",
-    "data": "node swu-data.mjs",
+    "sets": "node set-tests.mjs",
+    "data":"node swu-data.mjs",
     "guesses": "node guesses.mjs",
     "start": "cd .. && python3 -m http.server 5348 --bind 127.0.0.1",
     "layout": "node ../common/board/layout-check.mjs starWarsUnlimited",
