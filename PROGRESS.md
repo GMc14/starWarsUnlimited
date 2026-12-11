@@ -88,6 +88,15 @@
   resource a card", "when you heal your base", and a 'created' event for tokens (RULES-AUDIT.md). 52 IC27 cases in
   `set-tests/ic27-test.js`, including bot games with random IC27 decks; a 40-game random IC27 deck stress run found
   no errors. No official IC27 starter deck is known, so no new lobby tile.
+- 2026-12-11: Twin Suns engine (GMC-4657, part 1 of GMC-4500): three or four players (CR 11) and the Twin Suns format
+  (CR 12, option `format: 'twinSuns'`): turn order clockwise, the action phase ending when every player has passed in
+  a row, two leaders each (both give their aspects, each deploys on its own), the blast / plan / initiative counters
+  (no pass while one is left; a player who took one passes from then on), attacks on any opponent's units or base
+  (targets `b<seat>`; a Sentinel guards only its controller), player elimination (cards leave play, the eliminator
+  heals 5) and the game ending with the phase (most HP left wins, ties share), and the 80-card singleton deck rules in
+  `deckProblems(deck, { format: 'twinSuns' })` (a lobby value carries the second leader last). Two-player games are
+  unchanged. Still to come: cards that say "an opponent" ask which (part 2: until then they use the next opponent
+  clockwise, GUESSES.md), and the lobby and board for 3–4 seats (part 3: `maxPlayers` is still 2).
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.

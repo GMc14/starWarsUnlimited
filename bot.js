@@ -4,7 +4,7 @@
  * that would trade well), else the base, use action abilities, and aim every "deal damage" at the opponent's best
  * unit and every "give" at its own. Easy answers at random. No tuning yet: win rates are reported as information.
  */
-import { enter, card, data, ctrlOf, other, P, units, power, remaining, costOfCard, isLeader, isUnit, hasKw, readyRes, resources } from './core.js';
+import { enter, card, data, ctrlOf, other, P, units, power, remaining, costOfCard, isLeader, isUnit, hasKw, readyRes, resources, leadersHome } from './core.js';
 import { legalOf } from './rules.js';
 
 const pickR = (list, rng) => list[Math.floor(rng() * list.length)];
@@ -48,7 +48,7 @@ function answer(st, seat, rng, level) {
 /** How good an attack looks: defeating a unit and surviving is best, the base next. */
 function attackScore(st, seat, a) {
   const u = a.unit;
-  if (a.target === 'base') return 10 + power(u) * 2;
+  if (a.target === 'base' || /^b\d$/.test(a.target)) return 10 + power(u) * 2;
   const t = Number(a.target);
   const kills = power(u) >= remaining(t) && !card(t).sh;
   const dies = power(t) >= remaining(u) && !card(u).sh && !hasKw(u, 'first');
@@ -75,7 +75,7 @@ export function botMove(st, seat, rng, level = 'medium') {
     return c === undefined ? legal[0] : { t: 'res', seat, card: c };
   }
   const plays = legal.filter(a => a.t === 'play');
-  const deploy = legal.find(a => a.t === 'ability' && /:e$/.test(a.id) && P(seat).lead !== undefined && Number(a.id.split(':')[0]) === P(seat).lead);
+  const deploy = legal.find(a => a.t === 'ability' && /:e$/.test(a.id) && leadersHome(seat).includes(Number(a.id.split(':')[0])));
   if (deploy) return deploy;
   if (plays.length) {
     const ranked = plays.slice().sort((a, b) => costOfCard(b.card) - costOfCard(a.card) + (b.to !== undefined && ctrlOf(b.to) === seat ? 0.5 : 0) - (a.to !== undefined && ctrlOf(a.to) === seat ? 0.5 : 0));
@@ -91,5 +91,8 @@ export function botMove(st, seat, rng, level = 'medium') {
   if (plays.length) { const p = plays.find(a => data(a.card).t !== 'upgrade' || ctrlOf(a.to) === seat); if (p) return p; }
   const init = legal.find(a => a.t === 'init');
   if (init && g.init !== seat) return init;
+  // Twin Suns: nothing better to do, so take a counter (the initiative if it is someone else's, then blast, then plan)
+  const ctr = ['init', 'blast', 'plan'].map(c => legal.find(a => a.t === 'counter' && a.c === c)).filter(Boolean);
+  if (ctr.length) return ctr.find(a => a.c !== 'init' || g.init !== seat) || ctr[0];
   return legal.find(a => a.t === 'pass');
 }

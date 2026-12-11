@@ -22,6 +22,7 @@ import {
   exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, CARDS, GRANTS, seatName,
   isVehicle, pilotsOn, pilotLimit, canPilot, isUpgraded, indirect, xWings, tieFighters, useWhenDefeated, selfItems, gainedDefeated,
   abilOf, abilLost, isToken, traitsOf, REG,
+  atHome, leadersHome,
 } from './core.js';
 import { attackWith, playCard, canPlay, upgradeHosts, attach, pilotToArena, deployPilot, extraAction, pilotingCost, canAttack, pay, canPay, removeLists } from './rules.js';
 import {
@@ -39,7 +40,7 @@ const vehicleNoPilot = h => isUnit(h) && isVehicle(h) && pilotsOn(h).length === 
 /** Keywords (and stats) the attached unit gets: a Pilot's "Attached unit gains Sentinel". */
 const onHost = (r, cond) => (s, u) => (host(s) === u && (!cond || cond(s, u)) ? (typeof r === 'function' ? r(s, u) : r) : null);
 /** Controls a card with this name as a unit, an upgrade or a leader ("If you control Boba Fett (as a unit, upgrade, or leader)"). */
-const controlsAny = (p, name) => units(p).some(u => nameOf(u) === name) || (P(p).lead !== undefined && nameOf(P(p).lead) === name)
+const controlsAny = (p, name) => units(p).some(u => nameOf(u) === name) || leadersHome(p).some(l => nameOf(l) === name)
   || [...units(0), ...units(1)].some(u => card(u).ups.some(up => ctrlOf(up) === p && nameOf(up) === name));
 /** The upgrade cards p controls in play. */
 const upsOf = p => [...units(0), ...units(1)].flatMap(u => card(u).ups).filter(up => ctrlOf(up) === p);
@@ -153,7 +154,7 @@ A.JTL_001 = {
   pilot: { stat: onHost({ kw: { grit: true } }), grant: { attack: c => asajj(c, true) } },
 };
 A.JTL_002 = {
-  lead: { againWD: (s, p) => { if (card(s).x || P(p).lead !== s) return false; if (!yn(p, 'Grand Admiral Thrawn: exhaust him to use that When Defeated ability again?')) return false; exhaust(s); return true; } },
+  lead: { againWD: (s, p) => { if (card(s).x || !atHome(s)) return false; if (!yn(p, 'Grand Admiral Thrawn: exhaust him to use that When Defeated ability again?')) return false; exhaust(s); return true; } },
   unit: { againWD: (s, p) => { if (card(s).tw === G().round) return false; if (!yn(p, 'Grand Admiral Thrawn: use that When Defeated ability again?')) return false; card(s).tw = G().round; return true; } },
 };
 A.JTL_003 = {
@@ -192,7 +193,7 @@ A.JTL_008 = {
   pilot: { grant: { attack: c => { addFx({ k: 'cost', p: c.p, n: -1, req: { trait: 'Pilot' }, once: 1, until: 'phase' }); say('The next Pilot card played this phase costs 1 less'); } } },
 };
 A.JTL_009 = {
-  lead: { when: [{ ev: 'nonCombatDamage', if: c => c.ev.by === c.p && P(c.p).lead === c.me && !card(c.me).x, may: 'exhaust Boba Fett to deal 1 indirect damage to a player', run: c => { exhaust(c.me); indirectTo(c, 1); } }] },
+  lead: { when: [{ ev: 'nonCombatDamage', if: c => c.ev.by === c.p && atHome(c.me) && !card(c.me).x, may: 'exhaust Boba Fett to deal 1 indirect damage to a player', run: c => { exhaust(c.me); indirectTo(c, 1); } }] },
   unit: {},
   pilot: { deployed: c => divideUpTo(c.p, 4, 'Deal up to 4 damage divided among any number of units') },
 };
@@ -462,8 +463,8 @@ A.JTL_103 = { immune: true, pilot: { immune: true } };
 A.JTL_104 = {
   stat: (s, u) => {
     if (u !== s) return null;
-    const p = ctrlOf(s), l = P(p).lead;
-    const res = units(p).some(x => x !== s && hasTrait(x, 'Resistance')) || upsOf(p).some(x => hasTrait(x, 'Resistance')) || (l !== undefined && hasTrait(l, 'Resistance'));
+    const p = ctrlOf(s);
+    const res = units(p).some(x => x !== s && hasTrait(x, 'Resistance')) || upsOf(p).some(x => hasTrait(x, 'Resistance')) || leadersHome(p).some(l => hasTrait(l, 'Resistance'));
     return res ? { kw: { sentinel: true } } : null;
   },
   defeated: c => { const n = c.ev.lki ? c.ev.lki.p : 0; const t = pick(c, `Deal ${n} damage to an enemy unit`, foes(c), { hint: 'foe' }); if (t !== null) damage(t, n); },
@@ -658,7 +659,7 @@ A.JTL_187 = { attack: bossk, pilot: { grant: { attack: bossk } } };
 A.JTL_188 = { combat: c => { if (!c.ev.toBase) return; addFx({ k: 'cost', p: other(c.p), n: 1, req: { unit: true }, until: 'phase' }); say(`Each unit ${seatName(other(c.p))} plays this phase costs 1 more`); } };
 A.JTL_189 = { pilot: { played: c => { const n = hasTrait(c.ev.host, 'Transport') ? 2 : 1; const t = pick(c, `You may deal ${n} damage to a unit`, all(), { may: true, hint: 'foe' }); if (t !== null) damage(t, n); } } };
 A.JTL_191 = {
-  costSelf: (u, p) => (units(p).some(x => isUnique(x) && hasTrait(x, 'Separatist')) || upsOf(p).some(x => isUnique(x) && hasTrait(x, 'Separatist')) || (P(p).lead !== undefined && isUnique(P(p).lead) && hasTrait(P(p).lead, 'Separatist')) ? -1 : 0),
+  costSelf: (u, p) => (units(p).some(x => isUnique(x) && hasTrait(x, 'Separatist')) || upsOf(p).some(x => isUnique(x) && hasTrait(x, 'Separatist')) || leadersHome(p).some(l => isUnique(l) && hasTrait(l, 'Separatist')) ? -1 : 0),
   when: [{ ev: 'leaderDeployed', if: c => c.ev.p === c.p, may: 'return a non-leader unit that costs 3 or less to its owner\'s hand', run: c => { const t = pick(c, 'Return a non-leader unit that costs 3 or less to its owner\'s hand', all().filter(u => nonLeader(u) && costOfCard(u) <= 3), { hint: 'foe' }); if (t !== null) bounce(t); } }],
 };
 A.JTL_192 = { when: [{ ev: 'readied', if: c => c.ev.u === host(c.me), run: c => {

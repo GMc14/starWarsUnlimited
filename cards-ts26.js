@@ -17,6 +17,7 @@ import {
   isDamaged, readyRes, resources, pickUnit, pickMany, yn, choose, num, moveTo, draw, topCards, discardTop, discardFromHand,
   addResource, addFx, damage, damageBase, healBase, heal, giveExp, giveShield, exhaust, ready, cantReady, bounce, takeControl,
   sweep, arenaOf, ph, seatName, abilOf, abilLost, bountiesOf, capture, battleDroids, cloneTroopers, baseDmg, REG, CARDS,
+  leaderCards,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, pay, canPay, keywordsOf, printedSmuggle, pilotingCost } from './rules.js';
 import { A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, peek, pickUnitOrBase, hitAny, bottomRandom, playFromHand, searchTop, host } from './cards.js';
@@ -320,8 +321,7 @@ A.TS26_053 = { played: c => {
 A.TS26_054 = { defeated: c => { const t = pickUnit(opp(c), 'Wartime Mercenaries: you may give an Experience token to a unit', all(), { may: true, hint: 'ally' }); if (t !== null) giveExp(t); } };
 // Jedi General: the Republic leaders p controls (as a leader or a unit): their one leader
 A.TS26_055 = { played: c => {
-  const l = P(c.p).ldr;
-  const n = l !== undefined && hasTrait(l, 'Republic') ? 1 : 0;
+  const n = leaderCards(c.p).filter(l => hasTrait(l, 'Republic')).length;   // Twin Suns: both leaders
   for (const t of cloneTroopers(c.p, n)) giveExp(t);
 } };
 A.TS26_062 = { played: c => {
