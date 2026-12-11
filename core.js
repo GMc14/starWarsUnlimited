@@ -37,7 +37,35 @@ export const rnd = () => R();
 export class Need { constructor(q) { this.q = q; } }
 /** Thrown when a base has no HP left: the move stops and the game is over. */
 export class End { }
-export const checkOver = () => { if ([0, 1].some(p => S.g.c[S.g.p[p].base].d >= CARDS[S.g.c[S.g.p[p].base].id].hp)) throw new End(); };
+/**
+ * A base with no HP left. Two players: the game is over at once. More (CR 11.3, 12.7): that player is eliminated and the
+ * game ends when the current phase does; it ends at once when one player or none is left.
+ */
+export const checkOver = () => {
+  if (S.g.p.length === 2) { if ([0, 1].some(p => S.g.c[S.g.p[p].base].d >= CARDS[S.g.c[S.g.p[p].base].id].hp)) throw new End(); return; }
+  const dead = players().filter(p => S.g.c[S.g.p[p].base].d >= CARDS[S.g.c[S.g.p[p].base].id].hp);
+  if (!dead.length) return;
+  for (const p of dead) eliminate(p);
+  if (players().length <= 1) throw new End();
+};
+
+// ---------------------------------------------------------------------------------------------
+// Seats: two players, or three or four (CR 11, Twin Suns CR 12). Seats go clockwise in seat order.
+// ---------------------------------------------------------------------------------------------
+/** How many seats the game has (2 when no match is entered: newPh in the test kit). */
+export const nSeats = () => (S && S.g && S.g.p ? S.g.p.length : 2);
+/** A per-player count, all 0. */
+export const zeros = () => Array(nSeats()).fill(0);
+/** Has p been eliminated (CR 11.3)? */
+export const isOut = p => !!(S.g.out && S.g.out[p]);
+/** The players still in the game, in seat order. */
+export const players = () => [...Array(S.g.p.length).keys()].filter(p => !isOut(p));
+/** The seats clockwise from p (p first), eliminated players left out. */
+export const clockwise = p => { const n = S.g.p.length, out = []; for (let k = 0; k < n; k++) { const q = (p + k) % n; if (!isOut(q)) out.push(q); } return out; };
+/** p's opponents still in the game, clockwise from p (CR 11.4.2: every other player). */
+export const opponents = p => clockwise(p).filter(q => q !== p);
+/** Is the game in the Twin Suns format (CR 12)? */
+export const twinSuns = () => !!S.g.ts;
 
 export const card = u => S.g.c[u];
 /** A card's printed data: a double-sided leader's face-up side (REG.abil[id].sides, Chancellor Palpatine). */
@@ -45,7 +73,11 @@ export const data = u => { const c = S.g.c[u], a = REG.abil[c.id]; return a && a
 export const nameOf = u => data(u).n;
 export const ctrlOf = u => S.g.c[u].ctrl;
 export const ownerOf = u => S.g.c[u].own;
-export const other = p => 1 - p;
+/**
+ * "The opponent": with two players, the other one. With more, the next opponent clockwise (Twin Suns part 1: cards that
+ * say "an opponent" resolve against them until they ask which).
+ */
+export const other = p => (S.g.p.length === 2 ? 1 - p : (opponents(p)[0] ?? (p + 1) % S.g.p.length));
 export const P = p => S.g.p[p];
 export const say = text => S.log.push(text);
 export const seatName = p => S.seats[p].name;
@@ -58,7 +90,13 @@ export const isUnit = u => !!S.g.c[u] && (S.g.c[u].z === 'ground' || S.g.c[u].z 
 export const inPlay = u => isUnit(u);
 export const arenaOf = u => S.g.c[u].z;
 export const units = p => [...S.g.p[p].ground, ...S.g.p[p].space];
-export const allUnits = () => [...units(S.g.act ?? 0), ...units(other(S.g.act ?? 0))];
+export const allUnits = () => (S.g.p.length === 2 ? [...units(S.g.act ?? 0), ...units(other(S.g.act ?? 0))] : clockwise(S.g.act ?? 0).flatMap(units));
+/** p's leaders still in their base zone (not deployed): one, or two in Twin Suns (CR 12.3). */
+export const leadersHome = p => [S.g.p[p].lead, S.g.p[p].lead2].filter(u => u !== undefined);
+/** p's leader cards, deployed or not (the aspects they give: CR 12.3.2). */
+export const leaderCards = p => [S.g.p[p].ldr, S.g.p[p].ldr2].filter(u => u !== undefined);
+/** Is leader u in its base zone, leader side up (not deployed, not a Pilot)? */
+export const atHome = u => !!S.g.c[u] && S.g.c[u].z === 'lead';
 /**
  * A card's traits now: printed ('Clone' too for a Clone's copy), traits an attached upgrade gives (Foundling:
  * abilOf(up).trait), and, for a unit in play or a leader, what lasting effects ({ k: 'trait', u, add?, del? }) and
@@ -144,7 +182,7 @@ export function printedKw(id, deployed) {
 const mergeKw = (a, b) => { for (const [k, v] of Object.entries(b || {})) a[k] = typeof v === 'number' ? (a[k] || 0) + v : (a[k] || v); };
 
 /** Leaders lose their abilities (Brain Invaders: every leader, but not its epic actions). */
-const leadersBlank = () => [0, 1].some(p => [...S.g.p[p].ground, ...S.g.p[p].space].some(x => { const a = REG.abil[S.g.c[x].id]; return a && a.blankLeaders && !S.g.fx.some(f => f.k === 'noAbil' && f.u === x); }));
+const leadersBlank = () => players().some(p => [...S.g.p[p].ground, ...S.g.p[p].space].some(x => { const a = REG.abil[S.g.c[x].id]; return a && a.blankLeaders && !S.g.fx.some(f => f.k === 'noAbil' && f.u === x); }));
 /** A card that has lost its abilities: a lasting effect, every leader (Brain Invaders), or an attached upgrade that blanks it (Imprisoned: abilOf(up).blank). */
 export const abilLost = u => S.g.fx.some(f => f.k === 'noAbil' && f.u === u) || (S.g.c[u] && CARDS[S.g.c[u].id].t === 'leader' && leadersBlank()) || !!(S.g.c[u] && S.g.c[u].ups && S.g.c[u].ups.some(up => (REG.abil[S.g.c[up].id] || EMPTY).blank)) || blankNamed(u)
   || (!!S.g.atk && S.g.atk.u === u && !!(S.g.c[u] && S.g.c[u].ups.some(up => (REG.abil[S.g.c[up].id] || EMPTY).blankAttacking)));   // Condemn
@@ -157,7 +195,7 @@ function blankNamed(u) {
   const c = S.g.c[u];
   if (!S.g.blank || !c || bdepth > 1 || CARDS[c.id].t === 'leader') return false;
   bdepth++;
-  try { return [0, 1].some(p => p !== c.own && [...S.g.p[p].ground, ...S.g.p[p].space].some(x => S.g.c[x].blankName && S.g.c[x].blankName === CARDS[c.orig || c.id].n && !abilLost(x))); } finally { bdepth--; }
+  try { return players().some(p => p !== c.own && [...S.g.p[p].ground, ...S.g.p[p].space].some(x => S.g.c[x].blankName && S.g.c[x].blankName === CARDS[c.orig || c.id].n && !abilLost(x))); } finally { bdepth--; }
 }
 const EMPTY = {};
 /** a's abilities with b's added (Coordinate): stat functions add up, lists join, the rest b fills in where a has none. */
@@ -193,11 +231,10 @@ export function abilOf(u) {
 /** Every card whose constant abilities apply: units, a leader's face-up side, upgrades. */
 export function sources() {
   const out = [];
-  for (const p of [0, 1]) {
+  for (const p of players()) {
     const z = S.g.p[p];
     for (const u of [...z.ground, ...z.space]) { if (!abilLost(u)) out.push(u); for (const up of S.g.c[u].ups) out.push(up); }
-    const l = z.lead;
-    if (l !== undefined && !S.g.c[l].dep) out.push(l);
+    for (const l of [z.lead, z.lead2]) if (l !== undefined && !S.g.c[l].dep) out.push(l);
     if (z.base !== undefined) out.push(z.base);
   }
   return out;
@@ -272,7 +309,7 @@ export const hasInitiative = p => S.g.init === p;
 // ---------------------------------------------------------------------------------------------
 // The Force (Legends of the Force): each player has one Force token, with them or not
 // ---------------------------------------------------------------------------------------------
-const F = () => S.g.force || (S.g.force = [0, 0]);
+const F = () => S.g.force || (S.g.force = zeros());
 /** "While the Force is with you": p has their Force token. */
 export const forceWith = p => !!F()[p];
 /** "The Force is with you (create your Force token)": nothing happens if it already is. */
@@ -281,13 +318,13 @@ export function createForce(p) { if (F()[p]) return false; F()[p] = 1; tokenMade
 export function useForce(p) {
   if (!F()[p]) return false;
   F()[p] = 0;
-  const h = S.g.ph; h.force = h.force || [0, 0]; h.force[p]++;
+  const h = S.g.ph; h.force = h.force || zeros(); h.force[p]++;
   say(`${S.seats[p].name} uses the Force`);
   emit('forceUsed', { p });
   return true;
 }
 /** How many times p used the Force this phase (Avar Kriss). */
-export const forceUsedThisPhase = p => (S.g.ph.force || [0, 0])[p];
+export const forceUsedThisPhase = p => (S.g.ph.force || zeros())[p];
 /** "You may use the Force. If you do, …": asks p only when the Force is with them; true when they used it. */
 export function mayUseForce(p, prompt, o = {}) { return forceWith(p) && yn(p, prompt || 'Use the Force (lose your Force token)?', o) && useForce(p); }
 
@@ -296,7 +333,7 @@ export function mayUseForce(p, prompt, o = {}) { return forceWith(p) && yn(p, pr
 // resources, you may defeat this token. If you do, pay 1 less" (rules.js pay); defeated, taken control of, or blanked
 // ("Enemy Credit tokens lose all abilities": Conveyex Security Captain, abilOf(s).blankEnemyCredits) as cards say.
 // ---------------------------------------------------------------------------------------------
-const CR = () => S.g.cr || (S.g.cr = [0, 0]);
+const CR = () => S.g.cr || (S.g.cr = zeros());
 /** How many Credit tokens p has. */
 export const credits = p => CR()[p];
 /** p's Credit tokens have lost their abilities (an enemy Conveyex Security Captain): they can't pay for anything. */
@@ -316,14 +353,14 @@ export function defeatCredits(p, n = 1, o = {}) {
   if (k <= 0) return 0;
   CR()[p] -= k;
   say(`${S.seats[p].name} defeats ${k === 1 ? 'a Credit token' : `${k} Credit tokens`}${o.pay ? ' to pay 1 less each' : ''}`);
-  if (o.pay) { const h = S.g.ph; h.crPaid = h.crPaid || [0, 0]; h.crPaid[p] += k; }
+  if (o.pay) { const h = S.g.ph; h.crPaid = h.crPaid || zeros(); h.crPaid[p] += k; }
   return k;
 }
 /** p takes control of one of q's Credit tokens (Lieutenant Gorn). */
 export function takeCredit(q, p) { if (!CR()[q] || p === q) return false; CR()[q]--; CR()[p]++; say(`${S.seats[p].name} takes control of a Credit token of ${S.seats[q].name}`); return true; }
 /** "If you created a token this phase" (The Client): token units, Shield, Experience, Credit and Force tokens created by p. */
-export const tokensMadeThisPhase = p => ((S.g.ph && S.g.ph.tokens) || [0, 0])[p];
-function tokenMade(p, n = 1) { if (p === undefined || p === null || !S.g.ph) return; const h = S.g.ph; h.tokens = h.tokens || [0, 0]; h.tokens[p] += n; }
+export const tokensMadeThisPhase = p => ((S.g.ph && S.g.ph.tokens) || zeros())[p];
+function tokenMade(p, n = 1) { if (p === undefined || p === null || !S.g.ph) return; const h = S.g.ph; h.tokens = h.tokens || zeros(); h.tokens[p] += n; }
 
 // ---------------------------------------------------------------------------------------------
 // Whose card ability is resolving: "can't be exhausted / returned to hand by enemy card abilities"
@@ -381,7 +418,10 @@ export function num(p, prompt, min, max, o = {}) {
   return Number(askRaw({ seat: p, k: 'pick', prompt, opts, hint: 'num', src: o.src }).slice(1));
 }
 /** A player (seat) among the two. */
-export function pickPlayer(p, prompt, o = {}) { const v = ask1(p, prompt, [{ v: 'p' + p, label: 'You' }, { v: 'p' + other(p), label: 'Opponent' }], o); return v === null ? null : Number(v.slice(1)); }
+export function pickPlayer(p, prompt, o = {}) {
+  const opts = S.g.p.length === 2 ? [{ v: 'p' + p, label: 'You' }, { v: 'p' + other(p), label: 'Opponent' }] : [{ v: 'p' + p, label: 'You' }, ...opponents(p).map(q => ({ v: 'p' + q, label: S.seats[q].name }))];
+  const v = ask1(p, prompt, opts, o); return v === null ? null : Number(v.slice(1));
+}
 
 // ---------------------------------------------------------------------------------------------
 // Moving cards
@@ -398,7 +438,7 @@ function removeFromZone(u) {
   c.guard = undefined;
   const z = S.g.p[c.ctrl];
   for (const k of ['deck', 'hand', 'disc', 'res', 'ground', 'space']) { const i = z[k].indexOf(u); if (i >= 0) z[k].splice(i, 1); }
-  for (const p of [0, 1]) for (const k of ['deck', 'hand', 'disc', 'res', 'ground', 'space']) { const i = S.g.p[p][k].indexOf(u); if (i >= 0) S.g.p[p][k].splice(i, 1); }
+  for (const pz of S.g.p) for (const k of ['deck', 'hand', 'disc', 'res', 'ground', 'space']) { const i = pz[k].indexOf(u); if (i >= 0) pz[k].splice(i, 1); }
 }
 /**
  * "Units that entered play this phase (including tokens and leaders)" (Twin Suns 2026: Anakin Skywalker, Padmé Amidala):
@@ -412,7 +452,7 @@ export function moveTo(u, zone, p) {
   const c = S.g.c[u];
   if (CARDS[c.orig || c.id].t === 'tokenUnit' && zone !== 'ground' && zone !== 'space') zone = 'out';   // a token unit that leaves play is removed from the game
   // a face-up card going back to its owner's hand: the other seat saw it and keeps knowing it (common/lib/known.js)
-  if (zone === 'hand' && !HIDDEN_ZONES.includes(c.z)) see(S.g, c.own ? 0 : 1, u, `hand:${c.own}`);
+  if (zone === 'hand' && !HIDDEN_ZONES.includes(c.z)) for (let q = 0; q < S.g.p.length; q++) if (q !== c.own) see(S.g, q, u, `hand:${c.own}`);
   const wasInPlay = c.z === 'ground' || c.z === 'space';
   removeFromZone(u);
   const owner = p === undefined ? c.own : p;
@@ -433,7 +473,7 @@ export function draw(p, n = 1) {
     const d = S.g.p[p].deck;
     if (!d.length) { say(`${S.seats[p].name} cannot draw: 3 damage to their base`); damageBase(p, 3, { src: null, by: null }); continue; }
     const u = d.pop(); S.g.c[u].z = 'hand'; S.g.p[p].hand.push(u); out.push(u);
-    if (S.g.phase === 'action' && S.g.ph) { S.g.ph.drawn = S.g.ph.drawn || [0, 0]; S.g.ph.drawn[p]++; }
+    if (S.g.phase === 'action' && S.g.ph) { S.g.ph.drawn = S.g.ph.drawn || zeros(); S.g.ph.drawn[p]++; }
   }
   if (out.length) say(`${S.seats[p].name} draws ${out.length === 1 ? 'a card' : out.length + ' cards'}`);
   if (out.length) emit('drew', { p, n: out.length });   // "when an opponent draws 1 or more cards" (Seasoned Fleet Admiral)
@@ -465,7 +505,7 @@ export function discardMany(p, list) {
 export function reveal(p, list) {
   if (!list.length) return;
   say(`${S.seats[p].name} reveals ${list.map(u => nameOf(u)).join(', ')}`);
-  see(S.g, other(p), list, `hand:${p}`);
+  for (const q of S.g.p.length === 2 ? [other(p)] : opponents(p)) see(S.g, q, list, `hand:${p}`);
   emit('revealed', { p, list });
 }
 const ASPECT_NAMES = ['Vigilance', 'Command', 'Aggression', 'Cunning', 'Heroism', 'Villainy'];
@@ -546,7 +586,7 @@ export const fxFor = (k, u) => S.g.fx.filter(f => f.k === k && f.u === u);
 // Damage, healing, tokens
 // ---------------------------------------------------------------------------------------------
 export function damageBase(p, n, o = {}) {
-  if (n <= 0) return 0;
+  if (n <= 0 || isOut(p)) return 0;
   const b = S.g.c[S.g.p[p].base];
   const shut = S.g.fx.find(f => f.k === 'baseShield' && f.p === p);   // Close the Shield Gate: the next damage to it this phase
   if (shut) { S.g.fx = S.g.fx.filter(f => f !== shut); say(`The damage to ${S.seats[p].name}'s base is prevented`); return 0; }
@@ -554,7 +594,9 @@ export function damageBase(p, n, o = {}) {
   ph().baseDmg[p] += n;
   // who damaged which base this phase (Secrets of Power: Retaliation, Tempest Assault, Cassian Andor): ph.baseBy[by][p], ph.baseHit [{ u, p }]
   const who = 'by' in o ? o.by : actor().p;
-  if (who !== undefined && who !== null) { const h = ph(); h.baseBy = h.baseBy || [[0, 0], [0, 0]]; h.baseBy[who][p] += n; }
+  if (who !== undefined && who !== null) { const h = ph(); h.baseBy = h.baseBy || S.g.p.map(() => zeros()); h.baseBy[who][p] += n; }
+  // who damaged p's base last (Twin Suns, CR 12.6.2: the player who eliminates p heals 5)
+  if (S.g.p.length > 2 && who !== undefined && who !== null) (S.g.lastHit ||= zeros().map(() => -1))[p] = who;
   const hitter = o.src !== undefined ? o.src : actor().src;
   const hu = hitter !== undefined && hitter !== null && S.g.c[hitter] && (isUnit(hitter) || S.g.c[hitter].z === 'up') ? (isUnit(hitter) ? hitter : S.g.c[hitter].on) : undefined;
   if (hu !== undefined) (ph().baseHit ||= []).push({ u: hu, p });
@@ -568,6 +610,7 @@ export function damageBase(p, n, o = {}) {
 /** Heal n damage from p's base; o.by: the player healing it (default: the resolving ability's controller, else p). */
 export function healBase(p, n, o = {}) {
   if (S.g.fx.some(f => f.k === 'noHeal') || sources().some(x => abilOf(x).noBaseHeal)) return 0;   // Wolffe; Confederate Tri-Fighter
+  if (isOut(p)) return 0;   // an eliminated player's base can't be healed (CR 11.3.2)
   const b = S.g.c[S.g.p[p].base];
   const h = Math.min(n, b.d); b.d -= h;
   if (h) { say(`${S.seats[p].name}'s base heals ${h}`); if (S.g.ph) (S.g.ph.baseHealed ||= []).push(p); }   // "if a base was healed this phase" (Dooku's Solar Sailer)
@@ -642,7 +685,7 @@ export const xWings = (p, n = 1, o) => createToken(p, X_WING, n, o);
 /** "When you deal non-combat damage" (Jump to Lightspeed): ph.ncDmg counts it per player, and an event follows. */
 function dealtNonCombat(by, n) {
   if (by === undefined || by === null || n <= 0 || !S.g.ph) return;
-  const h = S.g.ph; h.ncDmg = h.ncDmg || [0, 0]; h.ncDmg[by] += n;
+  const h = S.g.ph; h.ncDmg = h.ncDmg || zeros(); h.ncDmg[by] += n;
   emit('nonCombatDamage', { by, n });
 }
 
@@ -657,7 +700,7 @@ export function indirect(by, q, n, o = {}) {
   if (q !== by) for (const s of sources()) if (ctrlOf(s) === by && !(isUnit(s) && abilLost(s)) && abilOf(s).indirectPlus) n += abilOf(s).indirectPlus;
   const res = { n, base: 0, units: [] };
   if (n <= 0) return res;
-  const h = S.g.ph; h.indirect = h.indirect || [0, 0]; h.indirect[by] += n;
+  const h = S.g.ph; h.indirect = h.indirect || zeros(); h.indirect[by] += n;
   const src = o.src !== undefined ? o.src : actor().src;
   const byAssigns = q !== by && (sources().some(s => ctrlOf(s) === by && !(isUnit(s) && abilLost(s)) && abilOf(s).assignIndirect)
     || (src !== undefined && src !== null && isUnit(src) && S.g.c[src].ups.some(up => abilOf(up).assignIndirectBy)));
@@ -747,7 +790,54 @@ export function leaderHome(u) {
   const c = S.g.c[u];
   removeFromZone(u);
   c.dep = 0; c.z = 'lead'; c.x = 1; c.d = 0; c.sh = 0; c.ex = 0; c.ctrl = c.own; c.on = undefined; c.ups = [];
-  S.g.p[c.own].lead = u;
+  S.g.p[c.own][S.g.p[c.own].ldr2 === u ? 'lead2' : 'lead'] = u;   // a Twin Suns player's second leader has a slot of its own
+}
+
+// ---------------------------------------------------------------------------------------------
+// Player elimination (CR 11.3; Twin Suns CR 12.6.2)
+// ---------------------------------------------------------------------------------------------
+/**
+ * p's base has no HP left in a game of three or more: p is out. Every card p owns leaves play (not defeated: nothing
+ * triggers), other players' cards in p's play area go to their owners' discard piles, cards p's units guarded return to
+ * their owners' control, and the initiative goes back to the middle. In Twin Suns the player who dealt the last damage
+ * to p's base heals 5 from their own (not when p eliminated themself).
+ */
+export function eliminate(p) {
+  if (isOut(p)) return;
+  (S.g.out ||= zeros())[p] = 1;
+  say(`${S.seats[p].name}'s base is destroyed: ${S.seats[p].name} is eliminated`);
+  const z = S.g.p[p];
+  // units in p's play area (theirs and ones they took control of) and everything attached to them
+  for (const u of [...z.ground, ...z.space]) {
+    const c = S.g.c[u];
+    for (const up of c.ups) { const k = S.g.c[up]; k.on = undefined; if (CARDS[k.id].t === 'leader') { k.z = 'out'; } else if (k.own === p || CARDS[k.id].t === 'token') k.z = 'out'; else { k.ctrl = k.own; k.z = 'disc'; S.g.p[k.own].disc.push(up); } }
+    c.ups = [];
+    for (const r of (c.cap || []).slice()) rescue(r);
+    c.cap = [];
+    if (c.own === p || isToken(u)) c.z = 'out'; else { c.ctrl = c.own; c.z = 'disc'; S.g.p[c.own].disc.push(u); }
+  }
+  z.ground = []; z.space = [];
+  // p's units in other players' play areas, and upgrades p owns on other players' units
+  for (const q of players()) for (const u of units(q)) {
+    const c = S.g.c[u];
+    for (const up of c.ups.slice()) if (S.g.c[up].own === p) { c.ups = c.ups.filter(x => x !== up); S.g.c[up].on = undefined; S.g.c[up].z = 'out'; }
+    if (c.own === p) { for (const up of c.ups) { const k = S.g.c[up]; k.on = undefined; if (k.own !== p && CARDS[k.id].t !== 'token' && CARDS[k.id].t !== 'leader') { k.ctrl = k.own; k.z = 'disc'; S.g.p[k.own].disc.push(up); } else k.z = 'out'; } c.ups = []; removeFromZone(u); c.z = 'out'; c.ctrl = p; }
+  }
+  // resources p controls that others own go to their owners' discard piles; p's own leave play
+  for (const r of z.res) { const c = S.g.c[r]; if (c.own !== p) { c.ctrl = c.own; c.z = 'disc'; S.g.p[c.own].disc.push(r); } else c.z = 'out'; }
+  for (const q of players()) for (const r of S.g.p[q].res.slice()) if (S.g.c[r].own === p) { removeFromZone(r); S.g.c[r].z = 'out'; }
+  z.res = [];
+  for (const l of [z.lead, z.lead2]) if (l !== undefined) S.g.c[l].z = 'out';
+  z.lead = undefined; z.lead2 = undefined;
+  if (S.g.init === p) { S.g.init = -1; S.g.initWas = p; S.g.claimed = 0; say('The initiative counter goes back to the middle'); }
+  S.g.fx = S.g.fx.filter(f => !(f.u !== undefined && S.g.c[f.u] && S.g.c[f.u].z === 'out' && S.g.c[f.u].own === p));
+  S.g.endAfterPhase = 1;
+  const by = (S.g.lastHit || [])[p];
+  if (S.g.ts && by !== undefined && by >= 0 && by !== p && !isOut(by)) {
+    const b = S.g.c[S.g.p[by].base], h = Math.min(5, b.d);
+    b.d -= h;
+    say(`${S.seats[by].name} eliminated ${S.seats[p].name} and heals ${h} damage from their base`);
+  }
 }
 /**
  * An upgrade card would be defeated: "this upgrade can't be defeated by enemy card abilities" (Luke Skywalker's leader
@@ -838,7 +928,7 @@ export function defeatAll(list, o = {}) {
  */
 function defeatedBy(u, ctrl, o) {
   const a = S.g.atk;
-  if (a && a.combat && (u === a.u || u === a.t || u === a.t2)) return u === a.u ? other(ctrl) : S.g.c[a.u].ctrl;
+  if (a && a.combat && (u === a.u || u === a.t || u === a.t2)) return u === a.u ? (a.q ?? other(ctrl)) : S.g.c[a.u].ctrl;
   return actor().p;
 }
 /** Defeat a unit (o.rule: by the rules, not an ability). Returns false if it could not be (Shadowed Intentions). */
@@ -1052,12 +1142,13 @@ export function emitItems(list, d, sweepEach = true) {
   list.sort((a, b) => (a.last ? 1 : 0) - (b.last ? 1 : 0));
   const first = S.g.act ?? 0;
   const ordered = list.length === 1 ? list : orderTriggers(list, {
-    n: 2, first, chooser: first, names: S.seats.map(x => x.name),
+    n: S.g.p.length, first, chooser: first, names: S.seats.map(x => x.name),
     pick: (seat, q) => askRaw({ seat, k: 'pick', prompt: q.prompt, opts: q.opts.map(o => ({ v: o.v, label: o.label })), hint: 'order' }),
   });
   S.g.emitting = (S.g.emitting || 0) + 1;
   try {
     for (const it of ordered) {
+      if (isOut(it.seat)) continue;   // an eliminated player's triggers still waiting are ignored (CR 11.3.1)
       if (it.run) { as(it.src, it.seat, it.run); if (own.length) sweep(); continue; }
       const { s, w } = it;
       const p = ctrlOf(s);
