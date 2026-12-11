@@ -15,7 +15,7 @@ import {
   isToken, pickMany, holdTriggers, emitItems, as, costOfCard, printedKw, forceWith, useForce, playedAgain,
   canPilot, upgradeDefeated, traitsOf, enteredPlay, printedPlot, num, capture, isUnique, usableCredits, defeatCredits,
   players, opponents, clockwise, isOut, zeros, leaderCards, leadersHome, putOnBottom, eliminate,
-  supportAbil, advAttackEnds,
+  supportAbil, advAttackEnds, defeatUpgrade,
 } from './core.js';
 import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS, TS_TILES, TS_SAMPLE_KEYS } from './data.js';
@@ -61,7 +61,8 @@ export function aspectPenalty(p, u, o = {}) {
   const have = [...leaderCards(p).flatMap(aspectsOf), ...aspectsOf(P(p).base)];   // Twin Suns: both leaders' icons (CR 12.3.2)
   // "While you are paying costs, this unit provides its aspect icons" (The Darksaber, Ashes of the Empire): upgrade provideAsp
   for (const x of units(p)) if (card(x).ups.some(up => (REG.abil[card(up).id] || {}).provideAsp)) have.push(...aspectsOf(x));
-  const list = (o.asp || aspectsOf(u)).slice();
+  // o.ignoreAsp: "ignoring its Villainy aspect penalties" (Osha, Homeworlds): every icon of those aspects
+  const list = (o.asp || aspectsOf(u)).filter(a => !(o.ignoreAsp || []).includes(a));
   if (Array.isArray(ign)) for (const a of ign) { const i = list.indexOf(a); if (i >= 0) list.splice(i, 1); }
   let pen = 0, skip = o.ignoreOne ? 1 : 0;
   for (const a of list) { const i = have.indexOf(a); if (i >= 0) have.splice(i, 1); else if (skip && o.ignoreOne.includes(a)) skip--; else pen += 2; }
@@ -764,6 +765,8 @@ function useAbility(p, id) {
   for (let k = 0; k < (c.discard || 0); k++) { const t = pickUnit(p, 'Discard a card from your hand', P(p).hand, { hint: 'worst' }); discardFromHand(p, t); }
   if (c.dmgFriendly) { const t = pickUnit(p, `Deal ${c.dmgFriendly} damage to a friendly unit`, units(p), { hint: 'sac' }); damage(t, c.dmgFriendly); }
   if (c.defeatUp && a.up !== undefined) { detach(a.up, 'disc'); say(`${nameOf(a.up)} is defeated`); }
+  // "Action [defeat this upgrade]" (Homeworlds: Bacta Tank, Carbonite Chamber on a base)
+  if (c.defeatThis) defeatUpgrade({ k: 'up', u: card(a.u).on, up: a.u });
   if (c.bounceSelf) bounce(a.u);
   if (c.exhFriendly) { const t = pickUnit(p, 'Exhaust a friendly unit', units(p).filter(x => !card(x).x), { hint: 'sac' }); exhaust(t); }
   say(`${seatName(p)} uses ${nameOf(a.u)}: ${a.label}`);
