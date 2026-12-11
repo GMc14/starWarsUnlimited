@@ -185,7 +185,7 @@ export function playCost(p, u, o = {}) {
 export const halved = (p, n) => (sources().some(s => ctrlOf(s) === p && isUnit(s) && !abilLost(s) && abilOf(s).halfCosts) ? Math.ceil(n / 2) : n);
 /** The keywords a card has: in play, what it has now; elsewhere, what is printed on it. */
 export const keywordsOf = u => Object.keys(isUnit(u) ? kwOf(u) : printedKw(card(u).id)).filter(k => KEYWORDS.includes(k));
-const KEYWORDS = ['ambush', 'grit', 'hidden', 'overwhelm', 'raid', 'restore', 'saboteur', 'sentinel', 'shielded', 'bounty', 'smuggle', 'coordinate', 'exploit', 'piloting', 'plot', 'support'];
+const KEYWORDS = ['ambush', 'grit', 'hidden', 'overwhelm', 'raid', 'restore', 'saboteur', 'sentinel', 'shielded', 'bounty', 'smuggle', 'coordinate', 'exploit', 'piloting', 'plot', 'support', 'fortify'];
 /** What kind of card u is being played as: a unit played with Piloting is an upgrade (Jump to Lightspeed). */
 export const playedAs = (u, o = {}) => (o.pilot ? 'upgrade' : data(u).t);
 /** The Piloting cost printed on a unit ("Piloting [C=2 …]"), or null. */
@@ -276,7 +276,9 @@ export function canPlay(p, u, o = {}) {
  * host(h, p) adds one.
  */
 export function upgradeHosts(p, u) {
-  const m = /^Attach to an? ([^.]*?)\s*unit\b/i.exec(data(u).text || '');
+  // Fortify (Homeworlds): "Attach this to your base, not a unit"
+  if (printedKw(card(u).id).fortify) return [P(p).base];
+  const m =/^Attach to an? ([^.]*?)\s*unit\b/i.exec(data(u).text || '');
   const words = m ? m[1].split(/\s+/).filter(Boolean) : [];
   const own = abilOf(u).host;
   // "Attach to a damaged unit" (Mark My Words, ASH)
@@ -731,6 +733,7 @@ export function listAbilities(p) {
   // a base's epic action: a function, or { run, cost?, can? } (A Lawless Time: "Epic Action [C=1]: …")
   if (be && !bc.eu) add(b, { label: `${nameOf(b)}: epic action`, epic: true, cost: be.cost || {}, ...(be.can ? { can: be.can } : {}), run: be.run || be }, 'e');
   ((REG.abil[bc.id] || {}).action || []).forEach((e, i) => add(b, e, i));   // a base's action abilities (Legends of the Force)
+  for (const up of bc.ups || []) if (ctrlOf(up) === p) (abilOf(up).action || []).forEach((e, i) => add(up, e, i));   // an upgrade on the base (Fortify, Homeworlds)
   return out.filter(a => abilityUsable(p, a));
 }
 function abilityUsable(p, a) {
