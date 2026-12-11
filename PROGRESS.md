@@ -99,6 +99,16 @@
   attach"; listed in each file's header). The board shows Advantage tokens. 63 ASH cases in `set-tests/ash-test.js`
   (engine, one file per card range, 10 bot games with random ASH decks); a 200-game random ASH deck stress run found no
   errors. No official ASH starter deck is known, so no new lobby tile.
+- 2026-12-11: Homeworlds (HMW, GMC-4693) playable: all 272 cards, the Beast token and the Weakness token, written in
+  `cards-hmw-1.js` … `cards-hmw-3.js` (loaded by `cards-hmw.js`, by card number) from the printed text, with Forceteki
+  (server/game/cards/09_HMW) checked for the leaders and the cards whose wording leaves a choice open (listed in
+  `cards-hmw.js`). New rules, in the engine for later sets: Weakness tokens (-1/-1 each, a token upgrade), Beast tokens,
+  Fortify (upgrades played onto their controller's base: their constant abilities, triggers and actions work from
+  there, and the board lists them on the base), "if you gave a token upgrade this phase", costs paid down "while
+  playing this unit" (Greater Sarlacc, The Marauder), and the hooks the cards needed (listed in `cards-hmw.js`). The
+  board shows Weakness tokens. 23 HMW cases in `set-tests/hmw-test.js` (engine, one file per card range, 10 bot games
+  with random HMW decks); a 200-game random HMW deck stress run found no errors. No official HMW starter deck is known,
+  so no new lobby tile.
 - 2026-12-11: Twin Suns engine (GMC-4657, part 1 of GMC-4500): three or four players (CR 11) and the Twin Suns format
   (CR 12, option `format: 'twinSuns'`): turn order clockwise, the action phase ending when every player has passed in
   a row, two leaders each (both give their aspects, each deploys on its own), the blast / plan / initiative counters

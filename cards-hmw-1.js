@@ -31,9 +31,16 @@ const mayWeak = (c, cands, prompt = 'You may give a Weakness token to a unit', n
 // ---------------------------------------------------------------------------------------------
 // Leaders
 // ---------------------------------------------------------------------------------------------
-// Asajj Ventress, No Time for Regret: for this attack Raid and Restore trade places (their values swap)
-const swapRaid = u => { const k = kwOf(u), r = k.raid || 0, s = k.restore || 0; return { raid: s - r, restore: r - s }; };
-const asajj = c => attackWith(c.p, { kwFn: u => swapRaid(u), prompt: 'Attack with a unit (for this attack its Raid becomes Restore and its Restore becomes Raid)' });
+// Asajj Ventress, No Time for Regret: the player picks the attacker, then which way the replacement goes (Forceteki
+// asks it even when the unit has neither keyword yet); for this attack the one keyword's value moves to the other
+const asajj = c => {
+  let dir = null;
+  attackWith(c.p, {
+    before: () => { dir = choose(c.p, 'For this attack, replace', [['raid', 'Raid with Restore'], ['restore', 'Restore with Raid']]).slice(1); say(`${seatName(c.p)} replaces ${dir === 'raid' ? 'Raid with Restore' : 'Restore with Raid'} for this attack`); },
+    kwFn: u => { if (dir === null) return {}; const k = kwOf(u), r = k.raid || 0, s = k.restore || 0; return dir === 'raid' ? { raid: -r, restore: r } : { restore: -s, raid: s }; },
+    prompt: 'Attack with a unit (for this attack, replace its Raid with Restore, or vice versa)',
+  });
+};
 A.HMW_001 = {
   lead: { action: [{ label: 'Attack with a unit; for this attack, replace its Raid with Restore, or vice versa', cost: { exh: 1 }, can: c => mine(c).some(u => canAttackU(u)), run: asajj }] },
   unit: { action: [{ label: 'Attack with a unit; for this attack, replace its Raid with Restore, or vice versa', cost: {}, can: c => mine(c).some(u => canAttackU(u)), run: asajj }] },
