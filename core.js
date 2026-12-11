@@ -284,6 +284,7 @@ export function calc(u) {
   if (depth < 3) for (const s of sources()) { const fn = abilOf(s).loseKw; if (fn) for (const k of fn(s, u) || []) delete kw[k]; }
   // "Enemy units lose Ambush and Support" (Domesticated Loth-Cat, Ashes of the Empire): loseKw(src, u) → [keyword names]
   for (const s of sources()) { const fn = abilOf(s).loseKw; const r = fn ? fn(s, u) : null; if (r) for (const k of r) delete kw[k]; }
+  for (const f of S.g.fx) if (f.k === 'loseKw' && f.u === u) lose.push(...f.kw);   // "a unit loses Sentinel for this phase" (Teeka, Homeworlds)
   for (const k of lose) delete kw[k];
   if (c.dep && abilLost(u)) for (const k of Object.keys(kw)) delete kw[k];   // a blank leader unit can't gain abilities either
   // "loses its Keywords (and can't gain keywords) for this phase" (Screeching TIE Fighter): { k: 'noKwAll', u }
