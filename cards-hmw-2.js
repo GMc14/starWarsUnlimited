@@ -46,8 +46,7 @@ A.HMW_095 = { action: [{ label: 'Defeat Carbonite Chamber: a non-Vehicle unit do
   const t = pick(c, 'Choose a non-Vehicle unit: it doesn\'t ready during the next regroup phase', all().filter(u => !hasTrait(u, 'Vehicle')), { hint: 'foe' });
   if (t !== null) { G().fx.push({ k: 'noReady', u: t, until: 'regroup' }); say(`${nameOf(t)} doesn't ready during the next regroup phase`); }
 } }] };
-// Devotion (Restore 2 for the attached unit)
-A.HMW_096 = { stat: (s, u) => (host(s) === u ? { kw: { restore: 2 } } : null) };
+// Devotion: a reprint of SOR_070 (cards-hmw.js REPRINTS)
 // Dire Prowess
 A.HMW_097 = { played: c => { const t = pick(c, 'You may give a Weakness token to a unit', all(), { may: true, hint: 'foe' }); if (t !== null) giveWeak(t); } };
 // Resonate

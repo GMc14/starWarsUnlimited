@@ -7,8 +7,9 @@
  *   cards-hmw-1.js  HMW_001–090 (leaders, bases, the multi-aspect cards and Vigilance)
  *   cards-hmw-2.js  HMW_091–180
  *   cards-hmw-3.js  HMW_181–272
- * Every card has its own entry: the set was not checked card by card for reprints of earlier cards (a reprint would
- * alias its first printing, as cards-ic27.js does).
+ * Reprints of earlier cards (same name, subtitle and text) reuse their first printing's entry (REPRINTS below, as
+ * cards-ic27.js does): Devotion, Pounce. The bases that reprint JTL's (Shield Generator Complex, Theed Palace, Mos
+ * Eisley) have no text.
  *
  * Engine pieces this set brings (core.js / rules.js), for every later set:
  *   Weakness tokens    HMW_T02, a token upgrade kept as c.wk: -1/-1 each (core.js giveWeak; upgradesOn k 'wk');
@@ -28,6 +29,11 @@
  *   dmgPlus            "a friendly ability may deal that much damage plus 1 instead" (Ty Yorrick: core.js damage)
  *   unitsReady(s, p)   friendly units (tokens too) enter play ready (Ritual Dragon)
  */
+import { A } from './cards.js';
 import './cards-hmw-1.js';
 import './cards-hmw-2.js';
 import './cards-hmw-3.js';
+
+const REPRINTS = { HMW_096: 'SOR_070', HMW_239: 'LOF_224' };
+for (const [id, old] of Object.entries(REPRINTS)) if (A[old]) A[id] = A[old];
+export { REPRINTS };

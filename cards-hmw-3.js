@@ -252,8 +252,7 @@ A.HMW_236 = { played: c => { const it = pickUpgrade(c.p, 'You may return an upgr
 E('HMW_237', c => { beasts(c.p, 1); const q = pickOpp(c, 'Which opponent creates a Beast token?'); const [b] = beasts(q, 1); if (b !== undefined) giveWeak(b); });
 // Exploit Confidence
 E('HMW_238', c => { const t = pick(c, 'Return a non-leader unit with 6 or more power to its owner\'s hand', all().filter(u => nonLeader(u) && power(u) >= 6), { hint: 'foe' }); if (t !== null) bounce(t); });
-// Pounce
-E('HMW_239', c => { attackWith(c.p, { filter: u => hasTrait(u, 'Creature'), p: 4, prompt: 'Attack with a Creature unit (+4/+0 for this attack)' }); });
+// Pounce: a reprint of LOF_224 (cards-hmw.js REPRINTS)
 // Sandstorm
 A.HMW_240 = { costSelf: (u, p) => (baseHas(p, 'Tatooine') ? -1 : 0), event: c => {
   const v = choose(c.p, 'Choose an arena', [['ground', 'The ground arena'], ['space', 'The space arena']]).slice(1);
