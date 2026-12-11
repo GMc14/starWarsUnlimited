@@ -41,3 +41,14 @@ test('Pack Guardian: Sentinel only while ready; Landing Pad gives friendly space
   enter(st);
   assert.equal(power(tie), p0 + 1);
 });
+test('Tech: dealt damage he does not survive, his ability does not trigger', () => {
+  const st = table({ 0: { ground: ['HMW_093'] }, 1: { ground: ['HMW_211'] } });
+  attack(st, 'Coastal Catamarans', 'Tech');
+  assert.ok(!U(st, 1).includes('Tech'));
+  assert.ok(!st.g.ask || !/exhaust a unit/.test(st.g.ask.prompt));
+});
+test('The Chieftain: a defending Tusken unit gets +1/+0 for each Raid it has, gained Raid too (the Chieftain\'s own)', () => {
+  const st = table({ 0: { ground: ['Wampa'] }, 1: { ground: ['HMW_212', 'HMW_224'] } });
+  attack(st, 'Wampa', 'The Chieftain');
+  assert.equal(dmg(st, 'Wampa', 0), 3);   // 2 power + Raid 1 (one other friendly Tusken)
+});

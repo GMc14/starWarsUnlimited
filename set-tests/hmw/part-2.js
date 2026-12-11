@@ -59,6 +59,21 @@ test('Sando Aqua Monster may choose itself among the ground units it defeats', (
   play(st, 'Sando Aqua Monster');
   assert.ok(st.g.ask.opts.some(o => o.label === 'Sando Aqua Monster'));
 });
+test('Rex: a unit with no abilities gets +1/+1, until it gains a keyword (Military Academy: Overwhelm)', () => {
+  const st = table({ 0: { ground: ['HMW_141', 'HMW_093'], hand: ['HMW_112'] }, 1: {} });
+  enter(st);
+  const cat = uid(st, 'Coastal Catamarans', 0);
+  assert.equal(power(cat), 9);
+  play(st, 'Military Academy', { to: P(0).base });
+  enter(st);
+  assert.equal(power(cat), 8);
+});
+test('Arena Acklay: dealt damage it does not survive, no damage to enemy bases', () => {
+  const st = table({ 0: { ground: ['HMW_093'] }, 1: { ground: ['HMW_156'] } });
+  attack(st, 'Coastal Catamarans', 'Arena Acklay');
+  enter(st);
+  assert.equal(baseDmg(0), 0);
+});
 test('Chief Chirpa gets +1/+0 for each other friendly Ewok', () => {
   const st = table({ 0: { ground: ['HMW_164', 'HMW_116', 'HMW_163'] }, 1: {} });
   enter(st);

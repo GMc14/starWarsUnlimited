@@ -158,16 +158,22 @@ A.HMW_208 = { entersReady: () => G().round === 1 };
 A.HMW_209 = { attack: c => { if (P(c.p).res.some(r => card(r).x) && yn(c.p, 'Corona Squadron X-Wing: ready a resource?', { src: c.me })) readyResOf(c, 1); } };
 // Sol, Compassionate Guardian (Shielded: from the card data)
 A.HMW_210 = { attack: c => { kwFx(c.me, { sentinel: true }); say(`${nameOf(c.me)} gains Sentinel for this phase`); } };
-// Tech, I Thought it Was Obvious
-A.HMW_211 = { when: [{ ev: 'unitDamaged', if: c => c.ev.u === c.me && c.ev.n > 0 && isUnit(c.me), run: c => { const t = pick(c, 'You may exhaust a unit', all(), { may: true, hint: 'foe' }); if (t !== null) { exhaust(t); say(`${nameOf(t)} is exhausted`); } } }] };
-// The Chieftain, Here Since the Oceans Dried
+// Tech, I Thought it Was Obvious: "dealt damage and survives" (unitDamaged comes before the defeat check)
+A.HMW_211 = { when: [{ ev: 'unitDamaged', if: c => c.ev.u === c.me && c.ev.n > 0 && isUnit(c.me) && remaining(c.me) > 0, run: c => { const t = pick(c, 'You may exhaust a unit', all(), { may: true, hint: 'foe' }); if (t !== null) { exhaust(t); say(`${nameOf(t)} is exhausted`); } } }] };
+// The Chieftain, Here Since the Oceans Dried: a defending Tusken unit's whole Raid, gained too (itself included, as
+// Forceteki counts it); chiefIn keeps the defender's own bonus out while its Raid is read
+let chiefIn = false;
 A.HMW_212 = { stat: (s, u) => {
   const p = ctrlOf(s);
-  if (u === s) return { kw: { raid: units(p).filter(x => x !== s && hasTrait(x, 'Tusken')).length } };
+  const own = u === s ? units(p).filter(x => x !== s && hasTrait(x, 'Tusken')).length : 0;
   const a = atkNow();
-  return a && ctrlOf(u) === p && hasTrait(u, 'Tusken') && (a.t === u || a.t2 === u) && (kwOf0raid(u) > 0) ? { p: kwOf0raid(u) } : null;
+  let n = 0;
+  if (!chiefIn && a && ctrlOf(u) === p && hasTrait(u, 'Tusken') && (a.t === u || a.t2 === u)) {
+    chiefIn = true;
+    try { n = kwOf(u).raid || 0; } finally { chiefIn = false; }
+  }
+  return own || n ? { ...(own ? { kw: { raid: own } } : {}), ...(n ? { p: n } : {}) } : null;
 } };
-const kwOf0raid = u => { const k = (data(u).text || '').match(/^Raid (\d+)/); return k ? Number(k[1]) : 0; };
 // Phee Genoa, Liberator of Ancient Wonders (Hidden: from the card data)
 A.HMW_214 = { when: [{ ev: 'leaderDeployed', if: c => ctrlOf(c.ev.u) !== c.p && !c.ev.pilot && isUnit(c.ev.u), run: c => {
   const q = ctrlOf(c.ev.u);
@@ -221,6 +227,7 @@ const bobaGive = c => { kwFx(c.ev.u, { raid: 1, saboteur: true }); say(`${nameOf
 A.HMW_225 = { when: [
   { ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'unit' && isUnit(c.ev.u) && kwOf(c.ev.u).ambush, run: bobaGive },
   { ev: 'created', if: c => c.ev.p === c.p && isUnit(c.ev.u) && kwOf(c.ev.u).ambush, run: bobaGive },
+  { ev: 'entered', if: c => c.ev.p === c.p && isUnit(c.ev.u) && kwOf(c.ev.u).ambush, run: bobaGive },   // rescued, ejected (core.js)
 ] };
 // Lakeside Shaaks
 A.HMW_228 = { played: c => { if (P(c.p).res.some(r => card(r).x)) readyResOf(c, 1); } };
