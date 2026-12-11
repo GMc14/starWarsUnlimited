@@ -3,7 +3,7 @@
  * Run with `npm test` (node rules-test.js && node render-test.js).
  */
 import assert from 'node:assert/strict';
-import game, { newPh, legalOf, secrets } from './rules.js';
+import game, { newPh, legalOf, secrets, aspectPenalty } from './rules.js';
 import { newMatch, apply, replay, botAction, canUndo, check } from '../common/board/engine.js';
 import { knownAt } from '../common/lib/known.js';
 import { enter, card, P, units, power, remaining, maxHp, kwOf, baseLeft, newCard, CARDS, nameOf } from './core.js';
@@ -601,6 +601,197 @@ test('bot matches: every deck pairing finishes; replaying the moves gives the sa
 });
 test('easy bots and random decks finish too', () => {
   for (let s = 0; s < 6; s++) botGame(SAMPLE_KEYS[s % 5], SAMPLE_KEYS[(s + 2) % 5], 500 + s, ['easy', 'medium']);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Twin Suns (CR 11, 12): three or four players, two leaders, the blast / plan / initiative counters
+// ---------------------------------------------------------------------------------------------
+/** An 80-card singleton deck of written Spark of Rebellion cards (Heroism or Villainy only, never both), two leaders. */
+function tsDeck(hero, k = 0) {
+  const ok = d => ['unit', 'event', 'upgrade'].includes(d.t) && implemented(d.id) && !(d.asp || []).includes(hero ? 'Villainy' : 'Heroism');
+  const seen = new Set(), deck = {};
+  for (const d of Object.values(CARDS).filter(x => x.id.startsWith('SOR_') && ok(x)).sort((a, b) => a.id.localeCompare(b.id))) {
+    const nm = d.n + (d.sub ? `, ${d.sub}` : '');
+    if (seen.has(nm) || Object.keys(deck).length >= 80) continue;
+    seen.add(nm); deck[d.id] = 1;
+  }
+  return hero ? { name: `Heroes ${k}`, leader: 'SOR_005', leader2: 'SOR_009', base: 'SOR_029', deck } : { name: `Villains ${k}`, leader: 'SOR_010', leader2: 'SOR_007', base: 'SOR_023', deck };
+}
+const TS_NAMES = ['Ann', 'Ben', 'Cat', 'Dan'];
+/** A Twin Suns match of n players through setup: seat 0 takes the initiative, nobody mulligans, round 1 begins. */
+function tsGame(n, seed = 7, o = {}) {
+  const options = { ...(o.plain ? {} : { format: 'twinSuns' }) };
+  for (let p = 0; p < n; p++) options[`deck${p}`] = encodeDeck(tsDeck(p % 2 === 0, p));
+  const st = newMatch(game, { seats: TS_NAMES.slice(0, n).map(name => ({ name })), seed, options });
+  go(st, { t: 'ans', seat: st.g.ask.seat, v: 's0' });
+  while (st.g.step === 'mull') go(st, { t: 'mull', seat: game.toMove(st), yes: false });
+  while (st.g.step === 'res') { const p = game.toMove(st)[0]; go(st, { t: 'res', seat: p, card: st.g.p[p].hand[0] }); }
+  return st;
+}
+/** Put a card into play for seat p in a real match (ready, as if it had been there since round 0). */
+function put(st, p, name, zone = 'ground') { enter(st); const u = newCard(id(name), p); st.g.c[u].z = zone; st.g.c[u].ent = 0; st.g.p[p][zone].push(u); return u; }
+const baseOf = (st, p) => st.g.c[st.g.p[p].base];
+
+test('Twin Suns setup: three players, two leaders each below the base, six cards, mulligans and resources clockwise from the initiative', () => {
+  const st = newMatch(game, { seats: TS_NAMES.slice(0, 3).map(name => ({ name })), seed: 4, options: { format: 'twinSuns', deck0: encodeDeck(tsDeck(true)), deck1: encodeDeck(tsDeck(false)), deck2: encodeDeck(tsDeck(true, 2)) } });
+  assert.equal(st.g.ask.opts.length, 3, 'the chosen player picks any of the three to take the initiative');
+  go(st, { t: 'ans', seat: st.g.ask.seat, v: 's1' });
+  assert.equal(st.g.init, 1);
+  for (const p of [0, 1, 2]) { assert.equal(st.g.p[p].hand.length, 6); assert.equal(card(st.g.p[p].lead).z, 'lead'); assert.equal(card(st.g.p[p].lead2).z, 'lead'); }
+  assert.equal(nameOf(st.g.p[1].lead2), 'Grand Moff Tarkin');
+  const order = [];
+  while (st.g.step === 'mull') { const p = game.toMove(st); order.push(p); go(st, { t: 'mull', seat: p, yes: false }); }
+  assert.deepEqual(order, [1, 2, 0]);
+  while (st.g.step === 'res') { const p = game.toMove(st)[0]; go(st, { t: 'res', seat: p, card: st.g.p[p].hand[0] }); }
+  assert.equal(st.g.round, 1); assert.equal(st.g.act, 1);
+  assert.deepEqual([st.g.blast, st.g.plan, st.g.claimed], [-1, -1, 0], 'all three counters are available');
+});
+
+test('Twin Suns turn order and counters: no pass while a counter is left; blast, plan and initiative; the phase ends when the last is taken (3 players)', () => {
+  const st = tsGame(3);
+  assert.equal(st.g.act, 0);
+  const legal = legalOf(st, 0);
+  assert.ok(!legal.some(a => a.t === 'pass' || a.t === 'init'), 'no pass and no plain initiative while counters are available');
+  assert.deepEqual(legal.filter(a => a.t === 'counter').map(a => a.c), ['init', 'blast', 'plan']);
+  go(st, { t: 'counter', seat: 0, c: 'blast' });
+  assert.deepEqual([0, 1, 2].map(p => baseOf(st, p).d), [0, 1, 1], 'the blast counter: 1 damage to each opponent\'s base');
+  assert.equal(st.g.act, 1, 'clockwise: the next player acts');
+  const hand = st.g.p[1].hand.length, deck = st.g.p[1].deck.length;
+  go(st, { t: 'counter', seat: 1, c: 'plan' });
+  assert.match(ask(st), /bottom of your deck/);
+  const drawn = st.g.p[1].hand[st.g.p[1].hand.length - 1];
+  ans(st, `c${drawn}`);
+  assert.equal(st.g.p[1].hand.length, hand, 'plan: draw 1, then put 1 on the bottom (the card just drawn may go)');
+  assert.equal(st.g.p[1].deck[0], drawn); assert.equal(st.g.p[1].deck.length, deck);
+  assert.equal(st.g.act, 2);
+  assert.deepEqual(legalOf(st, 2).filter(a => a.t === 'counter').map(a => a.c), ['init']);
+  go(st, { t: 'counter', seat: 2, c: 'init' });
+  assert.equal(st.g.phase, 'regroup', 'the third player takes the last counter: the phase ends');
+  assert.equal(st.g.init, 2);
+  assert.deepEqual([st.g.blast, st.g.plan], [-1, -1], 'blast and plan go back to the middle at the start of the regroup phase');
+  assert.equal(game.toMove(st), 2, 'regroup: resources from the initiative player, clockwise');
+  for (const p of [2, 0, 1]) { assert.equal(game.toMove(st), p); go(st, { t: 'res', seat: p }); }
+  assert.equal(st.g.round, 2); assert.equal(st.g.act, 2);
+});
+
+test('Twin Suns, 4 players: a player who took a counter passes from then on; the last player acts until they pass', () => {
+  const st = tsGame(4);
+  go(st, { t: 'counter', seat: 0, c: 'init' });
+  go(st, { t: 'counter', seat: 1, c: 'blast' });
+  go(st, { t: 'counter', seat: 2, c: 'plan' }); if (st.g.ask) ans(st, st.g.ask.opts[0].v);
+  assert.equal(st.g.act, 3);
+  assert.deepEqual(legalOf(st, 3).filter(a => a.t === 'counter' || a.t === 'pass').map(a => a.t), ['pass'], 'no counter left: pass is allowed');
+  const u = put(st, 3, 'Battlefield Marine');
+  go(st, { t: 'attack', seat: 3, unit: u, target: 'b1' });
+  assert.equal(st.g.act, 3, 'the others took counters: the last player acts again');
+  go(st, { t: 'pass', seat: 3 });
+  assert.equal(st.g.phase, 'regroup');
+});
+
+test('three players, plain rules: the initiative counts as a pass; the phase ends once every player has passed in a row', () => {
+  const st = tsGame(3, 9, { plain: true });
+  assert.ok(!st.g.ts);
+  assert.ok(legalOf(st, 0).some(a => a.t === 'pass') && legalOf(st, 0).some(a => a.t === 'init'));
+  go(st, { t: 'pass', seat: 0 });
+  go(st, { t: 'init', seat: 1 });
+  assert.equal(st.g.act, 2);
+  const u = put(st, 2, 'Battlefield Marine');
+  go(st, { t: 'attack', seat: 2, unit: u, target: 'b0' });
+  assert.equal(st.g.act, 0, 'an action starts the run of passes again; seat 1 took the initiative and is skipped');
+  go(st, { t: 'pass', seat: 0 });
+  assert.equal(st.g.phase, 'action');
+  go(st, { t: 'pass', seat: 2 });
+  assert.equal(st.g.phase, 'regroup'); assert.equal(st.g.init, 1);
+});
+
+test('Twin Suns attacks: any opponent\'s units or base; a Sentinel guards only its own controller', () => {
+  const st = tsGame(3);
+  const sentinel = Object.values(CARDS).find(d => d.id.startsWith('SOR_') && d.t === 'unit' && (d.ar || [])[0] === 'ground' && /^Sentinel\b/.test(d.text || '')).n;
+  const u = put(st, 0, 'Battlefield Marine');
+  const s = put(st, 1, sentinel);
+  const v = put(st, 2, 'Battlefield Marine');
+  const ts = legalOf(st, 0).filter(a => a.t === 'attack' && a.unit === u).map(a => a.target);
+  assert.deepEqual(ts.sort(), [String(s), String(v), 'b2'].sort(), 'seat 1\'s Sentinel guards seat 1 only');
+  go(st, { t: 'attack', seat: 0, unit: u, target: 'b2' });
+  assert.equal(baseOf(st, 2).d, 3); assert.equal(baseOf(st, 1).d, 0);
+});
+
+test('Twin Suns game end: a destroyed base eliminates its player, the eliminator heals 5, the game ends with the phase, most HP wins', () => {
+  const st = tsGame(3);
+  const u = put(st, 0, 'Battlefield Marine');
+  put(st, 2, 'Battlefield Marine', 'ground');
+  baseOf(st, 0).d = 12;
+  const hp2 = CARDS[baseOf(st, 2).id].hp;
+  baseOf(st, 2).d = hp2 - 2;
+  go(st, { t: 'attack', seat: 0, unit: u, target: 'b2' });
+  assert.equal(st.g.out[2], 1, 'seat 2 is eliminated');
+  assert.equal(st.g.p[2].ground.length, 0, 'their cards leave play');
+  assert.equal(baseOf(st, 0).d, 7, 'the player who eliminated them heals 5');
+  assert.ok(!st.over, 'the game goes on to the end of the phase');
+  assert.equal(st.g.act, 1);
+  assert.ok(!legalOf(st, 1).some(a => a.t === 'attack' && a.target === 'b2'), 'an eliminated player can\'t be attacked');
+  const d2 = baseOf(st, 2).d;
+  go(st, { t: 'counter', seat: 1, c: 'blast' });
+  assert.equal(baseOf(st, 2).d, d2, 'or damaged');
+  assert.equal(st.g.act, 0);
+  go(st, { t: 'counter', seat: 0, c: 'plan' }); if (st.g.ask) ans(st, st.g.ask.opts[0].v);
+  // both players left have taken a counter: the action phase ends, and the game with it
+  assert.ok(st.over);
+  const left = p => CARDS[baseOf(st, p).id].hp - baseOf(st, p).d;
+  const w = left(0) === left(1) ? [0, 1] : [left(0) > left(1) ? 0 : 1];
+  assert.deepEqual(game.outcome(st).winners, w, 'the most HP left on their base wins');
+});
+
+test('Twin Suns deck rules: two different leaders (not Heroism and Villainy), one base, 80 cards, one copy of each', () => {
+  const d = tsDeck(true);
+  assert.deepEqual(deckProblems(d, { format: 'twinSuns' }), []);
+  assert.match(deckProblems(d).join(' '), /Only a Twin Suns deck/);
+  assert.deepEqual(decodeDeck(encodeDeck(d)), d, 'the second leader survives the lobby value');
+  const { leader2, ...one } = d;
+  assert.match(deckProblems(one, { format: 'twinSuns' }).join(' '), /second leader/);
+  assert.match(deckProblems({ ...d, leader2: 'SOR_010' }, { format: 'twinSuns' }).join(' '), /Heroism and the Villainy/);
+  assert.match(deckProblems({ ...d, leader2: d.leader }, { format: 'twinSuns' }).join(' '), /different cards/);
+  const first = Object.keys(d.deck)[0];
+  assert.match(deckProblems({ ...d, deck: { ...d.deck, [first]: 2 } }, { format: 'twinSuns' }).join(' '), /at most 1/);
+  const short = Object.fromEntries(Object.entries(d.deck).slice(0, 79));
+  assert.match(deckProblems({ ...d, deck: short }, { format: 'twinSuns' }).join(' '), /at least 80/);
+});
+
+test('Twin Suns: both leaders give their aspects; each deploys on its own', () => {
+  const st = tsGame(3);
+  enter(st);
+  const g = st.g;
+  // Luke (Vigilance, Heroism) and Leia (Command, Heroism): a Command card has no aspect penalty
+  const cmd = Object.values(CARDS).find(d => d.id.startsWith('SOR_') && d.t === 'unit' && (d.asp || []).length === 1 && d.asp[0] === 'Command');
+  const h = newCard(cmd.id, 0); g.c[h].z = 'hand'; g.p[0].hand.push(h);
+  assert.equal(aspectPenalty(0, h), 0);
+  for (let k = 0; k < 6; k++) { const r = newCard(FILLER, 0); g.c[r].z = 'res'; g.p[0].res.push(r); }
+  const deploys = legalOf(st, 0).filter(a => a.t === 'ability' && /:e$/.test(a.id));
+  assert.equal(deploys.length, 2, 'two leaders, two epic actions');
+  go(st, deploys.find(a => Number(a.id.split(':')[0]) === g.p[0].lead2));
+  assert.equal(st.g.p[0].lead2, undefined); assert.equal(card(st.g.p[0].ldr2).dep, 1);
+  assert.notEqual(st.g.p[0].lead, undefined, 'the other leader stays in the base zone');
+});
+
+/** A headless match between medium bots: n players, Twin Suns unless plain. */
+function tsBotGame(n, seed, o = {}) {
+  const options = { ...(o.plain ? {} : { format: 'twinSuns' }) };
+  for (let p = 0; p < n; p++) options[`deck${p}`] = encodeDeck(tsDeck(p % 2 === 0, p));
+  const st = newMatch(game, { seats: TS_NAMES.slice(0, n).map(name => ({ name, isBot: true, level: 'medium' })), seed, options });
+  let k = 0;
+  while (!st.over && k < 8000) {
+    const mv = game.toMove(st); const seat = Array.isArray(mv) ? mv[0] : mv;
+    const a = botAction(game, st, seat, (...m) => { throw new Error(m.join(' ')); });
+    assert.ok(a, `no move at ply ${st.ply}`);
+    go(st, a); k++;
+  }
+  assert.ok(st.over, `${n} players (seed ${seed}) did not finish`);
+  return st;
+}
+test('Twin Suns: 3- and 4-player games between bots finish ("an opponent" is the next opponent for now)', () => {
+  for (let s = 0; s < 3; s++) { const st = tsBotGame(3, 900 + s); assert.ok(game.outcome(st).winners.length >= 1); }
+  for (let s = 0; s < 3; s++) { const st = tsBotGame(4, 950 + s); assert.ok(game.outcome(st).winners.length >= 1); }
+  tsBotGame(3, 990, { plain: true });
 });
 
 done();

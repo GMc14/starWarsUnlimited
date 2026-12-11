@@ -15,6 +15,24 @@ damage, `cards.js` for abilities); tests are the named cases in `rules-test.js`.
 | Empty deck: 3 damage per card not drawn | `core.js` `draw` | "an empty deck…" |
 | A base at 0 HP loses at once; both at once: a draw (CR 5.6) | `core.js` `checkOver`, `finishGame` | "a base at 0 HP ends the game…" |
 
+## Three or four players and Twin Suns (CR 11, 12)
+
+Two-player games take the old code paths unchanged; every rule below applies only with three or more seats.
+
+| Rule | Code | Test |
+|---|---|---|
+| The chosen player gives the initiative to any player; draw, mulligan and resource clockwise from them (CR 11.2.1) | `exec` `_start`, `mull`, `res`, `order` | "Twin Suns setup…" |
+| Turns go clockwise; the action phase ends once every player has passed in a row; the initiative counts as a pass (CR 11.2.3–4) | `exec` `pass`, `init`, `advance`, `acted` | "three players, plain rules…" |
+| Attack any opponent's units or base; a Sentinel guards only its controller's units and base (CR 11.2.2, 11.4.4) | `attackTargets` (`b<seat>` for a base), `doAttack` | "Twin Suns attacks…" |
+| Elimination: the player's cards leave play (not defeated), others' cards in their area go to their owners' discard piles, captured cards go home, the initiative returns to the middle, their triggers waiting are ignored, their base can't be damaged or healed (CR 11.3) | `core.js` `eliminate`, `checkOver`, `emitItems`, `damageBase`, `healBase` | "Twin Suns game end…" |
+| Two leaders below the base, leader side up; both give their aspects; each exhausts, deploys and is defeated on its own (CR 12.3, 12.4.1A) | `makeDeck`, `aspectPenalty`, `listAbilities`, `core.js` `leadersHome`, `leaderHome` | "Twin Suns: both leaders…" |
+| Take an available counter instead of the initiative, once a round; blast: 1 damage to each opponent's base; plan: draw 1, then 1 from the hand to the bottom of the deck; blast and plan back at the start of the regroup phase (CR 12.5) | `exec` `counter`, `availableCounters`, `startRegroup` | "Twin Suns turn order and counters…" |
+| No pass while a counter is left; after taking one, a player passes every turn; with four, the last player acts until they pass (CR 12.6.1) | `legalActions`, `advance` | "Twin Suns, 4 players…" |
+| Eliminating a player heals 5 from your base, not when they eliminated themself (CR 12.6.2) | `core.js` `eliminate` (`g.lastHit`) | "Twin Suns game end…" |
+| The game ends with the phase in which a player was eliminated, "this phase" effects expiring first; the most HP left wins, ties share (CR 12.7) | `endAction`, `endRegroup`, `finishGame`, `outcome` | "Twin Suns game end…" |
+| Deck: 2 different leaders not Heroism and Villainy together, 1 base, 80+ other cards, one copy of each (CR 12.2) | `data.js` `deckProblems(deck, { format: 'twinSuns' })` | "Twin Suns deck rules…" |
+| Starting hand and base HP: CR 12 changes neither (6 cards, the printed HP) | `startHand` | "Twin Suns setup…" |
+
 ## Costs (CR 8.1)
 
 | Rule | Code | Test |

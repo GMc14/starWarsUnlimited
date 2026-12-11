@@ -27,6 +27,7 @@ import {
   moveTo, draw, topCards, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal, giveExp, exhaust, ready,
   defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, seatName, GRANTS, REG, isToken,
   actor, capture, rescue, capturedBy, disclose, reveal, spies, discardMany, printedPlot, abilLost,
+  leadersHome, players,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, upgradeHosts, canPlot, playWithPlot, canPayN, pay, canPay } from './rules.js';
 import { A, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, playFromHand, pickUpgrade, nameACard, controls } from './cards.js';
@@ -536,7 +537,7 @@ A.SEC_186 = { played: c => {
   if (d !== null) discardMany(q, [d]);
 } };
 A.SEC_187 = { defend: c => { if (isUnit(c.me) && ground(c.me)) bounce(c.me); } };
-A.SEC_188 = { attack: c => { const ls = [0, 1].map(q => P(q).lead).filter(u => u !== undefined && card(u).x); const t = pick(c, 'You may ready a non-unit leader', ls, { may: true, hint: 'ally' }); if (t !== null) { ready(t); say(`${nameOf(t)} readies`); } } };
+A.SEC_188 = { attack: c => { const ls = players().flatMap(leadersHome).filter(u => card(u).x); const t = pick(c, 'You may ready a non-unit leader', ls, { may: true, hint: 'ally' }); if (t !== null) { ready(t); say(`${nameOf(t)} readies`); } } };
 A.SEC_189 = { played: c => { const t = pick(c, 'You may exhaust a unit', all(), { may: true, hint: 'foe' }); if (t !== null) exhaust(t); } };
 A.SEC_190 = { attack: c => { if (disc(c, ['Cunning', 'Cunning', 'Villainy'])) readyResN(c.p, 2); } };
 A.SEC_191 = { played: c => spy(c, 2) };

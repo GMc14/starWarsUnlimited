@@ -5,25 +5,38 @@ with the simplifications, scope and bot decisions. Written by `node guesses.mjs`
 page's `<!?>` tag shows the same list); do not edit by hand. To settle one: check the card's SWU-DB page (text and
 rulings) and the Comprehensive Rules, change the code if needed, and take the entry out of `GUESSES`.
 
-## Rules and scope (3)
+## Rules and scope (6)
 
-1. **Premier only**: two players, Premier rules; Twin Suns (three or more players) is not here yet (a ticket in the game's Linear project).
-   Look up: CR 12 "Twin Suns".
-   Forceteki: is two-player too ("TODO TWIN SUNS" in Game.ts): a scope decision ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
-2. **Cards you look at**: a card an ability lets you look at in your own deck (Thrawn, a search) stays listed under "You looked at" in your hidden panel until the round ends; cards seen in the other hand stay face up there while they stay in it.
+1. **Twin Suns: "an opponent"**: the engine plays three or four players and Twin Suns (CR 11, 12), but the lobby still seats two; with more players, a card that says "an opponent" or "the opponent" (and a Bounty's collector) uses the next opponent clockwise instead of asking which, and "each opponent" the same one, until the cards are rewritten for it (a ticket in the game's Linear project).
+   Look up: CR 11.4.2 (the player who played or controls the card chooses which opponent).
+   Forceteki: is two-player only ("TODO TWIN SUNS" in Game.ts): nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
+2. **Twin Suns: one player left**: when every player but one (or every player) is eliminated, the game ends at once rather than at the end of the phase: nobody is left to play the phase out.
+   Look up: CR 12.7.1 (the game ends once the current phase ends).
+   Forceteki: is two-player only: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
+3. **Twin Suns: who eliminated a player**: the player who heals 5 is the one who last dealt damage to the eliminated player's base, through combat or a card ability; damage for drawing from an empty deck has no dealer, and nobody heals.
+   Look up: CR 12.6.2 ("such as by being the last player to damage the eliminated player's base").
+   Forceteki: is two-player only: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
+4. **Twin Suns: the initiative after its holder is eliminated**: the counter goes back to the middle, available; if nobody takes it before the round ends, the next player clockwise from the eliminated one starts the next round.
+   Look up: CR 11.3.4, 11.2.3.
+   Forceteki: is two-player only: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
+5. **Cards you look at**: a card an ability lets you look at in your own deck (Thrawn, a search) stays listed under "You looked at" in your hidden panel until the round ends; cards seen in the other hand stay face up there while they stay in it.
    Look up: nothing: a reminder on the page, not a rule.
    Forceteki: shows the hand once and keeps no list: this reminder is the page's own ([cards/01_SOR/units/ViperProbeDroid.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/cards/01_SOR/units/ViperProbeDroid.ts)).
-3. **Bots**: the medium bot plays by rules of thumb (keep the hand, play the most expensive card it can, deploy its leader at once, attack what it can defeat, else the base); the easy bot answers at random. No tuning.
+6. **Bots**: the medium bot plays by rules of thumb (keep the hand, play the most expensive card it can, deploy its leader at once, attack what it can defeat, else the base); the easy bot answers at random. No tuning.
    Look up: nothing: bot behaviour, not a rule.
    Forceteki: has no bots to compare with ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
 
-## Cards (2)
+## Cards (3)
 
-1. **Chancellor Palpatine // Darth Sidious: each side's traits**: the card data lists both sides' traits together (Force, Separatist, Sith, Republic, Official); here the Palpatine side is Republic, Official and the Sidious side Force, Separatist, Sith, as the printed sides show.
+1. **Twin Suns: "you lose the game" / "you win the game"**: with three or more players, Final Showdown's player is eliminated at the start of the regroup phase (the rest play on), and Confidence in Victory's player wins the game outright.
+   Look up: CR 11.3 (player elimination); the cards' rulings.
+   Cards: [Final Showdown](https://swudb.com/card/SHD/208), [Confidence in Victory](https://swudb.com/card/SEC/145).
+   Forceteki: is two-player only: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
+2. **Chancellor Palpatine // Darth Sidious: each side's traits**: the card data lists both sides' traits together (Force, Separatist, Sith, Republic, Official); here the Palpatine side is Republic, Official and the Sidious side Force, Separatist, Sith, as the printed sides show.
    Look up: the printed card, both faces.
    Cards: [Chancellor Palpatine // Darth Sidious](https://swudb.com/card/TWI/017).
    Forceteki: Forceteki keeps a trait list per side (getPrintedTraits: printedTraits or backsidePrintedTraits), from card data this version does not have; which trait sits on which side is read from the faces' names ([core/card/DoubleSidedLeaderCard.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/card/DoubleSidedLeaderCard.ts)).
-2. **"When you use the Force" triggers**: they resolve at once, inside the ability that used the Force (Yoda, The Father, Avar Kriss's count), as this engine resolves every trigger; the rules wait until that ability has resolved.
+3. **"When you use the Force" triggers**: they resolve at once, inside the ability that used the Force (Yoda, The Father, Avar Kriss's count), as this engine resolves every trigger; the rules wait until that ability has resolved.
    Look up: CR 7.6 (when triggered abilities resolve).
    Cards: [Yoda](https://swudb.com/card/LOF/101), [The Father](https://swudb.com/card/LOF/260).
    Forceteki: emits onForceUsed as an event of the ability's own window ([gameSystems/UseTheForceSystem.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/gameSystems/UseTheForceSystem.ts)).

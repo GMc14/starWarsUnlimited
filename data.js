@@ -36,21 +36,22 @@ export const deckName = v => (DECKS[v] ? NAMES[v][0] : (decodeDeck(v) || {}).nam
 /** A built deck as a lobby option value (plain characters only, so it survives the Realtime Database). */
 export function encodeDeck(dk) {
   const counts = Object.entries(dk.deck).map(([id, k]) => (k > 1 ? `${id}x${k}` : id)).join('.');
-  return ['deck', encodeURIComponent(dk.name || 'My deck').replace(/[~.]/g, s => (s === '~' ? '%7E' : '%2E')), dk.leader, dk.base, counts].join('~');
+  // a Twin Suns deck's second leader goes last, so a one-leader deck reads as it always did
+  return ['deck', encodeURIComponent(dk.name || 'My deck').replace(/[~.]/g, s => (s === '~' ? '%7E' : '%2E')), dk.leader, dk.base, counts, ...(dk.leader2 ? [dk.leader2] : [])].join('~');
 }
 /** The deck an option value holds, or null. */
 export function decodeDeck(v) {
   if (typeof v !== 'string' || !v.startsWith('deck~')) return null;
-  const [, name, leader, base, list] = v.split('~');
+  const [, name, leader, base, list, leader2] = v.split('~');
   const deck = {};
   for (const x of (list || '').split('.').filter(Boolean)) { const [id, k] = x.split('x'); deck[id] = (deck[id] || 0) + (Number(k) || 1); }
-  try { return { name: decodeURIComponent(name), leader, base, deck }; } catch { return null; }
+  try { return { name: decodeURIComponent(name), leader, base, deck, ...(leader2 ? { leader2 } : {}) }; } catch { return null; }
 }
 /** { leader, base, deck: { id: count } } for a lobby value: a starter or sample key, or an encoded deck. */
-export function deckFor(v) {
+export function deckFor(v, o = {}) {
   if (DECKS[v]) return DECKS[v];
   const d = decodeDeck(v);
-  if (d && !deckProblems(d).length) return d;
+  if (d && !deckProblems(d, o).length) return d;
   return DECKS.luke;
 }
 
@@ -67,12 +68,28 @@ export function parseSwuDb(text) {
 
 /** Is a card's ability written in cards.js (or has it none but keywords)? */
 export const implemented = id => { const d = CARDS[id]; return !!d && (!!REG.abil[id] || !d.text || KW_ONLY.test(d.text.trim())); };
-/** What is wrong with a deck for this version (an empty list: it can be played). */
-export function deckProblems(dk) {
+/**
+ * What is wrong with a deck for this version (an empty list: it can be played). o.format 'twinSuns' (CR 12.2): exactly 2
+ * different leaders whose leader sides are not Heroism and Villainy together, 1 base, at least 80 other cards, and one
+ * copy of each card.
+ */
+export function deckProblems(dk, o = {}) {
   const out = [];
+  const ts = o.format === 'twinSuns';
   const L = CARDS[dk.leader], B = CARDS[dk.base];
   if (!L || L.t !== 'leader') out.push(`The leader (${dk.leader}) is not a leader in this version.`);
   if (!B || B.t !== 'base') out.push(`The base (${dk.base}) is not a base in this version.`);
+  if (ts) {
+    const L2 = CARDS[dk.leader2];
+    const full = d => d.n + (d.sub ? `, ${d.sub}` : '');
+    if (!dk.leader2) out.push('A Twin Suns deck needs a second leader.');
+    else if (!L2 || L2.t !== 'leader') out.push(`The second leader (${dk.leader2}) is not a leader in this version.`);
+    else if (L && L.t === 'leader') {
+      if (full(L) === full(L2)) out.push(`The two leaders are both ${full(L)}: they must be different cards.`);
+      const asp = [...(L.asp || []), ...(L2.asp || [])];
+      if (asp.includes('Heroism') && asp.includes('Villainy')) out.push('The two leaders cannot have both the Heroism and the Villainy aspect.');
+    }
+  } else if (dk.leader2) out.push('Only a Twin Suns deck has a second leader.');
   let total = 0; const byName = new Map(); const missing = [];
   for (const [id, k] of Object.entries(dk.deck || {})) {
     const d = CARDS[id];
@@ -85,10 +102,10 @@ export function deckProblems(dk) {
   }
   if (missing.length) out.push(`Not in this version yet (later sets come as lobby options): ${missing.join(', ')}.`);
   // "Your minimum deck size is increased by 10 cards" (Data Vault) and the like: the base's REG entry minDeck
-  const min = 50 + (((B && REG.abil[dk.base]) || {}).minDeck || 0);
+  const min = (ts ? 80 : 50) + (((B && REG.abil[dk.base]) || {}).minDeck || 0);
   if (total < min) out.push(`The deck has ${total} cards; it needs at least ${min}.`);
-  // "A deck can have up to 15 copies of this card" (Swarming Vulture Droid): REG copies
-  const most = nm => { const d = Object.values(CARDS).find(x => x.n + (x.sub ? `, ${x.sub}` : '') === nm && REG.abil[x.id] && REG.abil[x.id].copies); return d ? REG.abil[d.id].copies : 3; };
+  // "A deck can have up to 15 copies of this card" (Swarming Vulture Droid): REG copies; Twin Suns: one of each (CR 12.2.2)
+  const most = nm => { const d = Object.values(CARDS).find(x => x.n + (x.sub ? `, ${x.sub}` : '') === nm && REG.abil[x.id] && REG.abil[x.id].copies); return d ? REG.abil[d.id].copies : ts ? 1 : 3; };
   for (const [nm, k] of byName) if (k > most(nm)) out.push(`${k} copies of ${nm}: at most ${most(nm)}.`);
   return out;
 }
@@ -98,7 +115,11 @@ export function deckProblems(dk) {
  * teki: Forceteki's code for the question (github.com/SWU-Karabast/forceteki, under server/game/).
  */
 export const GUESSES = [
-  { what: 'Premier only', why: 'two players, Premier rules; Twin Suns (three or more players) is not here yet (a ticket in the game\'s Linear project)', lookUp: 'CR 12 "Twin Suns"', teki: 'core/Game.ts', checked: 'is two-player too ("TODO TWIN SUNS" in Game.ts): a scope decision' },
+  { what: 'Twin Suns: "an opponent"', why: 'the engine plays three or four players and Twin Suns (CR 11, 12), but the lobby still seats two; with more players, a card that says "an opponent" or "the opponent" (and a Bounty\'s collector) uses the next opponent clockwise instead of asking which, and "each opponent" the same one, until the cards are rewritten for it (a ticket in the game\'s Linear project)', lookUp: 'CR 11.4.2 (the player who played or controls the card chooses which opponent)', teki: 'core/Game.ts', checked: 'is two-player only ("TODO TWIN SUNS" in Game.ts): nothing to compare' },
+  { what: 'Twin Suns: one player left', why: 'when every player but one (or every player) is eliminated, the game ends at once rather than at the end of the phase: nobody is left to play the phase out', lookUp: 'CR 12.7.1 (the game ends once the current phase ends)', teki: 'core/Game.ts', checked: 'is two-player only: nothing to compare' },
+  { what: 'Twin Suns: "you lose the game" / "you win the game"', why: 'with three or more players, Final Showdown\'s player is eliminated at the start of the regroup phase (the rest play on), and Confidence in Victory\'s player wins the game outright', lookUp: 'CR 11.3 (player elimination); the cards\' rulings', cards: ['SHD_208', 'SEC_145'], teki: 'core/Game.ts', checked: 'is two-player only: nothing to compare' },
+  { what: 'Twin Suns: who eliminated a player', why: 'the player who heals 5 is the one who last dealt damage to the eliminated player\'s base, through combat or a card ability; damage for drawing from an empty deck has no dealer, and nobody heals', lookUp: 'CR 12.6.2 ("such as by being the last player to damage the eliminated player\'s base")', teki: 'core/Game.ts', checked: 'is two-player only: nothing to compare' },
+  { what: 'Twin Suns: the initiative after its holder is eliminated', why: 'the counter goes back to the middle, available; if nobody takes it before the round ends, the next player clockwise from the eliminated one starts the next round', lookUp: 'CR 11.3.4, 11.2.3', teki: 'core/Game.ts', checked: 'is two-player only: nothing to compare' },
   { what: 'Cards you look at', why: 'a card an ability lets you look at in your own deck (Thrawn, a search) stays listed under "You looked at" in your hidden panel until the round ends; cards seen in the other hand stay face up there while they stay in it', lookUp: 'nothing: a reminder on the page, not a rule', teki: 'cards/01_SOR/units/ViperProbeDroid.ts', checked: 'shows the hand once and keeps no list: this reminder is the page\'s own' },
   { what: 'Chancellor Palpatine // Darth Sidious: each side\'s traits', cards: ['TWI_017'], why: 'the card data lists both sides\' traits together (Force, Separatist, Sith, Republic, Official); here the Palpatine side is Republic, Official and the Sidious side Force, Separatist, Sith, as the printed sides show', lookUp: 'the printed card, both faces', teki: 'core/card/DoubleSidedLeaderCard.ts', checked: 'Forceteki keeps a trait list per side (getPrintedTraits: printedTraits or backsidePrintedTraits), from card data this version does not have; which trait sits on which side is read from the faces\' names' },
   { what: '"When you use the Force" triggers', why: 'they resolve at once, inside the ability that used the Force (Yoda, The Father, Avar Kriss\'s count), as this engine resolves every trigger; the rules wait until that ability has resolved', lookUp: 'CR 7.6 (when triggered abilities resolve)', teki: 'gameSystems/UseTheForceSystem.ts', checked: 'emits onForceUsed as an event of the ability\'s own window', cards: ['LOF_101', 'LOF_260'] },
