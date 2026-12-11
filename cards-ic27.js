@@ -28,10 +28,10 @@ import {
   G, card, data, nameOf, ctrlOf, ownerOf, other, P, say, isLeader, isUnit, units, hasTrait, hasAspect, costOfCard, power, remaining,
   isDamaged, hasKw, pickUnit, pickMany, yn, choose, pickPlayer, moveTo, draw, topCards, discardTop, discardFromHand, addResource, addFx,
   damage, damageBase, healBase, heal, giveExp, giveShield, exhaust, ready, defeat, bounce, sweep, arenaOf, ph, rnd, seatName, baseLeft,
-  leavePlay, emit, reveal, shuffleDeck, isUpgraded, CARDS,
+  leavePlay, emit, reveal, shuffleDeck, isUpgraded, CARDS, players,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, canPayN, pay } from './rules.js';
-import { A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, bottomRandom, playFromHand, rearrangeTop } from './cards.js';
+import { A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, bottomRandom, playFromHand, rearrangeTop, opps, pickOpp } from './cards.js';
 
 const others = c => mine(c).filter(u => u !== c.me);
 const unitCard = u => data(u).t === 'unit';
@@ -39,9 +39,9 @@ const unitCard = u => data(u).t === 'unit';
 const readyOneRes = q => { const r = P(q).res.find(u => card(u).x); if (r === undefined) return false; ready(r); say(`${seatName(q)} readies a resource`); return true; };
 /** "Ready a resource": Forceteki lets the player choose whose (TargetMode.Player). */
 const readyAResource = (c, may) => {
-  if (![0, 1].some(q => P(q).res.some(u => card(u).x))) return;
+  if (!players().some(q => P(q).res.some(u => card(u).x))) return;
   if (may && !yn(c.p, 'Ready a resource?', { src: c.me })) return;
-  const q = [0, 1].filter(x => P(x).res.some(u => card(u).x));
+  const q = players().filter(x => P(x).res.some(u => card(u).x));
   const who = q.length === 1 ? q[0] : pickPlayer(c.p, 'Ready a resource of which player?');
   if (who !== null) readyOneRes(who);
 };
@@ -419,7 +419,7 @@ A.IC27_102 = { attack: c => {
 A.IC27_103 = { stat: (s, u) => (u === s && isDamaged(s) ? { kw: { raid: 3, saboteur: true } } : null) };
 // The Inquisitor's TIE, Would Rather Win: each player with 4 or more cards discards one (their choice)
 A.IC27_104 = { attack: c => {
-  const who = [c.p, opp(c)].filter(q => P(q).hand.length >= 4);
+  const who = [c.p, ...opps(c)].filter(q => P(q).hand.length >= 4);
   const picks = who.map(q => [q, pickUnit(q, 'Discard a card from your hand (The Inquisitor\'s TIE)', P(q).hand, { hint: 'worst' })]);
   for (const [q, u] of picks) if (u !== null) discardFromHand(q, u);
 } };
@@ -458,8 +458,8 @@ A.IC27_117 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.u !== c.me
 } }] };
 // Sabine Wren, Liberator of Krownest (Saboteur: from the card data)
 A.IC27_119 = { played: c => {
-  const v = choose(c.p, 'Sabine Wren: discard 2 cards from which deck?', [['me', 'Your deck'], ['opp', 'Your opponent\'s deck']]);
-  const q = v === 'sopp' ? opp(c) : c.p;
+  const v = choose(c.p, 'Sabine Wren: discard 2 cards from which deck?', opps(c).length === 1 ? [['me', 'Your deck'], ['opp', 'Your opponent\'s deck']] : [['me', 'Your deck'], ...opps(c).map(x => [`p${x}`, `${seatName(x)}'s deck`])]);
+  const q = v === 'sopp' ? opp(c) : v === 'sme' ? c.p : Number(v.slice(2));
   const out = discardTop(q, 2);
   if (out.length) say(`${seatName(q)} discards ${out.map(u => nameOf(u)).join(' and ')} from their deck`);
   if (out.length < 2) return;
@@ -479,7 +479,7 @@ A.IC27_123 = { played: c => {
 // K-2SO, Evacuate the Vault Door
 A.IC27_124 = { defeated: c => {
   for (const u of foes(c)) damage(u, 5, { defer: true });
-  damageBase(opp(c), 5, { by: c.p });
+  for (const q of opps(c)) damageBase(q, 5, { by: c.p });
   sweep();
 } };
 // Saw Gerrera, For the Cause
@@ -601,9 +601,10 @@ A.IC27_167 = { played: c => {
 } };
 // Cunning Ploy
 E('IC27_168', c => {
-  const h = P(opp(c)).hand.slice(); peek(c.p, h);
+  const q = pickOpp(c, 'Cunning Ploy: look at which opponent\'s hand?');
+  const h = P(q).hand.slice(); peek(c.p, h);
   const d = pick(c, 'You may discard a card from your opponent\'s hand (they draw a card)', h, { may: true, hint: 'best' });
-  if (d !== null) { discardFromHand(opp(c), d); draw(opp(c), 1); }
+  if (d !== null) { discardFromHand(q, d); draw(q, 1); }
   const t = pick(c, 'Exhaust an enemy unit', foes(c), { hint: 'foe' }); if (t !== null) exhaust(t);
   attackWith(c.p, { p: 3, may: true, prompt: 'You may attack with a unit (+3/+0 for this attack)' });
 });
