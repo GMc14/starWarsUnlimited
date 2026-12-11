@@ -31,7 +31,7 @@ const NAMES = {
 };
 export const SAMPLE_KEYS = Object.keys(DECKS);
 export const DECK_TILES = SAMPLE_KEYS.map(k => ({ value: k, title: NAMES[k][0], detail: NAMES[k][1], icon: NAMES[k][2], hint: NAMES[k][1] }));
-export const deckName = v => (DECKS[v] ? NAMES[v][0] : (decodeDeck(v) || {}).name || 'A deck');
+export const deckName = v => (DECKS[v] ? NAMES[v][0] : TS_SPECS[v] ? TS_SPECS[v].title : (decodeDeck(v) || {}).name || 'A deck');
 
 /** A built deck as a lobby option value (plain characters only, so it survives the Realtime Database). */
 export function encodeDeck(dk) {
@@ -47,9 +47,32 @@ export function decodeDeck(v) {
   for (const x of (list || '').split('.').filter(Boolean)) { const [id, k] = x.split('x'); deck[id] = (deck[id] || 0) + (Number(k) || 1); }
   try { return { name: decodeURIComponent(name), leader, base, deck, ...(leader2 ? { leader2 } : {}) }; } catch { return null; }
 }
+// ---------------------------------------------------------------------------------------------
+// Twin Suns sample decks (CR 12.2): two leaders, one base, 80 different cards. No official Twin Suns deck list is in
+// this version, so each is built from every written Spark of Rebellion card its two leaders allow (one of each, in
+// card order, the opposite of Heroism / Villainy left out), when a game first asks for it.
+// ---------------------------------------------------------------------------------------------
+const TS_SPECS = {
+  tsHeroes: { leader: 'SOR_005', leader2: 'SOR_009', base: 'SOR_029', without: 'Villainy', title: 'Twin Suns sample: Luke Skywalker and Leia Organa', detail: 'Two Heroism leaders, Luke Skywalker and Leia Organa, with Administrator\'s Tower: 80 different Spark of Rebellion cards, one of each.', icon: '🟦' },
+  tsVillains: { leader: 'SOR_010', leader2: 'SOR_007', base: 'SOR_023', without: 'Heroism', title: 'Twin Suns sample: Darth Vader and Grand Moff Tarkin', detail: 'Two Villainy leaders, Darth Vader and Grand Moff Tarkin, with Command Center: 80 different Spark of Rebellion cards, one of each.', icon: '🟥' },
+};
+export const TS_SAMPLE_KEYS = Object.keys(TS_SPECS);
+export const TS_TILES = TS_SAMPLE_KEYS.map(k => ({ value: k, title: TS_SPECS[k].title, detail: TS_SPECS[k].detail, icon: TS_SPECS[k].icon, hint: TS_SPECS[k].detail }));
+const tsBuilt = {};
+function tsSample(k) {
+  if (tsBuilt[k]) return tsBuilt[k];
+  const s = TS_SPECS[k], seen = new Set(), deck = {};
+  for (const d of Object.values(CARDS).filter(x => x.id.startsWith('SOR_') && ['unit', 'event', 'upgrade'].includes(x.t) && implemented(x.id) && !(x.asp || []).includes(s.without)).sort((a, b) => a.id.localeCompare(b.id))) {
+    const nm = d.n + (d.sub ? `, ${d.sub}` : '');
+    if (seen.has(nm) || seen.size >= 80) continue;
+    seen.add(nm); deck[d.id] = 1;
+  }
+  return (tsBuilt[k] = { name: s.title, leader: s.leader, leader2: s.leader2, base: s.base, deck });
+}
 /** { leader, base, deck: { id: count } } for a lobby value: a starter or sample key, or an encoded deck. */
 export function deckFor(v, o = {}) {
   if (DECKS[v]) return DECKS[v];
+  if (TS_SPECS[v]) return tsSample(v);
   const d = decodeDeck(v);
   if (d && !deckProblems(d, o).length) return d;
   return DECKS.luke;
@@ -63,7 +86,9 @@ export function parseSwuDb(text) {
   const fix = id => String(id || '').toUpperCase().replace(/^([A-Z]+)_0*(\d+)$/, (m, s, n) => `${s}_${n.padStart(3, '0')}`);
   const deck = {};
   for (const e of j.deck) { const id = fix(e.id); deck[id] = (deck[id] || 0) + (Number(e.count) || 1); }
-  return { name: (j.metadata && j.metadata.name) || 'Imported deck', leader: fix(j.leader.id), base: fix(j.base.id), deck };
+  // a Twin Suns deck's second leader (SWU-DB: secondleader; GUESSES)
+  const l2 = j.secondleader || j.secondLeader || j.leader2;
+  return { name: (j.metadata && j.metadata.name) || 'Imported deck', leader: fix(j.leader.id), base: fix(j.base.id), deck, ...(l2 && l2.id ? { leader2: fix(l2.id) } : {}) };
 }
 
 /** Is a card's ability written in cards.js (or has it none but keywords)? */

@@ -17,7 +17,7 @@ import {
   players, opponents, clockwise, isOut, zeros, leaderCards, leadersHome, putOnBottom, eliminate,
 } from './core.js';
 import { refresh } from '../common/lib/known.js?v=20261208';
-import { deckFor, DECK_TILES, SAMPLE_KEYS } from './data.js';
+import { deckFor, DECK_TILES, SAMPLE_KEYS, TS_TILES, TS_SAMPLE_KEYS } from './data.js';
 import './cards.js';
 // later sets, in release order: one file each (cards-shd.js, cards-twi.js, …), registered after Spark of Rebellion
 import './cards-shd.js';
@@ -752,7 +752,9 @@ function setup(st, rng) {
   if (n > 2) { g.streak = []; if (options.format === 'twinSuns') { g.ts = 1; g.blast = -1; g.plan = -1; } }
   enter(st, rng);
   g.ph = newPh();
-  for (let p = 0; p < n; p++) makeDeck(p, pick(options[`deck${p}`], p));
+  // Twin Suns decks come from their own lobby rows (ts0…ts3); 'random' is one of the format's sample decks
+  const tsPick = v => (v === 'random' ? TS_SAMPLE_KEYS[Math.floor(rng() * TS_SAMPLE_KEYS.length)] : v);
+  for (let p = 0; p < n; p++) makeDeck(p, g.ts && options[`ts${p}`] !== undefined ? tsPick(options[`ts${p}`]) : pick(options[`deck${p}`], p));
   begin({ t: '_start' });
 }
 
@@ -1158,9 +1160,15 @@ const rules = {
   id: 'starWarsUnlimited',
   name: 'Star Wars: Unlimited',
   minPlayers: 2,
-  maxPlayers: 2,
+  maxPlayers: 4,
   options: [
-    ...[0, 1].map(n => ({ key: `deck${n}`, default: n ? 'vader' : 'luke', choices: [...DECK_TILES.map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random sample deck`, detail: 'One of the sample decks, drawn when the game starts.', icon: '🎲', hint: 'A sample deck chosen at random.' }] })),
+    // three or four players: Premier rules for more players (CR 11) or Twin Suns (CR 12); two players always play Premier
+    { key: 'format', label: 'Format', default: 'premier', players: [3, 4], choices: [
+      { value: 'premier', title: 'Premier', detail: 'The usual decks (one leader, 50 or more cards), every player against every other (Comprehensive Rules 11).', icon: '⚔', hint: 'Premier rules for three or four players: one leader, 50-card decks, take the initiative or pass.' },
+      { value: 'twinSuns', title: 'Twin Suns', detail: 'Two leaders each, 80 different cards, and the Blast, Plan and Initiative counters (Comprehensive Rules 12).', icon: '☀', hint: 'Twin Suns: two leaders, 80-card singleton decks, three counters to take; the most base HP left when someone falls wins.' },
+    ] },
+    ...[0, 1, 2, 3].map(n => ({ key: `deck${n}`, default: ['luke', 'vader', 'sabine', 'tarkin'][n], ...(n > 1 ? { players: n > 2 ? [4] : [3, 4] } : {}), when: o => o.format !== 'twinSuns', choices: [...DECK_TILES.map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random sample deck`, detail: 'One of the sample decks, drawn when the game starts.', icon: '🎲', hint: 'A sample deck chosen at random.' }] })),
+    ...[0, 1, 2, 3].map(n => ({ key: `ts${n}`, default: n % 2 ? 'tsVillains' : 'tsHeroes', players: n > 2 ? [4] : [3, 4], when: o => o.format === 'twinSuns', choices: [...TS_TILES.map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random Twin Suns sample deck`, detail: 'One of the Twin Suns sample decks, drawn when the game starts.', icon: '🎲', hint: 'A Twin Suns sample deck chosen at random.' }] })),
   ],
   speed: { penalties: {}, actions: { ans: 'Answer', play: 'Play a card', attack: 'Attack', ability: 'Use an ability', init: 'Take the initiative', pass: 'Pass', res: 'Resource a card', mull: 'Mulligan' }, maxTurns: 400, note: 'Every choice is one move.' },
   setup: (st, rng) => { curSt = st; setup(st, rng); },
