@@ -40,15 +40,31 @@ import {
   moveTo, shuffleDeck, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal,
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS, seatName,
   KW_ONLY,
-  atHome, leadersHome,
+  atHome, leadersHome, opponents, players,
 } from './core.js';
 import { attackWith, playCard, canPlay, doAttack, attackTargets, deployLeader, pay, canAttack, canPay, funds } from './rules.js';
 
 const A = REG.abil;
+/** The opponent with two players; with more, the next opponent clockwise (only where the card's wording leaves no choice). */
 const opp = c => other(c.p);
-const foes = c => units(other(c.p));
+/** Every enemy unit: the units of each opponent (all of them with three or more players). */
+const foes = c => opponents(c.p).flatMap(units);
 const mine = c => units(c.p);
-const all = () => [...units(0), ...units(1)];
+const all = () => players().flatMap(units);
+/** "Each opponent" / "opponents": every opponent still in, clockwise. */
+const opps = c => opponents(c.p);
+/**
+ * "An opponent" (CR 11.4.2): the player who played or controls the card chooses which opponent; no question when only
+ * one is possible (two players, or o.filter leaves one). Returns the seat.
+ */
+function pickOpp(c, prompt = 'Choose an opponent', o = {}) {
+  const every = opponents(c.p), qs = o.filter ? every.filter(o.filter) : every;
+  const list = qs.length ? qs : every;
+  if (list.length <= 1) return list.length ? list[0] : other(c.p);
+  return Number(ask1(c.p, prompt, list.map(q => ({ v: `p${q}`, label: seatName(q) })), { hint: o.hint || 'opp' }).slice(1));
+}
+/** "The defending player" during an attack: the defender's controller or the attacked base's owner. */
+const defender = c => { const a = G().atk; return a && a.q !== undefined ? a.q : a && a.t !== 'base' && G().c[a.t] && ctrlOf(a.t) !== c.p ? ctrlOf(a.t) : other(c.p); };
 const stFx = (u, p, h, until = 'phase') => { if (isUnit(u)) { addFx({ k: 'st', u, p, h, until }); say(`${nameOf(u)} gets ${p >= 0 ? '+' : ''}${p}/${h >= 0 ? '+' : ''}${h}`); sweep(); } };
 const kwFx = (u, kw, until = 'phase') => { if (isUnit(u)) addFx({ k: 'kw', u, kw, until }); };
 const pick = (c, prompt, cands, o = {}) => pickUnit(c.p, prompt, cands, o);
@@ -68,7 +84,7 @@ const peek = (p, uids) => {
 /** A unit or a base: the uid, or 'b0' / 'b1'. */
 function pickUnitOrBase(p, prompt, unitCands, o = {}) {
   const opts = unitCands.map(u => ({ v: `c${u}`, u, label: nameOf(u) }));
-  const bases = o.bases || [p, other(p)];
+  const bases = o.bases || [p, ...opponents(p)];
   for (const q of bases) opts.push({ v: `b${q}`, label: q === p ? 'Your base' : `${seatName(q)}'s base`, base: q });
   const v = ask1(p, prompt, opts, o);
   return v === null ? null : v[0] === 'b' ? `b${v.slice(1)}` : Number(v.slice(1));
@@ -660,5 +676,5 @@ export const UNIMPLEMENTED = new Set(Object.values(CARDS).filter(d => d.t !== 't
 export {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, hasForce, controls, playedThisPhase, peek, pickUnitOrBase, hitAny,
   searchTop, bottomRandom, playFromHand, chooseTwo, divide, pickUpgrade, rearrangeTop, allCardNames, nameACard, attackBonus, canAttackU, host,
-  readyResOf,
+  readyResOf, opps, pickOpp, defender,
 };
