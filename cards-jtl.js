@@ -22,13 +22,15 @@ import {
   exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, CARDS, GRANTS, seatName,
   isVehicle, pilotsOn, pilotLimit, canPilot, isUpgraded, indirect, xWings, tieFighters, useWhenDefeated, selfItems, gainedDefeated,
   abilOf, abilLost, isToken, traitsOf, REG,
-  atHome, leadersHome,
+  atHome, leadersHome, opponents, players,
 } from './core.js';
 import { attackWith, playCard, canPlay, upgradeHosts, attach, pilotToArena, deployPilot, extraAction, pilotingCost, canAttack, pay, canPay, removeLists } from './rules.js';
 import {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, playFromHand,
-  pickUpgrade, host,
+  pickUpgrade, host, opps, pickOpp, defender,
 } from './cards.js';
+/** The most space units any opponent of p controls ("an opponent controls more space units"). */
+const mostFoeSpace = p => Math.max(0, ...opponents(p).map(q => spaceOf(q).length));
 
 // ---------------------------------------------------------------------------------------------
 // Helpers
@@ -41,9 +43,9 @@ const vehicleNoPilot = h => isUnit(h) && isVehicle(h) && pilotsOn(h).length === 
 const onHost = (r, cond) => (s, u) => (host(s) === u && (!cond || cond(s, u)) ? (typeof r === 'function' ? r(s, u) : r) : null);
 /** Controls a card with this name as a unit, an upgrade or a leader ("If you control Boba Fett (as a unit, upgrade, or leader)"). */
 const controlsAny = (p, name) => units(p).some(u => nameOf(u) === name) || leadersHome(p).some(l => nameOf(l) === name)
-  || [...units(0), ...units(1)].some(u => card(u).ups.some(up => ctrlOf(up) === p && nameOf(up) === name));
+  || all().some(u => card(u).ups.some(up => ctrlOf(up) === p && nameOf(up) === name));
 /** The upgrade cards p controls in play. */
-const upsOf = p => [...units(0), ...units(1)].flatMap(u => card(u).ups).filter(up => ctrlOf(up) === p);
+const upsOf = p => all().flatMap(u => card(u).ups).filter(up => ctrlOf(up) === p);
 /** Friendly Pilot units and upgrades other than `except` (Nien Nunb, Red Leader). */
 const pilotCount = (p, except) => units(p).filter(u => u !== except && hasTrait(u, 'Pilot')).length + upsOf(p).filter(up => up !== except && hasTrait(up, 'Pilot')).length;
 /** "Deal n indirect damage to a player": the controller chooses the player. */
@@ -233,7 +235,7 @@ A.JTL_014 = {
   unit: { deployed: c => {
     const top = topCards(c.p, 4); if (!top.length) return;
     say(`${seatName(c.p)} reveals ${top.map(nameOf).join(', ')}`);
-    const q = opp(c);
+    const q = pickOpp(c, 'Admiral Trench: which opponent chooses 2 of these cards to discard?');
     const gone = top.length <= 2 ? top.slice() : pickMany(q, 'Admiral Trench: discard 2 of these cards', top, 2, { min: 2, hint: 'best' });
     for (const u of gone) moveTo(u, 'disc');
     const left = top.filter(u => !gone.includes(u));
@@ -339,7 +341,7 @@ A.JTL_047 = {
   played: c => { const v = choose(c.p, 'Admiral Yularen: each friendly Vehicle unit gains', [['grit', 'Grit'], ['restore', 'Restore 1'], ['sentinel', 'Sentinel'], ['shielded', 'Shielded']]).slice(1); card(c.me).yk = v; say(`Each friendly Vehicle unit gains ${v === 'restore' ? 'Restore 1' : v[0].toUpperCase() + v.slice(1)}`); },
   stat: (s, u) => (card(s).yk && ctrlOf(u) === ctrlOf(s) && isVehicle(u) ? { kw: { [card(s).yk]: card(s).yk === 'restore' ? 1 : true } } : null),
 };
-A.JTL_048 = { pilot: { grant: { attack: c => { const [d] = discardTop(other(c.p), 1); if (d === undefined) return; say(`${nameOf(d)} is discarded from ${seatName(other(c.p))}'s deck`); if (costOfCard(d) <= 3) draw(c.p, 1); } } } };
+A.JTL_048 = { pilot: { grant: { attack: c => { const q = defender(c); const [d] = discardTop(q, 1); if (d === undefined) return; say(`${nameOf(d)} is discarded from ${seatName(q)}'s deck`); if (costOfCard(d) <= 3) draw(c.p, 1); } } } };
 A.JTL_049 = {
   wouldDefeat: c => {
     const hs = mine(c).filter(h => h !== c.me && vehicleNoPilot(h));
@@ -363,7 +365,7 @@ A.JTL_053 = { stat: (s, u) => {
 A.JTL_054 = { stat: (s, u) => { const a = atkNow(); return a && a.u === u && (a.t === s || a.t2 === s) ? { p: -1 } : null; } };
 E('JTL_055', c => {
   const t = pick(c, 'Defeat an enemy space unit with 3 or less remaining HP', foes(c).filter(u => space(u) && remaining(u) <= 3), { hint: 'foe' }); if (t === null) return;
-  if (!defeat(t) || spaceOf(opp(c)).length) return;
+  if (!defeat(t) || opps(c).every(q => spaceOf(q).length)) return;   // "an opponent controls no space units"
   const x = pick(c, 'You may give an Experience token to a unit', all(), { may: true, hint: 'ally' }); if (x !== null) giveExp(x);
 });
 A.JTL_056 = { attack: c => pickAndMove(c.p, 'You may take control of a non-Pilot upgrade on a unit and attach it to a different eligible unit', all().flatMap(upgradesOn).filter(it => it.k !== 'up' || !hasTrait(it.up, 'Pilot')), all(), { may: true }) };
@@ -489,7 +491,10 @@ E('JTL_121', c => {
 E('JTL_122', c => { const ch = pickMany(c.p, 'Exhaust a friendly space unit (an X-Wing token for each)', spaceOf(c.p).filter(u => !card(u).x), 2, { hint: 'ally' }); for (const u of ch) exhaust(u); if (ch.length) xWings(c.p, ch.length); });
 E('JTL_123', c => { attackWith(c.p, { any: true, noBase: true, prompt: 'Attack with a unit, even if exhausted (not a base)' }); });
 E('JTL_124', c => { if (attackWith(c.p, { filter: space, prompt: 'Attack with a space unit' })) attackWith(c.p, { filter: ground, p: 2, prompt: 'Attack with a ground unit (+2/+0)' }); });
-E('JTL_125', c => { if (spaceOf(c.p).length <= spaceOf(opp(c)).length) return; const t = pick(c, 'Deal 4 damage to a ground unit that opponent controls', foes(c).filter(ground), { hint: 'foe' }); if (t !== null) damage(t, 4); });
+E('JTL_125', c => {
+  const fewer = opps(c).filter(q => spaceOf(c.p).length > spaceOf(q).length); if (!fewer.length) return;
+  const q = pickOpp(c, 'Air Superiority: which opponent (you control more space units than they do)?', { hint: 'foe', filter: x => fewer.includes(x) });
+  const t = pick(c, 'Deal 4 damage to a ground unit that opponent controls', units(q).filter(ground), { hint: 'foe' }); if (t !== null) damage(t, 4); });
 E('JTL_126', c => {
   const ups = all().flatMap(u => card(u).ups).filter(up => hasTrait(up, 'Pilot') && ['unit', 'leader'].includes(CARDS[card(up).id].t));
   const up = pick(c, 'Detach a Pilot upgrade: it moves to the ground arena as a unit, exhausted', ups, { hint: 'foe' });
@@ -499,7 +504,7 @@ E('JTL_126', c => {
 E('JTL_127', c => {
   const f = pick(c, 'Defeat a friendly space unit', spaceOf(c.p), { hint: 'sac' }); if (f === null) return;
   const pw = power(f); defeat(f);
-  const e = pick(c, `Deal ${pw} damage to an enemy space unit`, spaceOf(opp(c)), { hint: 'foe' }); if (e === null) return;
+  const e = pick(c, `Deal ${pw} damage to an enemy space unit`, opps(c).flatMap(spaceOf), { hint: 'foe' }); if (e === null) return;
   const q = ctrlOf(e), before = power(e);
   damage(e, pw);
   indirect(c.p, q, isUnit(e) ? power(e) : before);
@@ -511,7 +516,7 @@ E('JTL_129', c => {
   for (const [u, n] of hits) damage(t, n, { defer: true, src: u });
   sweep();
 });
-E('JTL_130', c => { const n = Math.floor(resources(opp(c)) / 2); for (const x of xWings(c.p, n)) kwFx(x, { sentinel: true }); if (n) say('They gain Sentinel for this phase'); });
+E('JTL_130', c => { const n = Math.floor(resources(pickOpp(c, 'Timely Reinforcements: choose an opponent (an X-Wing for every 2 resources they control)')) / 2); for (const x of xWings(c.p, n)) kwFx(x, { sentinel: true }); if (n) say('They gain Sentinel for this phase'); });
 E('JTL_131', c => {
   if (!spaceOf(c.p).length) return;
   const a = choose(c.p, 'Turbolaser Salvo: choose an arena', [['ground', 'Ground'], ['space', 'Space']]).slice(1);
@@ -538,7 +543,7 @@ A.JTL_134 = {
   stat: (s, u) => (u !== s && ctrlOf(u) === ctrlOf(s) && hasTrait(u, 'First Order') ? { kw: { raid: 1 } } : null),
   action: [{ label: 'If you played a First Order card this phase, draw a card', cost: { exh: 1 }, run: c => { if (foPlayed(c)) draw(c.p, 1); } }],
 };
-A.JTL_135 = { played: c => { if (spaceOf(opp(c)).length > spaceOf(c.p).length) ready(c.me); } };
+A.JTL_135 = { played: c => { if (mostFoeSpace(c.p) > spaceOf(c.p).length) ready(c.me); } };
 const vonregBusy = new Set();
 A.JTL_137 = { stat: (s, u) => {
   if (u !== s || vonregBusy.has(s)) return null;
@@ -549,14 +554,14 @@ A.JTL_137 = { stat: (s, u) => {
 A.JTL_138 = { costSelf: (u, p) => (ph().indirect && ph().indirect[p] > 0 ? -1 : 0) };
 A.JTL_139 = { pilot: { grant: { attack: c => indirectTo(c, hasTrait(c.me, 'Underworld') ? 3 : 2) } } };
 A.JTL_140 = { played: c => { for (const u of pickMany(c.p, 'Deal 1 damage to a unit', all(), 3, { hint: 'foe' })) damage(u, 1, { defer: true }); sweep(); } };
-const ig88 = p => units(other(p)).some(isDamaged);
+const ig88 = p => opponents(p).some(q => units(q).some(isDamaged));
 A.JTL_141 = { stat: (s, u) => (u === s && ig88(ctrlOf(s)) ? { p: 3 } : null), pilot: { stat: onHost({ p: 3 }, s => ig88(ctrlOf(s))) } };
 A.JTL_142 = { pilot: { grant: { attack: c => {
   const t = pick(c, 'You may deal 1 damage to a unit', all(), { may: true, hint: 'foe' }); if (t === null) return;
   if (!damage(t, 1) || isUnit(t)) return;
   const x = pickUnitOrBase(c.p, 'You may deal 1 damage to a unit or base', all(), { may: true, hint: 'foe' }); if (x !== null) hitAny(x, 1, c.p);
 } } } };
-A.JTL_143 = { assignIndirect: true, played: c => indirect(c.p, opp(c), 4) };
+A.JTL_143 = { assignIndirect: true, played: c => { for (const q of opps(c)) indirect(c.p, q, 4); } };
 E('JTL_144', c => { const t = pick(c, 'Deal damage equal to 1 less than its remaining HP to a non-leader unit', all().filter(nonLeader), { hint: 'foe' }); if (t !== null) damage(t, remaining(t) - 1); });
 A.JTL_145 = { pilot: { played: c => {
   if (!canPay(c.p, 2) || !all().some(u => hasTrait(u, 'Resistance')) || !yn(c.p, 'BB-8: pay 2 to ready a Resistance unit?')) return;
@@ -573,10 +578,10 @@ A.JTL_148 = { pilot: { played: c => {
   const v = ask1(c.p, 'You may defeat an upgrade that costs 2 or less', items.map((it, i) => ({ v: `d${i}`, u: it.u, label: `${nameOf(it.u)}: ${it.label}` })), { may: true, hint: 'foe' });
   if (v !== null) defeatUpgrade(items[Number(v.slice(1))]);
 } } };
-A.JTL_149 = { attack: c => indirect(c.p, opp(c), 3) };
+A.JTL_149 = { attack: c => indirect(c.p, defender(c), 3) };
 A.JTL_150 = { pilot: { stat: onHost((s, u) => ({ h: hasTrait(u, 'Transport') ? 1 : 0, kw: { ...(hasTrait(u, 'Fighter') ? { overwhelm: true } : {}), ...(hasTrait(u, 'Speeder') ? { grit: true } : {}) } })) } };
 A.JTL_151 = { attack: c => { const t = pick(c, 'You may deal 2 damage to a damaged unit', all().filter(isDamaged), { may: true, hint: 'foe' }); if (t !== null) damage(t, 2); } };
-A.JTL_152 = { attack: c => { const r = indirect(c.p, opp(c), power(c.me)); if (r.base > 0) draw(c.p, 1); } };
+A.JTL_152 = { attack: c => { const r = indirect(c.p, defender(c), power(c.me)); if (r.base > 0) draw(c.p, 1); } };
 A.JTL_153 = { played: c => { const n = P(c.p).hand.length; const t = pick(c, `You may deal ${n} damage to a unit`, all(), { may: true, hint: 'foe' }); if (t !== null) damage(t, n); } };
 const profundity = c => {
   const q = pickPlayer(c.p, 'Choose a player: they discard a card from their hand', { hint: 'opp' }); if (q === null) return;
@@ -584,9 +589,9 @@ const profundity = c => {
   if (P(q).hand.length > P(c.p).hand.length) { const d2 = pickUnit(q, 'Discard another card from your hand', P(q).hand, { hint: 'worst' }); if (d2 !== null) discardFromHand(q, d2); }
 };
 A.JTL_154 = { played: profundity, defeated: profundity };
-E('JTL_155', c => { tieFighters(opp(c), 2, { ready: true }); playFromHand(c.p, { filter: u => data(u).t === 'unit' && hasTrait(u, 'Vehicle'), reduce: 3, prompt: 'Play a Vehicle unit (it costs 3 less)' }); });
+E('JTL_155', c => { tieFighters(pickOpp(c, 'They Hate That Ship: which opponent creates 2 TIE Fighter tokens?'), 2, { ready: true }); playFromHand(c.p, { filter: u => data(u).t === 'unit' && hasTrait(u, 'Vehicle'), reduce: 3, prompt: 'Play a Vehicle unit (it costs 3 less)' }); });
 GRANTS.jtlTrenchRun = c => {
-  const q = other(c.p), d = discardTop(q, 2);
+  const q = defender(c), d = discardTop(q, 2);
   say(`Trench Run discards ${d.map(nameOf).join(', ') || 'nothing'} from ${seatName(q)}'s deck`);
   if (d.length === 2) damage(c.me, Math.abs(costOfCard(d[0]) - costOfCard(d[1])), { unprev: true });
 };
@@ -598,7 +603,7 @@ A.JTL_160 = { attack: c => { const t = pick(c, 'You may give a ground unit +2/+0
 A.JTL_161 = { stat: (s, u) => (ctrlOf(u) === ctrlOf(s) && isVehicle(u) ? { p: 1, kw: { overwhelm: true } } : null) };
 A.JTL_162 = { defeated: c => indirectTo(c, 3) };
 A.JTL_163 = { costSelf: () => -all().filter(u => ground(u) && isDamaged(u)).length };
-A.JTL_164 = { played: c => { const top = topCards(c.p, 1)[0]; if (top === undefined || resources(opp(c)) <= resources(c.p) || !yn(c.p, 'Cham Syndulla: put the top card of your deck into play as a resource?')) return; addResource(c.p, top); say(`${seatName(c.p)} puts the top card of their deck into play as a resource`); } };
+A.JTL_164 = { played: c => { const top = topCards(c.p, 1)[0]; if (top === undefined || !opps(c).some(q => resources(q) > resources(c.p)) || !yn(c.p, 'Cham Syndulla: put the top card of your deck into play as a resource?')) return; addResource(c.p, top); say(`${seatName(c.p)} puts the top card of their deck into play as a resource`); } };
 A.JTL_165 = { indirectPlus: 1 };
 A.JTL_168 = { attack: c => { const it = pickUpgrade(c.p, 'You may defeat an upgrade', all(), { may: true, hint: 'foe' }); if (it) defeatUpgrade(it); } };
 A.JTL_169 = { when: [{ ev: 'unitDefeated', if: c => c.ev.ctrl === c.p && c.ev.wd && c.ev.wd.length > 0, run: c => { for (const w of c.ev.wd) if (yn(c.p, `Shadow Caster: use ${CARDS[c.ev.id] ? CARDS[c.ev.id].n : 'its'}'s When Defeated ability again?`, { src: c.me })) useWhenDefeated(c.ev.u, w.fn, c.p, c.ev); } }] };   // each When Defeated is its own optional use (Forceteki ShadowCaster)
@@ -656,7 +661,7 @@ A.JTL_185 = { stat: (s, u) => { const a = atkNow(); return u === s && a && a.u =
 A.JTL_186 = { attack: c => { if (ph().played[c.p].some(u => hasTrait(u, 'Bounty Hunter') || hasTrait(u, 'Pilot')) && yn(c.p, 'Mist Hunter: draw a card?')) draw(c.p, 1); } };
 const bossk = c => { const t = c.ev.t; if (t === 'base' || !isUnit(t)) return; exhaust(t); damage(t, 1); };
 A.JTL_187 = { attack: bossk, pilot: { grant: { attack: bossk } } };
-A.JTL_188 = { combat: c => { if (!c.ev.toBase) return; addFx({ k: 'cost', p: other(c.p), n: 1, req: { unit: true }, until: 'phase' }); say(`Each unit ${seatName(other(c.p))} plays this phase costs 1 more`); } };
+A.JTL_188 = { combat: c => { if (!c.ev.toBase) return; const q = defender(c); addFx({ k: 'cost', p: q, n: 1, req: { unit: true }, until: 'phase' }); say(`Each unit ${seatName(q)} plays this phase costs 1 more`); } };
 A.JTL_189 = { pilot: { played: c => { const n = hasTrait(c.ev.host, 'Transport') ? 2 : 1; const t = pick(c, `You may deal ${n} damage to a unit`, all(), { may: true, hint: 'foe' }); if (t !== null) damage(t, n); } } };
 A.JTL_191 = {
   costSelf: (u, p) => (units(p).some(x => isUnique(x) && hasTrait(x, 'Separatist')) || upsOf(p).some(x => isUnique(x) && hasTrait(x, 'Separatist')) || leadersHome(p).some(l => isUnique(l) && hasTrait(l, 'Separatist')) ? -1 : 0),
@@ -684,27 +689,27 @@ A.JTL_198 = { when: [{ ev: 'regroupStart', run: c => damage(c.me, 1) }] };
 A.JTL_199 = { played: c => { if (foes(c).filter(u => card(u).x).length < 3) return; const t = pick(c, 'Give a Shield token to a unit', all(), { hint: 'ally' }); if (t !== null) giveShield(t); } };
 A.JTL_200 = { attack: c => { const [d] = discardTop(c.p, 1); if (d === undefined) return; say(`${seatName(c.p)} discards ${nameOf(d)} from their deck`); if (!odd(costOfCard(d))) return; const t = pick(c, 'You may give an Experience token to another unit', all().filter(u => u !== c.me), { may: true, hint: 'ally' }); if (t !== null) giveExp(t); } };
 A.JTL_201 = { played: c => {
-  const q = opp(c); const d = pickUnit(q, 'Ahsoka Tano: discard a card from your hand', P(q).hand, { hint: 'worst' }); if (d === null) return;
+  const q = pickOpp(c, 'Ahsoka Tano: which opponent discards a card?'); const d = pickUnit(q, 'Ahsoka Tano: discard a card from your hand', P(q).hand, { hint: 'worst' }); if (d === null) return;
   discardFromHand(q, d);
   if (data(d).t !== 'unit') return;
   const t = pick(c, 'You may exhaust a unit', all(), { may: true, hint: 'foe' }); if (t !== null) exhaust(t);
 } };
 A.JTL_202 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'upgrade' && c.ev.host === c.me && canAttack(c.me), may: 'attack with Black Squadron Scout Wing (+1/+0)', run: c => attackWith(c.p, { filter: u => u === c.me, p: 1 }) }] };
 A.JTL_203 = { pilot: { played: c => { const h = c.ev.host; mayAttack(c, `Attack with ${nameOf(h)}${nameOf(h) === 'Millennium Falcon' ? ' (it deals its combat damage first)' : ''}`, { filter: u => u === h, first: nameOf(h) === 'Millennium Falcon' || undefined }); } } };
-A.JTL_204 = { costSelf: (u, p) => (spaceOf(other(p)).length >= 3 ? -3 : 0) };
+A.JTL_204 = { costSelf: (u, p) => (mostFoeSpace(p) >= 3 ? -3 : 0) };
 E('JTL_205', c => {
-  const t = pick(c, 'Put another card in a discard pile on the bottom of its owner\'s deck', [...P(0).disc, ...P(1).disc].filter(u => u !== c.me), { hint: 'foe' }); if (t === null) return;
+  const t = pick(c, 'Put another card in a discard pile on the bottom of its owner\'s deck', players().flatMap(q => P(q).disc).filter(u => u !== c.me), { hint: 'foe' }); if (t === null) return;
   moveTo(t, 'deckBottom'); say(`${nameOf(t)} goes to the bottom of ${seatName(ownerOf(t))}'s deck`); xWings(c.p, 1);
 });
 E('JTL_206', c => { const t = pick(c, 'Ready a Vehicle unit (it can\'t attack bases this phase)', all().filter(isVehicle), { hint: 'ally' }); if (t === null) return; ready(t); addFx({ k: 'noBaseAtk', u: t, until: 'phase' }); });
-E('JTL_207', c => { const q = opp(c); peek(c.p, P(q).hand.slice()); const t = pickUnit(c.p, `${seatName(q)}'s hand: discard an event`, P(q).hand.filter(u => data(u).t === 'event'), { hint: 'foe' }); if (t !== null) discardFromHand(q, t); });
+E('JTL_207', c => { const q = pickOpp(c, 'Jam Communications: look at which opponent\'s hand?'); peek(c.p, P(q).hand.slice()); const t = pickUnit(c.p, `${seatName(q)}'s hand: discard an event`, P(q).hand.filter(u => data(u).t === 'event'), { hint: 'foe' }); if (t !== null) discardFromHand(q, t); });
 E('JTL_208', c => {
-  const d = [...discardTop(opp(c), 3), ...discardTop(c.p, 3)];
+  const d = [...discardTop(pickOpp(c, 'Never Tell Me the Odds: discard 3 cards from which opponent\'s deck?'), 3), ...discardTop(c.p, 3)];
   say(`Discarded: ${d.map(u => `${nameOf(u)} (${costOfCard(u)})`).join(', ') || 'nothing'}`);
   const n = d.filter(u => odd(costOfCard(u))).length;
   const t = pick(c, `Deal ${n} damage to a unit`, all(), { hint: 'foe' }); if (t !== null) damage(t, n);
 });
-E('JTL_209', c => { if (spaceOf(opp(c)).length <= spaceOf(c.p).length) return; for (const u of spaceOf(c.p)) ready(u); say('Each friendly space unit readies'); });
+E('JTL_209', c => { if (mostFoeSpace(c.p) <= spaceOf(c.p).length) return; for (const u of spaceOf(c.p)) ready(u); say('Each friendly space unit readies'); });
 A.JTL_210 = {
   played: c => { for (const u of pickMany(c.p, 'Exhaust a ground unit', all().filter(ground), 2, { hint: 'foe' })) exhaust(u); },
   pilot: { played: c => { const t = pick(c, 'Exhaust an enemy unit in this arena', foes(c).filter(u => arenaOf(u) === arenaOf(c.ev.host)), { hint: 'foe' }); if (t !== null) exhaust(t); } },
@@ -721,7 +726,7 @@ const rafa = c => {
 };
 A.JTL_219 = { played: rafa, attack: rafa };
 A.JTL_220 = { defeated: c => { const t = pick(c, 'You may return a non-leader unit with 2 or less power to its owner\'s hand', all().filter(u => nonLeader(u) && power(u) <= 2), { may: true, hint: 'foe' }); if (t !== null) bounce(t); } };
-A.JTL_221 = { defeated: c => { if (card(c.me).z !== 'disc') return; addFx({ k: 'playFromDisc', p: other(c.p), u: c.me, free: true, until: 'phase' }); say(`${seatName(other(c.p))} may play Stolen AT-Hauler from the discard pile for free this phase`); } };
+A.JTL_221 = { defeated: c => { if (card(c.me).z !== 'disc') return; const q = pickOpp(c, 'Stolen AT-Hauler: choose an opponent (they may play it from the discard pile for free this phase)'); addFx({ k: 'playFromDisc', p: q, u: c.me, free: true, until: 'phase' }); say(`${seatName(q)} may play Stolen AT-Hauler from the discard pile for free this phase`); } };
 A.JTL_222 = { played: c => { const r = indirectTo(c, 3); for (const u of r.units) if (isUnit(u)) exhaust(u); } };
 A.JTL_223 = { when: [{ ev: 'attached', if: c => c.ev.host === c.me && c.ev.pilot, may: 'return a non-leader unit (cost 2 or less, or exhausted and cost 4 or less) to its owner\'s hand', run: c => { const t = pick(c, 'Return a non-leader unit to its owner\'s hand', all().filter(u => nonLeader(u) && (costOfCard(u) <= 2 || (card(u).x && costOfCard(u) <= 4))), { hint: 'foe' }); if (t !== null) bounce(t); } }] };
 A.JTL_226 = {
@@ -731,7 +736,7 @@ A.JTL_226 = {
 A.JTL_227 = {
   host: h => hasTrait(h, 'Capital Ship') || hasTrait(h, 'Transport'),
   grant: { attack: c => {
-    const q = other(c.p);
+    const q = defender(c);
     const t = pick(c, 'You may exhaust a non-leader unit the defending player controls (then deal indirect damage equal to its power)', units(q).filter(u => nonLeader(u) && !card(u).x), { may: true, hint: 'foe' }); if (t === null) return;
     exhaust(t); indirect(c.p, q, power(t));
   } },
@@ -765,7 +770,7 @@ E('JTL_235', c => {
 // Villainy, Heroism and neutral
 // ---------------------------------------------------------------------------------------------
 A.JTL_236 = { pilot: {} };
-A.JTL_237 = { attack: c => indirect(c.p, opp(c), 3) };
+A.JTL_237 = { attack: c => indirect(c.p, defender(c), 3) };
 A.JTL_238 = { attack: c => { const n = foes(c).filter(isDamaged).length; if (n) { addFx({ k: 'st', u: c.me, p: n, h: 0, until: 'attack' }); say(`Sith Trooper gets +${n}/+0 for this attack`); } } };
 A.JTL_239 = { played: c => { const t = pick(c, 'You may deal 2 damage to a damaged unit', all().filter(isDamaged), { may: true, hint: 'foe' }); if (t !== null) damage(t, 2); } };
 const fettsFirespray = c => indirectTo(c, controlsAny(c.p, 'Boba Fett') ? 2 : 1);
