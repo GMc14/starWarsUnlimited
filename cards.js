@@ -185,12 +185,12 @@ A.SOR_036 = { when: [{ ev: 'unitDefeated', if: c => c.ev.ctrl !== c.p, run: c =>
 A.SOR_037 = { played: c => { for (const u of mine(c).filter(isDamaged)) giveExp(u); } };
 A.SOR_038 = { played: c => { const t = pick(c, 'You may defeat a unit with 4 or less remaining HP', all().filter(u => remaining(u) <= 4), { may: true, hint: 'foe' }); if (t !== null) defeat(t); } };
 A.SOR_039 = { played: () => { for (const u of all().filter(ground)) exhaust(u); say('All ground units are exhausted'); } };
-const avenger = c => { const t = pickUnit(opp(c), 'Choose a non-leader unit you control: it is defeated', foes(c).filter(nonLeader), { hint: 'sac' }); if (t !== null) defeat(t); };
+const avenger = c => { const q = pickOpp(c, `${nameOf(c.me)}: which opponent chooses a non-leader unit they control to defeat?`); const t = pickUnit(q, 'Choose a non-leader unit you control: it is defeated', units(q).filter(nonLeader), { hint: 'sac' }); if (t !== null) defeat(t); };
 A.SOR_040 = { played: avenger, attack: avenger };
-A.SOR_045 = { defeated: c => { for (const q of [c.p, other(c.p)]) if (yn(c.p, `Yoda: does ${q === c.p ? 'you' : seatName(q)} draw a card?`)) draw(q, 1); } };
+A.SOR_045 = { defeated: c => { for (const q of [c.p, ...opps(c)]) if (yn(c.p, `Yoda: does ${q === c.p ? 'you' : seatName(q)} draw a card?`)) draw(q, 1); } };
 A.SOR_047 = { attack: c => {
   const n = mine(c).filter(u => hasTrait(u, 'Spectre')).length;
-  const q = opp(c);
+  const q = defender(c);
   if (!n || !yn(c.p, `Discard ${n} card${n > 1 ? 's' : ''} from ${seatName(q)}'s deck?`)) return;
   const gone = discardTop(q, n);
   const asp = new Set(gone.flatMap(aspectsOf));
@@ -206,7 +206,7 @@ A.SOR_052 = { played: c => {
   let left = 8, total = 0;
   while (left > 0) {
     const cands = all().filter(u => u !== c.me && card(u).d > 0);
-    const bases = [0, 1].filter(q => card(P(q).base).d > 0);
+    const bases = players().filter(q => card(P(q).base).d > 0);
     if (!cands.length && !bases.length) break;
     const t = pickUnitOrBase(c.p, `Redemption: heal from (${left} left)`, cands, { may: true, bases, hint: 'heal' });
     if (t === null) break;
@@ -294,7 +294,7 @@ A.SOR_119 = { played: walker, attack: walker };
 A.SOR_129 = { action: [{ label: 'Play an IMPERIAL unit from your hand; it enters play ready', cost: { exh: 1 }, run: c => {
   const u = playFromHand(c.p, { filter: x => data(x).t === 'unit' && hasTrait(x, 'Imperial'), ready: true, prompt: 'Play an IMPERIAL unit (it enters play ready)' });
   if (u === null) return;
-  const t = pickUnit(opp(c), 'You may ready a unit', foes(c).filter(x => card(x).x), { may: true, hint: 'ally' }); if (t !== null) ready(t);
+  for (const q of opps(c)) { const t = pickUnit(q, 'You may ready a unit', units(q).filter(x => card(x).x), { may: true, hint: 'ally' }); if (t !== null) ready(t); }
 } }] };
 A.SOR_130 = { stat: (s, u) => { const a = atkNow(); return u === s && a && a.u === s && a.t !== 'base' && isUnit(a.t) && isDamaged(a.t) ? { p: 2, kw: { overwhelm: true } } : null; } };
 A.SOR_131 = {
@@ -302,8 +302,8 @@ A.SOR_131 = {
   attack: c => { if (!yn(c.p, 'Deal 1 damage to Fifth Brother and 1 damage to another ground unit?')) return; damage(c.me, 1); const t = pick(c, 'Deal 1 damage to another ground unit', all().filter(u => u !== c.me && ground(u)), { hint: 'foe' }); if (t !== null) damage(t, 1); },
 };
 A.SOR_132 = { played: c => { const t = pick(c, 'You may deal 3 damage to a space unit', all().filter(u => arenaOf(u) === 'space'), { may: true, hint: 'foe' }); if (t !== null) damage(t, 3); } };
-A.SOR_133 = { combat: c => { if (!c.ev.toBase) return; const t = pick(c, 'You may deal 3 damage to a ground unit that opponent controls', foes(c).filter(ground), { may: true, hint: 'foe' }); if (t !== null) damage(t, 3); } };
-const raider = c => { damageBase(opp(c), 2, { by: c.p }); const t = pick(c, 'Deal 2 damage to an enemy unit', foes(c), { hint: 'foe' }); if (t !== null) damage(t, 2); };
+A.SOR_133 = { combat: c => { if (!c.ev.toBase) return; const t = pick(c, 'You may deal 3 damage to a ground unit that opponent controls', units(defender(c)).filter(ground), { may: true, hint: 'foe' }); if (t !== null) damage(t, 3); } };
+const raider = c => { damageBase(pickOpp(c, 'Ruthless Raider: deal 2 damage to which enemy base?', { hint: 'foe' }), 2, { by: c.p }); const t = pick(c, 'Deal 2 damage to an enemy unit', foes(c), { hint: 'foe' }); if (t !== null) damage(t, 2); };
 A.SOR_134 = { played: raider, defeated: raider };
 A.SOR_135 = { played: c => divide(c.p, 6, () => foes(c), 'Deal 6 damage divided among enemy units') };
 A.SOR_140 = { played: c => { const t = pick(c, 'A unit loses Sentinel for this phase', all().filter(u => hasKw(u, 'sentinel')), { hint: 'foe' }); if (t !== null) { addFx({ k: 'noKw', u: t, name: 'sentinel', until: 'phase' }); say(`${nameOf(t)} loses Sentinel for this phase`); } } };
@@ -313,11 +313,11 @@ A.SOR_142 = {
 };
 A.SOR_143 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.u !== c.me && hasAspect(c.ev.u, 'Aggression'), run: c => { const t = pickUnitOrBase(c.p, 'Fighters For Freedom: you may deal 1 damage to a base', [], { may: true, hint: 'foe' }); if (t !== null) hitAny(t, 1, c.p); } }] };
 A.SOR_144 = { stat: (s, u) => (u !== s && ctrlOf(u) === ctrlOf(s) && hasAspect(u, 'Heroism') ? { kw: { raid: 1 } } : null) };
-A.SOR_145 = { defeated: c => { const q = opp(c); const v = choose(c.p, `K-2SO: choose for ${seatName(q)}`, [['base', 'Deal 3 damage to their base'], ['disc', 'They discard a card from their hand']]); if (v === 'sbase') damageBase(q, 3, { by: c.p }); else { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } } };
+A.SOR_145 = { defeated: c => { for (const q of opps(c)) { const v = choose(c.p, `K-2SO: choose for ${seatName(q)}`, [['base', 'Deal 3 damage to their base'], ['disc', 'They discard a card from their hand']]); if (v === 'sbase') damageBase(q, 3, { by: c.p }); else { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } } } };
 A.SOR_146 = { completes: c => { if (!c.ev.defeated) return; const t = pick(c, 'You may deal 4 damage to a ground unit', all().filter(ground), { may: true, hint: 'foe' }); if (t !== null) damage(t, 4); } };
 const blackOne = c => { if (yn(c.p, 'Discard your hand and draw 3 cards?')) { for (const u of P(c.p).hand.slice()) discardFromHand(c.p, u); draw(c.p, 3); } };
 A.SOR_147 = { played: blackOne, defeated: blackOne };
-A.SOR_148 = { played: c => { if ([0, 1].some(q => card(P(q).base).d >= 15)) ready(c.me); } };
+A.SOR_148 = { played: c => { if (players().some(q => card(P(q).base).d >= 15)) ready(c.me); } };
 A.SOR_149 = { completes: c => { if (c.ev.defeated) { ready(c.me); say('Mace Windu readies'); } } };
 A.SOR_153 = { extraCost: (s, p, u) => (data(u).t === 'event' ? { baseDmg: 2 } : null) };
 A.SOR_156 = { attack: c => { const t = pick(c, 'Another friendly Aggression unit gains Raid 2 for this phase', mine(c).filter(u => u !== c.me && hasAspect(u, 'Aggression')), { hint: 'ally' }); if (t !== null) kwFx(t, { raid: 2 }); } };
@@ -339,18 +339,18 @@ A.SOR_181 = {
   played: c => searchTop(c.p, 8, u => data(u).t === 'event' && hasTrait(u, 'Trick'), 1),
 };
 A.SOR_182 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'event', run: c => { const t = pick(c, 'Bossk: you may deal 2 damage to a unit', all(), { may: true, hint: 'foe' }); if (t !== null) damage(t, 2); } }] };
-A.SOR_183 = { played: c => { const t = pickUnit(c.p, 'You may return an event from a discard pile to its owner\'s hand', [...P(0).disc, ...P(1).disc].filter(u => data(u).t === 'event'), { may: true, hint: 'best' }); if (t !== null) { moveTo(t, 'hand'); say(`${nameOf(t)} returns to ${seatName(ownerOf(t))}'s hand`); } } };
+A.SOR_183 = { played: c => { const t = pickUnit(c.p, 'You may return an event from a discard pile to its owner\'s hand', players().flatMap(q => P(q).disc).filter(u => data(u).t === 'event'), { may: true, hint: 'best' }); if (t !== null) { moveTo(t, 'hand'); say(`${nameOf(t)} returns to ${seatName(ownerOf(t))}'s hand`); } } };
 A.SOR_184 = {
   played: c => { if (['Boba Fett', 'Jango Fett'].some(n => controls(c.p, n))) ready(c.me); },
   action: [{ label: 'Exhaust a non-unique unit', cost: { res: 2 }, run: c => { const t = pick(c, 'Exhaust a non-unique unit', all().filter(u => !isUnique(u)), { hint: 'foe' }); if (t !== null) exhaust(t); } }],
 };
-A.SOR_185 = { attack: c => { const n = nameACard(c, 'Name a card: your opponent discards a card with that name'); const q = opp(c); say(`${seatName(c.p)} names ${n}; ${seatName(q)} reveals their hand`); const t = P(q).hand.find(u => nameOf(u) === n); if (t !== undefined) discardFromHand(q, t); } };
+A.SOR_185 = { attack: c => { const n = nameACard(c, 'Name a card: your opponent discards a card with that name'); const q = pickOpp(c, 'Chimaera: which opponent reveals their hand?'); say(`${seatName(c.p)} names ${n}; ${seatName(q)} reveals their hand`); const t = P(q).hand.find(u => nameOf(u) === n); if (t !== undefined) discardFromHand(q, t); } };
 A.SOR_188 = {
   stat: (s, u) => (u === s && units(ctrlOf(s)).some(x => x !== s && hasTrait(x, 'Spectre')) ? { kw: { raid: 1 } } : null),
-  attack: c => { const q = opp(c); const [d] = discardTop(q, 1); if (d === undefined) return; say(`${nameOf(d)} is discarded from ${seatName(q)}'s deck`); if (data(d).t === 'event') { const r = P(q).res.filter(u => !card(u).x); if (r.length) exhaust(r[0]); } },
+  attack: c => { const q = defender(c); const [d] = discardTop(q, 1); if (d === undefined) return; say(`${nameOf(d)} is discarded from ${seatName(q)}'s deck`); if (data(d).t === 'event') { const r = P(q).res.filter(u => !card(u).x); if (r.length) exhaust(r[0]); } },
 };
 A.SOR_189 = { played: c => { const v = choose(c.p, 'Leia Organa', [['res', 'Ready a resource'], ['ex', 'Exhaust a unit']]); if (v === 'sres') { const r = P(c.p).res.find(u => card(u).x); if (r !== undefined) ready(r); } else { const t = pick(c, 'Exhaust a unit', all(), { hint: 'foe' }); if (t !== null) exhaust(t); } } };
-A.SOR_190 = { played: c => { if (!playedThisPhase(c).length) return; const q = opp(c); draw(q, 1); const h = P(q).hand; if (h.length) discardFromHand(q, h[Math.floor(rnd() * h.length)]); } };
+A.SOR_190 = { played: c => { if (!playedThisPhase(c).length) return; for (const q of opps(c)) { draw(q, 1); const h = P(q).hand; if (h.length) discardFromHand(q, h[Math.floor(rnd() * h.length)]); } } };
 A.SOR_191 = { played: c => { const n = playedThisPhase(c).length; if (n) giveExp(c.me, n); } };
 A.SOR_192 = { completes: c => {
   const top = topCards(c.p, 1)[0]; if (top === undefined) return; peek(c.p, [top]);
@@ -367,7 +367,7 @@ A.SOR_193 = { entersReady: true, when: [{ ev: 'regroupReady', if: c => c.ev.p ==
 A.SOR_196 = { defend: c => { ready(c.me); say('Chewbacca readies'); } };
 A.SOR_197 = { played: c => { for (const r of pickMany(c.p, 'Return a friendly resource to its owner\'s hand', P(c.p).res, 2, { hint: 'res' })) { moveTo(r, 'hand'); say(`${seatName(c.p)} returns a resource to hand`); } } };
 A.SOR_198 = { stat: (s, u) => { const a = atkNow(); return u === s && a && a.u === s ? { kw: { first: true } } : null; } };
-A.SOR_201 = { played: c => { const q = opp(c); peek(c.p, P(q).hand); const t = pickUnit(c.p, `${seatName(q)}'s hand: discard a non-unit card`, P(q).hand.filter(u => data(u).t !== 'unit'), { hint: 'foe' }); if (t !== null) discardFromHand(q, t); } };
+A.SOR_201 = { played: c => { const q = pickOpp(c, 'Bodhi Rook: look at which opponent\'s hand?'); peek(c.p, P(q).hand); const t = pickUnit(c.p, `${seatName(q)}'s hand: discard a non-unit card`, P(q).hand.filter(u => data(u).t !== 'unit'), { hint: 'foe' }); if (t !== null) discardFromHand(q, t); } };
 A.SOR_202 = { played: c => { const t = pick(c, 'You may return a non-leader unit to its owner\'s hand', all().filter(nonLeader), { may: true, hint: 'foe' }); if (t !== null) bounce(t); } };
 A.SOR_204 = { defeated: c => { if (!yn(c.p, 'Discard the top card of your deck?')) return; const [d] = discardTop(c.p, 1); if (d === undefined) return; say(`${seatName(c.p)} discards ${nameOf(d)}`); if (data(d).t !== 'unit') { const t = pick(c, 'Deal 2 damage to a ground unit', all().filter(ground), { hint: 'foe' }); if (t !== null) damage(t, 2); } } };
 A.SOR_206 = { attack: c => { if (canPay(c.p, 2) && yn(c.p, 'Pay 2 to draw a card?')) { pay(c.p, 2); draw(c.p, 1); } } };
@@ -380,7 +380,7 @@ A.SOR_212 = { stat: (s, u) => { if (u === s) return { kw: { groundTargets: true 
 A.SOR_226 = { defeated: c => { const t = pick(c, 'You may ready a Villainy unit', all().filter(u => hasAspect(u, 'Villainy')), { may: true, hint: 'ally' }); if (t !== null) ready(t); } };
 const attackBonus = (trait, n) => c => { if (mine(c).some(u => !card(u).x && attackTargets(u).length) && yn(c.p, `Attack with a unit (a ${trait.toUpperCase()} unit gets +${n}/+0)?`)) attackWith(c.p, { bonusFn: u => (hasTrait(u, trait) ? n : 0) }); };
 A.SOR_227 = { played: attackBonus('Imperial', 2) };
-A.SOR_228 = { played: c => { const q = opp(c); peek(c.p, P(q).hand); say(`${seatName(c.p)} looks at ${seatName(q)}'s hand`); } };
+A.SOR_228 = { played: c => { const q = pickOpp(c, 'Viper Probe Droid: look at which opponent\'s hand?'); peek(c.p, P(q).hand); say(`${seatName(c.p)} looks at ${seatName(q)}'s hand`); } };
 A.SOR_230 = { stat: (s, u) => (u !== s && ctrlOf(u) === ctrlOf(s) && hasTrait(u, 'Imperial') ? { p: 1, h: 1 } : null) };
 A.SOR_231 = { played: c => { const t = pick(c, 'Give 2 Experience tokens to another friendly IMPERIAL unit', mine(c).filter(u => u !== c.me && hasTrait(u, 'Imperial')), { hint: 'ally' }); if (t !== null) giveExp(t, 2); } };
 const r2 = c => { const top = topCards(c.p, 1)[0]; if (top === undefined) return; peek(c.p, [top]); if (yn(c.p, `Top of your deck: ${nameOf(top)}. Put it on the bottom?`)) putOnBottom(top); };
@@ -398,7 +398,7 @@ A.SOR_249 = { stat: (s, u) => (u === s && units(ctrlOf(s)).some(x => x !== s && 
 // Events
 // ---------------------------------------------------------------------------------------------
 const E = (id, fn) => { A[id] = { ...(A[id] || {}), event: fn }; };
-E('SOR_041', c => { const t = pickUnit(opp(c), 'Choose a unit you control: it is defeated', foes(c), { hint: 'sac' }); if (t !== null) defeat(t); });
+E('SOR_041', c => { const q = pickOpp(c, 'Power of the Dark Side: which opponent chooses a unit they control to defeat?'); const t = pickUnit(q, 'Choose a unit you control: it is defeated', units(q), { hint: 'sac' }); if (t !== null) defeat(t); });
 E('SOR_042', c => { const t = pickUnit(c.p, 'Search your deck for a card and draw it', P(c.p).deck.slice().reverse(), { hint: 'best' }); if (t !== null) { moveTo(t, 'hand'); say(`${seatName(c.p)} draws a card from their deck`); } shuffleDeck(c.p); });
 E('SOR_043', () => defeatAll(all()));
 E('SOR_055', c => {
@@ -408,7 +408,7 @@ E('SOR_055', c => {
 });
 const canAttackU = u => canAttack(u);
 E('SOR_058', c => chooseTwo(c, [
-  ['Discard 6 cards from an opponent\'s deck', () => { const d = discardTop(opp(c), 6); say(`${d.length} cards are discarded from ${seatName(opp(c))}'s deck`); }],
+  ['Discard 6 cards from an opponent\'s deck', () => { const q = pickOpp(c, 'Discard 6 cards from which opponent\'s deck?'); const d = discardTop(q, 6); say(`${d.length} cards are discarded from ${seatName(q)}'s deck`); }],
   ['Heal 5 damage from a base', () => { const t = pickUnitOrBase(c.p, 'Heal 5 damage from a base', [], { hint: 'heal' }); if (t !== null) healBase(Number(t.slice(1)), 5); }],
   ['Defeat a unit with 3 or less remaining HP', () => { const t = pick(c, 'Defeat a unit with 3 or less remaining HP', all().filter(u => remaining(u) <= 3), { hint: 'foe' }); if (t !== null) defeat(t); }],
   ['Give a Shield token to a unit', () => { const t = pick(c, 'Give a Shield token to a unit', all(), { hint: 'ally' }); if (t !== null) giveShield(t); }],
@@ -463,7 +463,8 @@ E('SOR_150', c => { draw(c.p, 1); attackWith(c.p, { p: 2, defeatSelf: true, prom
 E('SOR_151', c => { const f = pick(c, 'Choose a friendly unit', mine(c), { hint: 'ally' }); if (f === null) return; const n = card(f).d + 1; const t = pick(c, `${nameOf(f)} deals ${n} damage to an enemy unit`, foes(c), { hint: 'foe' }); if (t !== null) damage(t, n); });
 E('SOR_152', c => {
   const top = topCards(c.p, 4); say(`${seatName(c.p)} reveals ${top.map(nameOf).join(', ')}`);
-  const n = top.filter(u => hasAspect(u, 'Heroism')).length; if (n) damageBase(opp(c), n, { by: c.p });
+  // "for each Heroism card revealed, deal 1 damage to an enemy base": one enemy base, chosen once (GUESSES)
+  const n = top.filter(u => hasAspect(u, 'Heroism')).length; if (n) damageBase(pickOpp(c, `For a Cause I Believe In: deal ${n} damage to which enemy base?`, { hint: 'foe' }), n, { by: c.p });
   const keep = [];
   for (const u of top) { if (yn(c.p, `Discard ${nameOf(u)}?`, { yes: 'Discard', no: 'Keep' })) { moveTo(u, 'disc'); } else keep.push(u); }
   let left = keep.slice();
@@ -493,25 +494,25 @@ E('SOR_173', c => { const a = choose(c.p, 'Bombing Run: choose an arena', [['gro
 // Smoke and Cinders: each player chooses, then both discard together (Forceteki DiscardCardsFromHandSystem), so the second
 // to choose has not seen the first one's discards
 E('SOR_174', () => {
-  const order = [G().act, other(G().act)];
+  const order = G().p.length === 2 ? [G().act, other(G().act)] : [G().act, ...opponents(G().act)];
   const keeps = order.map(q => (P(q).hand.length <= 2 ? P(q).hand.slice() : pickMany(q, 'Keep a card', P(q).hand, 2, { min: 2, hint: 'best' })));
   order.forEach((q, i) => { for (const u of P(q).hand.filter(x => !keeps[i].includes(x))) discardFromHand(q, u); });
 });
-E('SOR_175', c => { draw(c.p, 1 + 1); const q = opp(c); if (ph().baseDmg[q] > 0) for (let k = 0; k < 2 && P(q).hand.length; k++) { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); discardFromHand(q, t); } });
+E('SOR_175', c => { draw(c.p, 1 + 1); for (const q of opps(c)) if (ph().baseDmg[q] > 0) for (let k = 0; k < 2 && P(q).hand.length; k++) { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); discardFromHand(q, t); } });
 E('SOR_186', c => { const t = pick(c, 'Exhaust a unit: it cannot ready this round', all(), { hint: 'foe' }); if (t === null) return; exhaust(t); addFx({ k: 'noReady', u: t, until: 'round' }); });
 E('SOR_187', c => {
   const ch = pickMany(c.p, 'Choose a non-leader unit', all().filter(nonLeader), 2, { hint: 'foe' }); if (!ch.length) return;
-  const back = ch.length === 1 ? ch[0] : pickUnit(opp(c), 'Choose the unit that returns to its owner\'s hand (the other goes to the bottom of its owner\'s deck)', ch, { hint: 'own' });
+  const back = ch.length === 1 ? ch[0] : pickUnit(pickOpp(c, 'I Had No Choice: which opponent chooses?'), 'Choose the unit that returns to its owner\'s hand (the other goes to the bottom of its owner\'s deck)', ch, { hint: 'own' });
   bounce(back);
   for (const u of ch.filter(x => x !== back)) if (isUnit(u)) { if (isLeader(u)) defeat(u); else { const lki = card(u); moveTo(u, 'deckBottom'); say(`${nameOf(u)} goes to the bottom of its owner's deck`); } }
 });
 A.SOR_199 = { altCost: u => hasAspect(u, 'Cunning'), event: c => { const t = pick(c, 'Exhaust a unit and return each upgrade on it to its owner\'s hand', all(), { hint: 'foe' }); if (t === null) return; exhaust(t); for (const up of card(t).ups.slice()) detach(up, 'hand'); card(t).ex = 0; card(t).sh = 0; sweep(); } };
-E('SOR_200', c => { const q = opp(c); peek(c.p, P(q).hand); const t = pickUnit(c.p, `${seatName(q)}'s hand: discard a card`, P(q).hand, { hint: 'foe' }); if (t !== null) discardFromHand(q, t); });
+E('SOR_200', c => { const q = pickOpp(c, 'Spark of Rebellion: look at which opponent\'s hand?'); peek(c.p, P(q).hand); const t = pickUnit(c.p, `${seatName(q)}'s hand: discard a card`, P(q).hand, { hint: 'foe' }); if (t !== null) discardFromHand(q, t); });
 E('SOR_203', c => chooseTwo(c, [
   ['Return a non-leader unit with 4 or less power to its owner\'s hand', () => { const t = pick(c, 'Return a non-leader unit with 4 or less power', all().filter(u => nonLeader(u) && power(u) <= 4), { hint: 'foe' }); if (t !== null) bounce(t); }],
   ['Give a unit +4/+0 for this phase', () => { const t = pick(c, 'Give a unit +4/+0 for this phase', all(), { hint: 'ally' }); if (t !== null) stFx(t, 4, 0); }],
   ['Exhaust up to 2 units', () => { for (const u of pickMany(c.p, 'Exhaust a unit', all(), 2, { hint: 'foe' })) exhaust(u); }],
-  ['An opponent discards a random card from their hand', () => { const h = P(opp(c)).hand; if (h.length) discardFromHand(opp(c), h[Math.floor(rnd() * h.length)]); }],
+  ['An opponent discards a random card from their hand', () => { const q = pickOpp(c, 'Which opponent discards a random card?'); const h = P(q).hand; if (h.length) discardFromHand(q, h[Math.floor(rnd() * h.length)]); }],
 ]));
 E('SOR_216', c => { const t = pick(c, 'Give an enemy unit -4/-0 for this phase', foes(c), { hint: 'foe' }); if (t !== null) stFx(t, -4, 0); });
 E('SOR_217', c => { attackWith(c.p, { p: 1, first: true, prompt: 'Attack with a unit (+1/+0; it deals its combat damage first)' }); });
@@ -555,7 +556,7 @@ E('SOR_246', c => {
   if (yn(c.p, `Top of your deck: ${nameOf(top)}. Play it${free ? ' for free' : ' (it costs 5 less)'}?`)) playCard(c.p, top, o);
 });
 E('SOR_251', c => { const it = pickUpgrade(c.p, 'Defeat an upgrade', all(), { hint: 'foe' }); if (it) defeatUpgrade(it); });
-E('SOR_252', c => { const ch = pickMany(c.p, 'Choose a card in a discard pile', [...P(0).disc, ...P(1).disc].filter(u => u !== c.me), 4, { hint: 'foe' }); bottomRandom(ch.map(u => { moveTo(u, 'deck'); return u; })); });
+E('SOR_252', c => { const ch = pickMany(c.p, 'Choose a card in a discard pile', players().flatMap(q => P(q).disc).filter(u => u !== c.me), 4, { hint: 'foe' }); bottomRandom(ch.map(u => { moveTo(u, 'deck'); return u; })); });
 
 // ---------------------------------------------------------------------------------------------
 // Upgrades (power and HP bonuses come from the card data)
@@ -573,7 +574,7 @@ A.SOR_122 = {
   onDetach: c => { const h = c.ev.host; if (isUnit(h) && ctrlOf(h) !== ownerOf(h)) takeControl(h, ownerOf(h)); },
 };
 A.SOR_136 = { played: c => { if (nameOf(c.ev.host) !== 'Darth Vader') return; const t = pick(c, 'You may deal 4 damage to a ground unit', all().filter(ground), { may: true, hint: 'foe' }); if (t !== null) damage(t, 4); } };
-A.SOR_137 = { grant: { attack: c => { if (!hasTrait(c.me, 'Force')) return; const q = other(c.p); for (const u of units(q).filter(ground)) damage(u, 1, { defer: true }); sweep(); } } };
+A.SOR_137 = { grant: { attack: c => { if (!hasTrait(c.me, 'Force')) return; const q = defender(c); for (const u of units(q).filter(ground)) damage(u, 1, { defer: true }); sweep(); } } };
 A.SOR_166 = { stat: (s, u) => (host(s) === u ? { kw: { saboteur: true } } : null) };
 A.SOR_214 = { grant: { attack: c => { const r = P(c.p).res.find(u => card(u).x); if (r !== undefined) { ready(r); say(`${seatName(c.p)} readies a resource`); } } } };
 A.SOR_215 = { played: c => { const h = c.ev.host; if (ctrlOf(h) === c.p && canAttackU(h) && yn(c.p, `Attack with ${nameOf(h)}?`)) attackWith(c.p, { filter: u => u === h }); } };
@@ -627,23 +628,23 @@ A.SOR_011 = {
   unit: { attack: c => { const t = pick(c, 'You may deal 1 damage to another friendly unit with 3 or less power and ready it', mine(c).filter(u => u !== c.me && power(u) <= 3), { may: true, hint: 'sac' }); if (t === null) return; damage(t, 1); if (isUnit(t)) ready(t); } },
 };
 A.SOR_012 = {
-  lead: { action: [{ label: 'Attack with a unit (+1/+0 if you control more units)', cost: { exh: 1 }, run: c => attackWith(c.p, { p: units(c.p).length > units(opp(c)).length ? 1 : 0 }) }] },
+  lead: { action: [{ label: 'Attack with a unit (+1/+0 if you control more units)', cost: { exh: 1 }, run: c => attackWith(c.p, opps(c).length === 1 ? { p: units(c.p).length > units(opp(c)).length ? 1 : 0 } : { bonusT: (u, t) => (units(c.p).length > units(t === 'base' ? opp(c) : /^b\d$/.test(t) ? Number(t.slice(1)) : ctrlOf(t)).length ? 1 : 0) }) }] },
   unit: { stat: (s, u) => (u !== s && ctrlOf(u) === ctrlOf(s) ? { kw: { raid: 1 } } : null) },
 };
 A.SOR_013 = {
-  lead: { action: [{ label: 'If you\'ve dealt 3 or more damage to an enemy base this phase, draw a card', cost: { res: 1, exh: 1 }, run: c => { if (ph().baseDmg[opp(c)] >= 3) draw(c.p, 1); } }] },
+  lead: { action: [{ label: 'If you\'ve dealt 3 or more damage to an enemy base this phase, draw a card', cost: { res: 1, exh: 1 }, run: c => { if (opps(c).some(q => ph().baseDmg[q] >= 3)) draw(c.p, 1); } }] },
   unit: { when: [{ ev: 'baseDamaged', if: c => c.ev.by === c.p && c.ev.p !== c.p && card(c.me).kr !== G().round, run: c => { if (yn(c.p, 'Cassian Andor: draw a card?')) { card(c.me).kr = G().round; draw(c.p, 1); } } }] },
 };
 A.SOR_014 = {
-  lead: { action: [{ label: 'Deal 1 damage to each base', cost: { exh: 1 }, run: c => { damageBase(opp(c), 1, { by: c.p }); damageBase(c.p, 1); } }] },
-  unit: { attack: c => damageBase(opp(c), 1, { by: c.p }) },
+  lead: { action: [{ label: 'Deal 1 damage to each base', cost: { exh: 1 }, run: c => { for (const q of opps(c)) damageBase(q, 1, { by: c.p }); damageBase(c.p, 1); } }] },
+  unit: { attack: c => { for (const q of opps(c)) damageBase(q, 1, { by: c.p }); } },
 };
 const readyResOf = (c, n) => { const k = n === 1 ? 1 : num(c.p, 'Ready how many resources?', 0, Math.min(n, P(c.p).res.filter(u => card(u).x).length)); for (let i = 0; i < k; i++) { const r = P(c.p).res.find(u => card(u).x); if (r !== undefined) ready(r); } if (k) say(`${seatName(c.p)} readies ${k === 1 ? 'a resource' : `${k} resources`}`); };
 A.SOR_015 = {
   lead: { when: [{ ev: 'leavesPlay', if: c => c.ev.ctrl !== c.p && !card(c.me).x && atHome(c.me), may: 'exhaust Boba Fett to ready a resource', run: c => { exhaust(c.me); readyResOf(c, 1); } }] },
   unit: { completes: c => { if (ph().left.some(x => x.ctrl !== c.p)) readyResOf(c, 2); } },
 };
-const thrawnLook = c => { const tops = [0, 1].map(q => topCards(q, 1)[0]).filter(u => u !== undefined); peek(c.p, tops); say(`${seatName(c.p)} looks at the top card of each deck`); };
+const thrawnLook = c => { const tops = players().map(q => topCards(q, 1)[0]).filter(u => u !== undefined); peek(c.p, tops); say(`${seatName(c.p)} looks at the top card of each deck`); };
 const thrawnReveal = c => { const q = pickPlayer(c.p, 'Reveal the top card of whose deck?', { hint: 'opp' }); if (q === null) return; const top = topCards(q, 1)[0]; if (top === undefined) return; say(`${seatName(c.p)} reveals ${nameOf(top)} (cost ${costOfCard(top)})`); const t = pick(c, `Exhaust a unit that costs ${costOfCard(top)} or less`, all().filter(u => costOfCard(u) <= costOfCard(top)), { hint: 'foe' }); if (t !== null) exhaust(t); };
 A.SOR_016 = {
   lead: { when: [{ ev: 'phaseStart', run: thrawnLook }], action: [{ label: 'Reveal the top card of a deck; exhaust a unit that costs the same or less', cost: { res: 1, exh: 1 }, run: thrawnReveal }] },
