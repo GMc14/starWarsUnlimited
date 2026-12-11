@@ -1,7 +1,7 @@
 /** ash/part-2.js — Ashes of the Empire cards ASH_067–140 (cards-ash-2.js; see ../ash-test.js). */
 import assert from 'node:assert/strict';
-import { listAbilities, upgradeHosts, canPlay, playCost } from '../../rules.js';
-import { enter, card, P, units, power, hasKw, isLeader, CARDS, nameOf, baseDmg } from '../../core.js';
+import { listAbilities } from '../../rules.js';
+import { enter, card, P, units, power, hasKw, hasTrait, isLeader, CARDS, nameOf, baseDmg } from '../../core.js';
 import { implemented } from '../../data.js';
 import { test, table, go, uid, play, attack, ans, dmg } from '../../test-kit.js';
 
@@ -98,7 +98,6 @@ test('Gallius Rax: other friendly units with 2 or more keywords get +2/+2', () =
 test('Trask Walker returns a unit from the discard pile to hand', () => {
   const st = table({ 0: { hand: ['ASH_133'], disc: ['ASH_131'] } });
   play(st, 'Trask Walker');
-  ansIf(st, 'Dinosaur Turtle');
   ans(st, /Return it/);
   enter(st);
   assert.ok(P(0).hand.some(u => nameOf(u) === 'Dinosaur Turtle'));
@@ -107,8 +106,7 @@ test('Trask Walker returns a unit from the discard pile to hand', () => {
 test('Wipe Them Out: the excess damage may go to another enemy unit in that arena', () => {
   const st = table({ 0: { hand: ['ASH_137'], ground: ['ASH_131'] }, 1: { ground: ['ASH_116', 'ASH_133'] } });
   play(st, 'Wipe Them Out');
-  ansIf(st, 'Dinosaur Turtle');
-  ansIf(st, 'Ant Droid');
+  ans(st, 'Ant Droid');
   while (st.g.ask && !/excess/.test(st.g.ask.prompt)) ans(st, st.g.ask.opts[0].v);
   ans(st, 'Trask Walker');
   assert.equal(dmg(st, 'Trask Walker', 1), 5);
@@ -116,9 +114,10 @@ test('Wipe Them Out: the excess damage may go to another enemy unit in that aren
 
 test('The Darksaber: the attached unique unit is a leader unit and a Mandalorian', () => {
   const st = table({ 0: { hand: ['ASH_135'], ground: ['ASH_123'] } });
-  enter(st); console.log('DBG', upgradeHosts(0, uid(st, 'The Darksaber', 0)), canPlay(0, uid(st, 'The Darksaber', 0)), playCost(0, uid(st, 'The Darksaber', 0), { to: uid(st, 'Lang', 0) }));
-  play(st, 'The Darksaber');
-  ansIf(st, 'Lang');
+  enter(st);
+  assert.ok(!isLeader(uid(st, 'Lang', 0)));
+  play(st, 'The Darksaber', { to: uid(st, 'Lang', 0) });
   enter(st);
   assert.ok(isLeader(uid(st, 'Lang', 0)));
+  assert.ok(hasTrait(uid(st, 'Lang', 0), 'Mandalorian'));
 });
