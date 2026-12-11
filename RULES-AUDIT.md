@@ -32,6 +32,8 @@ Two-player games take the old code paths unchanged; every rule below applies onl
 | The game ends with the phase in which a player was eliminated, "this phase" effects expiring first; the most HP left wins, ties share (CR 12.7) | `endAction`, `endRegroup`, `finishGame`, `outcome` | "Twin Suns game end…" |
 | Deck: 2 different leaders not Heroism and Villainy together, 1 base, 80+ other cards, one copy of each (CR 12.2) | `data.js` `deckProblems(deck, { format: 'twinSuns' })` | "Twin Suns deck rules…" |
 | Starting hand and base HP: CR 12 changes neither (6 cards, the printed HP) | `startHand` | "Twin Suns setup…" |
+| "An opponent": the player who played or controls the card chooses which (CR 11.4.2); "each opponent" is every opponent; "the defending player" is the attacked one | `cards.js` `pickOpp`, `opps`, `defender`, every `cards-*.js` | "three players: …Viper Probe Droid", "…No Bargain…", "…Chopper…" |
+| A Bounty is collected by the opponent who defeated or captured the unit | `core.js` `bountyItems` | "Twin Suns fuzz…" (GUESSES) |
 
 ## Costs (CR 8.1)
 

@@ -12,18 +12,23 @@ import {
   moveTo, shuffleDeck, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal, giveExp,
   giveShield, exhaust, ready, defeat, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS,
   seatName, battleDroids, cloneTroopers, coordinated, maxHp, newCard, emit, baseDmg, capture, capturedBy, rescue,
-  atHome, leadersHome,
+  atHome, leadersHome, opponents, players, clockwise,
 } from './core.js';
 import { attackWith, playCard, canPlay, doAttack, attackTargets, pay, canPay, funds, playCost, attach, upgradeHosts } from './rules.js';
 import {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, playFromHand,
-  canAttackU, host, nameACard,
+  canAttackU, host, nameACard, opps, pickOpp, defender,
 } from './cards.js';
+const enemyUnits = p => opponents(p).flatMap(units);
+/** The most units any opponent of p controls. */
+const mostFoeUnits = p => Math.max(0, ...opponents(p).map(q => units(q).length));
 
 const space = u => arenaOf(u) === 'space';
 const leaderUnit = u => isUnit(u) && isLeader(u);
 /** Units that were defeated this phase and were p's (ph().defeated: { u, ctrl, own, … }). */
 const defeatedBy = p => ph().defeated.filter(x => x.ctrl === p);
+/** Units of p's opponents defeated this phase ("an enemy unit was defeated this phase"). */
+const foesDefeated = p => ph().defeated.filter(x => x.ctrl !== p && opponents(p).includes(x.ctrl));
 const playedEvent = p => ph().played[p].some(u => data(u).t === 'event');
 /** "Attack with a unit. It gets +n/+0 for this attack" and friends: attackWith with a prompt. */
 const attackPlus = (c, n, o = {}) => attackWith(c.p, { p: n, prompt: `Attack with a unit${n ? ` (+${n}/+0 for this attack)` : ''}`, ...o });
@@ -135,7 +140,7 @@ A.TWI_017 = {
   } }] },
   back: { action: [{ label: 'If you played a Villainy card this phase, create a Clone Trooper token, deal 2 damage to each enemy base, then flip this leader', cost: { exh: 1 }, run: c => {
     if (!ph().played[c.p].some(u => hasAspect(u, 'Villainy'))) return;
-    cloneTroopers(c.p, 1); damageBase(opp(c), 2, { by: c.p }); flip(c.me);
+    cloneTroopers(c.p, 1); for (const q of opps(c)) damageBase(q, 2, { by: c.p }); flip(c.me);
   } }] },
 };
 A.TWI_018 = {
@@ -197,7 +202,7 @@ A.TWI_044 = { played: c => {
 A.TWI_045 = { coord: { stat: self(0, 3) } };
 const typho = c => { const t = pick(c, 'Give a unit Sentinel for this phase', all(), { hint: 'ally' }); if (t !== null) kwFx(t, { sentinel: true }); };
 A.TWI_046 = { played: typho, attack: typho };
-A.TWI_047 = { giveAction: (s, u) => [{ label: 'Discard cards from an opponent\'s deck equal to half this unit\'s remaining HP, rounded up (Satine Kryze)', cost: { exh: 1 }, run: c => { const n = Math.ceil(Math.max(0, remaining(c.me)) / 2); const gone = discardTop(opp(c), n); say(`${seatName(opp(c))} discards ${gone.length} card${gone.length === 1 ? '' : 's'} from their deck`); } }] };
+A.TWI_047 = { giveAction: (s, u) => [{ label: 'Discard cards from an opponent\'s deck equal to half this unit\'s remaining HP, rounded up (Satine Kryze)', cost: { exh: 1 }, run: c => { const n = Math.ceil(Math.max(0, remaining(c.me)) / 2); const q = pickOpp(c, 'Satine Kryze: discard from which opponent\'s deck?'); const gone = discardTop(q, n); say(`${seatName(q)} discards ${gone.length} card${gone.length === 1 ? '' : 's'} from their deck`); } }] };
 const aethersprite = c => {
   if (!yn(c.p, 'Deal 1 damage to Obi-Wan\'s Aethersprite and 2 damage to another space unit?')) return;
   const t = pick(c, 'Deal 2 damage to another space unit', all().filter(u => space(u) && u !== c.me), { hint: 'foe' });
@@ -207,9 +212,9 @@ A.TWI_048 = { played: aethersprite, attack: aethersprite };
 A.TWI_049 = { defend: clone };
 A.TWI_050 = { coord: { stat: selfKw({ grit: true }) }, played: c => { const b = pickUnitOrBase(c.p, `Choose a base: heal ${units(c.p).length} damage from it`, [], { hint: 'heal' }); if (b !== null) healBase(Number(b.slice(1)), units(c.p).length); } };
 A.TWI_053 = { completes: c => { const t = pick(c, 'Choose a unique unit: this phase, prevent 1 of any damage dealt to it', all().filter(isUnique), { hint: 'ally' }); if (t !== null) { addFx({ k: 'reduceDmg', u: t, n: 1, until: 'phase' }); say(`Damage to ${nameOf(t)} is reduced by 1 this phase`); } } };
-A.TWI_054 = { stat: (s, u) => (u === s && units(other(ctrlOf(s))).length >= 3 ? { kw: { sentinel: true } } : null) };
+A.TWI_054 = { stat: (s, u) => (u === s && mostFoeUnits(ctrlOf(s)) >= 3 ? { kw: { sentinel: true } } : null) };
 A.TWI_056 = { action: [{ label: 'Heal 2 damage from a unit or base', cost: { res: 2, exh: 1 }, run: c => { const t = pickUnitOrBase(c.p, 'Heal 2 damage from a unit or base', all(), { hint: 'heal' }); if (t === null) return; if (typeof t === 'string') healBase(Number(t.slice(1)), 2); else heal(t, 2); } }] };
-const forceUpgrade = p => [...units(0), ...units(1)].some(h => card(h).ups.some(x => card(x).ctrl === p && hasTrait(x, 'Force')));
+const forceUpgrade = p => all().some(h => card(h).ups.some(x => card(x).ctrl === p && hasTrait(x, 'Force')));
 A.TWI_058 = { stat: (s, u) => (u === s && (units(ctrlOf(s)).some(x => hasTrait(x, 'Force')) || forceUpgrade(ctrlOf(s))) ? { p: 1, h: 1 } : null) };
 A.TWI_059 = { played: c => damage(c.me, 2) };
 A.TWI_060 = { played: c => { if (mine(c).some(isDamaged)) droid(c); } };
@@ -243,7 +248,7 @@ A.TWI_094 = { stat: (s, u) => (ctrlOf(u) === ctrlOf(s) && isToken(u) ? { p: 1 } 
 A.TWI_095 = { coord: { played: clone } };
 A.TWI_096 = { coord: { attack: c => { addFx({ k: 'noCombatDmg', u: c.me, until: 'attack' }); say(`All combat damage to ${nameOf(c.me)} is prevented for this attack`); } } };
 A.TWI_097 = { played: c => cloneTroopers(c.p, 2) };
-A.TWI_098 = { costSelf: (u, p) => -units(other(p)).length };
+A.TWI_098 = { costSelf: (u, p) => -mostFoeUnits(p) };
 A.TWI_101 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'unit' && c.ev.u !== c.me && !card(c.me).x, may: 'exhaust Mas Amedda to search the top 4 cards of your deck for a unit', run: c => { exhaust(c.me); search(c, 4, u => data(u).t === 'unit'); } }] };
 A.TWI_104 = { defeated: c => { const t = pick(c, 'You may give a Trooper unit +2/+2 for this phase', all().filter(u => hasTrait(u, 'Trooper')), { may: true, hint: 'ally' }); if (t !== null) stFx(t, 2, 2); } };
 A.TWI_105 = { action: [{ label: 'Attack with a unit; it gets +2/+0 for this attack', cost: { res: 2, exh: 1 }, run: c => attackPlus(c, 2) }] };
@@ -266,16 +271,16 @@ A.TWI_131 = { defeated: c => { const b = pickUnitOrBase(c.p, 'Deal 2 damage to a
 A.TWI_132 = { noBaseHeal: true };
 A.TWI_134 = { attack: c => { if ((ph().attackers || []).some(x => x.p === c.p && x.sep && x.u !== c.me)) stFx(c.me, 3, 0); } };
 A.TWI_135 = { twoDefenders: true };
-A.TWI_137 = { played: c => { if (units(c.p).length < units(opp(c)).length) { ready(c.me); say(`${nameOf(c.me)} readies`); } } };
+A.TWI_137 = { played: c => { if (units(c.p).length < mostFoeUnits(c.p)) { ready(c.me); say(`${nameOf(c.me)} readies`); } } };
 A.TWI_138 = { played: c => { for (const x of (c.ev.o && c.ev.o.exploited) || []) { const t = pick(c, `You may deal ${x.p} damage to an enemy unit (for exploiting ${CARDS[x.id].n})`, foes(c), { may: true, hint: 'foe' }); if (t !== null) damage(t, x.p); } } };
 A.TWI_142 = { stat: (s, u) => (u === s && baseDmg(ctrlOf(s)) >= 15 ? { p: 2 } : null) };
-A.TWI_143 = { stat: (s, u) => (u === s && defeatedBy(other(ctrlOf(s))).length ? { p: 1, kw: { saboteur: true } } : null) };
+A.TWI_143 = { stat: (s, u) => (u === s && foesDefeated(ctrlOf(s)).length ? { p: 1, kw: { saboteur: true } } : null) };
 A.TWI_144 = { played: clone };
-A.TWI_145 = { played: c => battleDroids(opp(c), 2) };
+A.TWI_145 = { played: c => battleDroids(pickOpp(c, 'Jesse: which opponent creates 2 Battle Droid tokens?'), 2) };
 const steela = c => { if (yn(c.p, 'Deal 2 damage to your base to search the top 8 cards of your deck for a Tactic card?')) { damageBase(c.p, 2); search(c, 8, u => hasTrait(u, 'Tactic')); } };
 A.TWI_146 = { played: steela, defeated: steela };
 A.TWI_147 = { coord: { attack: c => draw(c.p, 1) } };
-A.TWI_148 = { defeated: c => { const q = opp(c); const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } };
+A.TWI_148 = { defeated: c => { for (const q of opps(c)) { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } } };
 A.TWI_149 = { played: c => { const n = mine(c).filter(u => hasTrait(u, 'Republic')).length; const t = pick(c, `Deal ${n} damage to an enemy unit`, foes(c), { hint: 'foe' }); if (t !== null) damage(t, n); } };
 A.TWI_150 = { attack: c => { if (baseDmg(c.p) < 15) return; for (const u of foes(c).filter(ground)) damage(u, 1, { defer: true }); sweep(); } };
 const resolute = c => { const t = pick(c, 'Deal 2 damage to an enemy unit and each other enemy unit with the same name', foes(c), { hint: 'foe' }); if (t === null) return; const n = nameOf(t); for (const u of foes(c).filter(x => nameOf(x) === n)) damage(u, 2, { defer: true }); sweep(); };
@@ -283,7 +288,7 @@ A.TWI_151 = { costSelf: (u, p) => -Math.floor(baseDmg(p) / 5), played: resolute,
 A.TWI_154 = { attack: c => { if (P(c.p).hand.length) return; mayDamage(c, 3, all().filter(ground), 'a ground unit'); } };
 A.TWI_157 = { action: [{ label: 'Deal 2 damage to a base', cost: { res: 2, exh: 1 }, run: c => { const b = pickUnitOrBase(c.p, 'Deal 2 damage to a base', [], { hint: 'foe' }); if (b !== null) hitAny(b, 2, c.p); } }] };
 A.TWI_158 = { coord: { stat: self(2) } };
-A.TWI_160 = { played: c => { if (otherFriendly(c.me, x => hasTrait(x, 'Separatist'))) damageBase(opp(c), 2, { by: c.p }); } };
+A.TWI_160 = { played: c => { if (otherFriendly(c.me, x => hasTrait(x, 'Separatist'))) damageBase(pickOpp(c, 'Vanguard Droid Bomber: deal 2 damage to which enemy base?', { hint: 'foe' }), 2, { by: c.p }); } };
 A.TWI_162 = { coord: { played: c => {
   if (!mine(c).length || !foes(c).length || !yn(c.p, 'Deal 2 damage to a friendly unit and 2 damage to an enemy unit in the same arena?')) return;
   const f = pick(c, 'Deal 2 damage to a friendly unit', mine(c), { hint: 'sac' });
@@ -304,18 +309,19 @@ A.TWI_179 = { attack: c => {
 A.TWI_180 = { stat: (s, u) => (u === s && otherFriendly(s, x => hasTrait(x, 'Separatist')) ? { kw: { raid: 2 } } : null) };
 const p38 = c => mayDamage(c, 1, all());
 A.TWI_181 = { played: p38, defeated: p38 };
-A.TWI_183 = { attack: c => { if (!readyRes(opp(c)).length) droid(c); } };
+A.TWI_183 = { attack: c => { if (!readyRes(defender(c)).length) droid(c); } };
 A.TWI_184 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'unit' && c.ev.u !== c.me && hasTrait(c.ev.u, 'Separatist'), run: c => { const n = costOfCard(c.ev.u); const t = pick(c, `You may exhaust a unit that costs ${n} or less`, all().filter(u => costOfCard(u) <= n), { may: true, hint: 'foe' }); if (t !== null) exhaust(t); } }] };
 A.TWI_185 = {
-  played: c => { const t = pick(c, 'You may exhaust an enemy unit', foes(c), { may: true, hint: 'foe' }); if (t !== null) exhaust(t); },
-  attack: c => { const r = readyRes(opp(c)); if (r.length && yn(c.p, 'Exhaust a resource your opponent controls?')) { exhaust(r[0]); say(`${seatName(c.p)} exhausts a resource of ${seatName(opp(c))}`); } },
+  // "For each opponent, you may exhaust a unit / a resource that player controls"
+  played: c => { for (const q of opps(c)) { const t = pick(c, `You may exhaust a unit ${seatName(q)} controls`, units(q), { may: true, hint: 'foe' }); if (t !== null) exhaust(t); } },
+  attack: c => { for (const q of opps(c)) { const r = readyRes(q); if (r.length && yn(c.p, `Exhaust a resource ${opps(c).length === 1 ? 'your opponent' : seatName(q)} controls?`)) { exhaust(r[0]); say(`${seatName(c.p)} exhausts a resource of ${seatName(q)}`); } } },
 };
 A.TWI_186 = { attack: c => { const n = defeatedBy(c.p).length; let k = 0; for (const r of P(c.p).res) if (k < n && card(r).x) { ready(r); k++; } if (k) say(`${seatName(c.p)} readies ${k} resource${k === 1 ? '' : 's'}`); } };
 A.TWI_191 = { played: c => { const t = pick(c, 'You may return a friendly non-leader, non-Vehicle unit to its owner\'s hand', mine(c).filter(u => nonLeader(u) && !hasTrait(u, 'Vehicle')), { may: true, hint: 'best' }); if (t !== null) bounce(t); } };
 A.TWI_192 = { coord: { attack: c => { const t = pick(c, 'Give an enemy unit -3/-0 for this phase', foes(c), { hint: 'foe' }); if (t !== null) stFx(t, -3, 0); } } };
 A.TWI_193 = { played: c => { const t = pick(c, 'You may discard a card from your hand (then search the top 3 cards of your deck for a card and draw it)', P(c.p).hand, { may: true, hint: 'worst' }); if (t === null) return; discardFromHand(c.p, t); searchTop(c.p, 3, () => true, 1); } };
 A.TWI_194 = {
-  stat: (s, u) => (u === s && units(ctrlOf(s)).length < units(other(ctrlOf(s))).length ? { kw: { ambush: true } } : null),
+  stat: (s, u) => (u === s && units(ctrlOf(s)).length < mostFoeUnits(ctrlOf(s)) ? { kw: { ambush: true } } : null),
   action: [{ label: 'Return this unit and each upgrade on her to their owners\' hands', cost: { res: 2 }, run: c => { for (const up of card(c.me).ups.slice()) detach(up, 'hand'); bounce(c.me); } }],
 };
 // the printed text: "a ground unit" (Forceteki limits it to enemy ground units)
@@ -334,7 +340,7 @@ A.TWI_197 = { costSelf: (u, p) => (units(p).length >= 3 ? -1 : 0) };
 const enfys = c => { const t = pick(c, 'You may return an enemy non-leader unit with less power than this unit to its owner\'s hand', foes(c).filter(u => nonLeader(u) && isUnit(c.me) && power(u) < power(c.me)), { may: true, hint: 'foe' }); if (t !== null) bounce(t); };
 A.TWI_198 = { played: enfys, attack: enfys };
 A.TWI_202 = { attack: c => {
-  const opts = [...all().map(u => `c${u}`), `b${c.p}`, `b${opp(c)}`];
+  const opts = [...all().map(u => `c${u}`), `b${c.p}`, ...opps(c).map(q => `b${q}`)];
   const v = opts[Math.floor(rnd() * opts.length)];
   if (v[0] === 'b') { say('Jar Jar Binks hits a base at random'); hitAny(v, 2, c.p); } else { say(`Jar Jar Binks hits ${nameOf(Number(v.slice(1)))} at random`); damage(Number(v.slice(1)), 2); }
 } };
@@ -362,7 +368,7 @@ const escort = droid;
 A.TWI_229 = { played: escort, defeated: escort };
 A.TWI_234 = {
   played: c => battleDroids(c.p, 4),
-  attack: c => { const ts = upTo(c, 'You may exhaust a friendly Separatist unit (1 damage to the defending player\'s base each)', mine(c).filter(u => u !== c.me && !card(u).x && hasTrait(u, 'Separatist')), 99, 'worst'); for (const u of ts) exhaust(u); if (ts.length) damageBase(opp(c), ts.length, { by: c.p }); },
+  attack: c => { const ts = upTo(c, 'You may exhaust a friendly Separatist unit (1 damage to the defending player\'s base each)', mine(c).filter(u => u !== c.me && !card(u).x && hasTrait(u, 'Separatist')), 99, 'worst'); for (const u of ts) exhaust(u); if (ts.length) damageBase(defender(c), ts.length, { by: c.p }); },
 };
 A.TWI_235 = { defeated: c => battleDroids(c.p, 3) };
 A.TWI_240 = { coord: { stat: self(1, 1) } };
@@ -372,7 +378,7 @@ A.TWI_246 = {
   attack: c => { addFx({ k: 'cost', p: c.p, n: -1, req: { trait: 'Republic' }, left: 3, until: 'phase' }); say('Each of the next 3 Republic cards played this phase costs 1 less'); },
 };
 A.TWI_247 = { defeated: c => cloneTroopers(c.p, 2) };
-A.TWI_252 = { played: c => { const q = opp(c); const d = P(q).disc.slice(); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } for (const u of d) putOnBottom(u); say(`${seatName(q)} shuffles their discard pile onto the bottom of their deck`); } };
+A.TWI_252 = { played: c => { const q = pickOpp(c, 'Aggrieved Parliamentarian: choose an opponent'); const d = P(q).disc.slice(); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } for (const u of d) putOnBottom(u); say(`${seatName(q)} shuffles their discard pile onto the bottom of their deck`); } };
 A.TWI_255 = { blankLeaders: true };
 
 // ---------------------------------------------------------------------------------------------
@@ -392,8 +398,8 @@ const lookDraw1 = (c, n) => {
 const sharesTrait = (u, chosen) => chosen.every(x => traitsOf(u).some(t => hasTrait(x, t)));
 
 E('TWI_040', c => {
-  if (!defeatedBy(opp(c)).length) return;
-  const cands = [...P(c.p).hand, ...P(0).disc, ...P(1).disc].filter(u => data(u).t === 'upgrade' && upgradeHosts(c.p, u).length && canPlay(c.p, u, { noPenalty: true }));
+  if (!foesDefeated(c.p).length) return;
+  const cands = [...P(c.p).hand, ...players().flatMap(q => P(q).disc)].filter(u => data(u).t === 'upgrade' && upgradeHosts(c.p, u).length && canPlay(c.p, u, { noPenalty: true }));
   const u = pick(c, 'Play an upgrade from your hand or any discard pile, ignoring its aspect penalty', cands, { hint: 'play' }); if (u !== null) playCard(c.p, u, { noPenalty: true });
 });
 E('TWI_041', c => { const t = pick(c, 'Defeat a non-leader unit (your base takes damage equal to its power)', all().filter(nonLeader), { hint: 'foe' }); if (t === null) return; const n = power(t); if (defeat(t)) damageBase(c.p, n); });
@@ -408,7 +414,7 @@ E('TWI_073', c => { healUnit(c, 3); droid(c); });
 E('TWI_074', c => { const t = pick(c, 'Give a unit Sentinel for this phase', all(), { hint: 'ally' }); if (t === null) return; kwFx(t, { sentinel: true }); if (hasInitiative(c.p)) stFx(t, 2, 2); });
 E('TWI_075', c => forPhase(foes(c), -1, -1, 'Each enemy unit gets -1/-1 for this phase'));
 E('TWI_076', c => { const t = pick(c, 'Defeat a unit that costs 3 or less', all().filter(u => costOfCard(u) <= 3), { hint: 'foe' }); if (t !== null) defeat(t); battleDroids(c.p, 2); });
-E('TWI_078', c => { const q = opp(c); for (const u of units(q)) defeat(u); });
+E('TWI_078', c => { const q = pickOpp(c, 'The Invasion of Christophsis: choose an opponent (each unit they control is defeated)', { hint: 'foe' }); for (const u of units(q)) defeat(u); });
 E('TWI_088', c => { const ts = upTo(c, 'Put a unit from your discard pile on the bottom of your deck (a Battle Droid token each)', P(c.p).disc.filter(u => data(u).t === 'unit'), 4, 'worst'); bottomRandom(ts.map(u => { moveTo(u, 'deck'); return u; })); if (ts.length) battleDroids(c.p, ts.length); });
 E('TWI_089', c => {
   const ch = upTo(c, 'Choose a friendly unit (they are defeated afterwards)', mine(c), mine(c).length, 'sac');
@@ -421,7 +427,7 @@ E('TWI_099', c => { const t = pick(c, 'Deal damage to an enemy unit equal to the
 E('TWI_100', c => { if (mine(c).filter(u => hasTrait(u, 'Official')).length >= 3) draw(c.p, 3); });
 E('TWI_102', c => { if (choose(c.p, 'Manufactured Soldiers: choose one', [['c', 'Create 2 Clone Trooper tokens'], ['d', 'Create 3 Battle Droid tokens']]) === 'sc') cloneTroopers(c.p, 2); else battleDroids(c.p, 3); });
 E('TWI_103', c => { for (const u of mine(c)) addFx({ k: 'grant', u, key: 'defeated', name: 'twiPyrrhic', until: 'phase' }); say('For this phase, each friendly unit gains "When Defeated: Deal 2 damage to an enemy unit."'); });
-E('TWI_125', c => { const n = num(c.p, 'Pay how many resources? (that many Clone Troopers for you, Battle Droids for your opponent)', 0, funds(c.p)); if (!n) return; pay(c.p, n); cloneTroopers(c.p, n); battleDroids(opp(c), n); });
+E('TWI_125', c => { const n = num(c.p, 'Pay how many resources? (that many Clone Troopers for you, Battle Droids for your opponent)', 0, funds(c.p)); if (!n) return; pay(c.p, n); cloneTroopers(c.p, n); for (const q of opps(c)) battleDroids(q, n); });
 E('TWI_126', c => forPhase(mine(c), 1, 1, 'Each friendly unit gets +1/+1 for this phase'));
 E('TWI_129', c => { for (const u of mine(c).filter(x => hasTrait(x, 'Republic'))) { addFx({ k: 'kw', u, kw: { restore: 2 }, until: 'phase' }); addFx({ k: 'grant', u, key: 'defeated', name: 'twiKamino', until: 'phase' }); } say('For this phase, each friendly Republic unit gains Restore 2 and "When Defeated: Create a Clone Trooper token."'); });
 E('TWI_139', c => { attackWith(c.p, { bonusT: (u, t) => (t !== 'base' && isUnit(t) ? card(t).d : 0), prompt: 'Attack with a unit (+1/+0 for each damage on the defender)' }); });
@@ -450,8 +456,8 @@ E('TWI_176', c => {
   damage(b, pa, { defer: true, src: a }); damage(a, pb, { defer: true, src: b }); sweep();
 });
 E('TWI_177', c => {
-  for (const q of [c.p, opp(c)]) { const r = P(q).res; if (r.length) { const u = pickUnit(q, 'Defeat a resource you control', r, { hint: 'res' }); moveTo(u, 'disc'); say(`${seatName(q)} defeats a resource`); } }
-  for (const q of [c.p, opp(c)]) for (const u of pickMany(q, 'Discard a card from your hand', P(q).hand, 2, { min: Math.min(2, P(q).hand.length), hint: 'worst' })) discardFromHand(q, u);
+  for (const q of [c.p, ...opps(c)]) { const r = P(q).res; if (r.length) { const u = pickUnit(q, 'Defeat a resource you control', r, { hint: 'res' }); moveTo(u, 'disc'); say(`${seatName(q)} defeats a resource`); } }
+  for (const q of [c.p, ...opps(c)]) for (const u of pickMany(q, 'Discard a card from your hand', P(q).hand, 2, { min: Math.min(2, P(q).hand.length), hint: 'worst' })) discardFromHand(q, u);
   for (const u of all().filter(ground)) damage(u, 4, { defer: true }); sweep();
 });
 E('TWI_178', c => { for (const u of upTo(c, 'Ready a unit (it gets +1/+0 and gains Overwhelm for this phase)', all(), 3)) { ready(u); stFx(u, 1, 0); kwFx(u, { overwhelm: true }); } });
@@ -475,22 +481,35 @@ E('TWI_201', c => {
 });
 E('TWI_204', c => {
   const f = pick(c, 'Choose a ready non-leader unit you control', mine(c).filter(u => nonLeader(u) && !card(u).x), { hint: 'worst' });
-  const e = pick(c, 'Choose a ready non-leader enemy unit', foes(c).filter(u => nonLeader(u) && !card(u).x), { hint: 'foe' });
-  if (f === null || e === null) return;
-  takeControl(f, opp(c)); takeControl(e, c.p);
-  addFx({ k: 'controlBack', u: f, p: ownerOf(f) }); addFx({ k: 'controlBack', u: e, p: ownerOf(e) });
+  if (G().p.length === 2) {
+    const e = pick(c, 'Choose a ready non-leader enemy unit', foes(c).filter(u => nonLeader(u) && !card(u).x), { hint: 'foe' });
+    if (f === null || e === null) return;
+    takeControl(f, opp(c)); takeControl(e, c.p);
+    addFx({ k: 'controlBack', u: f, p: ownerOf(f) }); addFx({ k: 'controlBack', u: e, p: ownerOf(e) });
+    return;
+  }
+  // three or more players: a ready non-leader unit of each player; each player takes the one of the player to their right
+  // (the previous seat clockwise: GUESSES)
+  const ring = clockwise(c.p);
+  const chosen = ring.map(q => (q === c.p ? f : pick(c, `Choose a ready non-leader unit ${seatName(q)} controls`, units(q).filter(u => nonLeader(u) && !card(u).x), { hint: 'foe' })));
+  if (chosen.some(u => u === null)) return;
+  const back = [];
+  ring.forEach((q, i) => { const u = chosen[(i - 1 + ring.length) % ring.length]; back.push([u, ctrlOf(u)]); });
+  ring.forEach((q, i) => { const u = chosen[(i - 1 + ring.length) % ring.length]; takeControl(u, q); });
+  for (const [u, p0] of back) addFx({ k: 'controlBack', u, p: p0 });
 });
 E('TWI_221', c => { const f = pick(c, 'Exhaust a friendly unit (then exhaust an enemy unit)', mine(c).filter(u => !card(u).x), { hint: 'worst' }); if (f === null) return; exhaust(f); const e = pick(c, 'Exhaust an enemy unit', foes(c), { hint: 'foe' }); if (e !== null) exhaust(e); });
 E('TWI_222', c => {
-  const q = opp(c), h = P(q).hand;
+  const q = pickOpp(c, 'Political Pressure: choose an opponent'), h = P(q).hand;
   if (h.length && yn(q, `Political Pressure: discard a random card from your hand? If you don't, ${seatName(c.p)} creates 2 Battle Droid tokens`, { yes: 'Discard a random card', no: 'They create 2 Battle Droids' })) discardFromHand(q, h[Math.floor(rnd() * h.length)]);
   else battleDroids(c.p, 2);
 });
 E('TWI_223', c => {
   const t = pick(c, 'Discard a card from your hand (then look at your opponent\'s hand and discard a card from it)', P(c.p).hand, { hint: 'worst' }); if (t === null) return;
   discardFromHand(c.p, t);
-  const h = P(opp(c)).hand; peek(c.p, h);
-  const d = pick(c, 'Discard a card from your opponent\'s hand', h, { hint: 'best' }); if (d !== null) discardFromHand(opp(c), d);
+  const q = pickOpp(c, 'Unmasking the Conspiracy: look at which opponent\'s hand?');
+  const h = P(q).hand; peek(c.p, h);
+  const d = pick(c, 'Discard a card from your opponent\'s hand', h, { hint: 'best' }); if (d !== null) discardFromHand(q, d);
 });
 E('TWI_224', c => { attackWith(c.p, { p: 2, kw: { saboteur: true }, prompt: 'Attack with a unit (+2/+0 and Saboteur for this attack)' }); });
 E('TWI_225', c => {
@@ -500,16 +519,16 @@ E('TWI_225', c => {
 });
 E('TWI_237', c => battleDroids(c.p, 2));
 E('TWI_238', c => {
-  const q = opp(c);
-  const e = pickUnit(q, 'Merciless Contest: choose a non-leader unit you control (it is defeated)', units(q).filter(nonLeader), { hint: 'sac' });
+  // each player chooses (opponents first, as before), then those units are defeated
+  const es = opps(c).map(q => pickUnit(q, 'Merciless Contest: choose a non-leader unit you control (it is defeated)', units(q).filter(nonLeader), { hint: 'sac' }));
   const f = pick(c, 'Merciless Contest: choose a non-leader unit you control (it is defeated)', mine(c).filter(nonLeader), { hint: 'sac' });
-  for (const u of [e, f]) if (u !== null && isUnit(u)) defeat(u);
+  for (const u of [...es, f]) if (u !== null && isUnit(u)) defeat(u);
 });
 E('TWI_239', c => {
   const jedi = all().filter(u => hasTrait(u, 'Jedi')).map(u => ({ u, p: ctrlOf(u) }));
   for (const { u } of jedi) damage(u, 6, { defer: true });
   sweep();
-  for (const q of [c.p, opp(c)]) { const n = jedi.filter(x => x.p === q && !isUnit(x.u)).length; if (n) cloneTroopers(q, n); }
+  for (const q of [c.p, ...opps(c)]) { const n = jedi.filter(x => x.p === q && !isUnit(x.u)).length; if (n) cloneTroopers(q, n); }
 });
 E('TWI_249', c => {
   for (const tr of ['Republic', 'Separatist']) { const t = pick(c, `You may choose a ${tr} unit (+2/+2 and Saboteur for this phase)`, all().filter(u => hasTrait(u, tr)), { may: true, hint: 'ally' }); if (t !== null) { stFx(t, 2, 2); kwFx(t, { saboteur: true }); } }
@@ -549,7 +568,7 @@ A.TWI_121 = { grant: { attack: c => { if (!hasTrait(c.me, 'Jedi')) return; addFx
 A.TWI_122 = { stat: (s, u) => { if (host(s) !== u) return null; const n = units(ctrlOf(u)).filter(x => hasTrait(x, 'Trooper')).length; return { p: n, h: n }; } };
 A.TWI_152 = { played: c => { if (nameOf(c.ev.host) === 'Mace Windu') draw(c.p, 2); } };
 A.TWI_155 = { played: c => damage(c.ev.host, 2) };
-A.TWI_168 = { played: c => { if (units(opp(c)).length > units(c.p).length) draw(c.p, 1); } };
+A.TWI_168 = { played: c => { if (mostFoeUnits(c.p) > units(c.p).length) draw(c.p, 1); } };
 A.TWI_169 = { stat: onHost({ raid: 2 }), grant: { defeated: c => cloneTroopers(c.p, 1) } };
 A.TWI_218 = { grant: { defeated: c => battleDroids(c.p, 1) } };
 A.TWI_219 = { played: c => { if (isUnit(c.ev.host)) { kwFx(c.ev.host, { untargetable: true }); say(`${nameOf(c.ev.host)} can't be attacked this phase (unless it has Sentinel)`); } } };
@@ -591,7 +610,7 @@ A.TWI_187 = {
     for (const t of got) if (isUnit(c.me) && isUnit(t)) capture(c.me, t);
   },
   attack: c => {
-    const q = opp(c);
+    const q = defender(c);
     const mineHeld = capturedBy(c.me).filter(u => card(u).own === q);
     if (!mineHeld.length) return;
     const r = pickUnit(q, 'You may rescue a card you own guarded by Cad Bane (then draw 2 cards)', mineHeld, { may: true, hint: 'best' });

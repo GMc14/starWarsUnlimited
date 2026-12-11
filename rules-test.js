@@ -794,6 +794,83 @@ test('Twin Suns: 3- and 4-player games between bots finish ("an opponent" is the
   tsBotGame(3, 990, { plain: true });
 });
 
+// "An opponent" asks which; "each opponent" means each (GMC-4658)
+/** A card into seat p's hand in a real match, and n more ready resources for p. */
+function inHand(st, p, cardId, n = 8) { enter(st); const g = st.g; const u = newCard(cardId, p); g.c[u].z = 'hand'; g.p[p].hand.push(u); for (let k = 0; k < n; k++) { const r = newCard(FILLER, p); g.c[r].z = 'res'; g.p[p].res.push(r); } return u; }
+test('three players: "look at an opponent\'s hand" asks which opponent (Viper Probe Droid)', () => {
+  const st = tsGame(3);
+  const u = inHand(st, 0, 'SOR_228');
+  go(st, { t: 'play', seat: 0, card: u });
+  assert.match(ask(st), /which opponent/);
+  assert.deepEqual(st.g.ask.opts.map(o => o.label), ['Ben', 'Cat']);
+  ans(st, 'Cat');
+  assert.ok(st.log.some(l => /Ann looks at Cat's hand/.test(l)));
+  assert.deepEqual([...st.g.peek[0]].sort(), [...st.g.p[2].hand].sort());
+});
+test('three players: "each opponent discards a card" asks both opponents (No Bargain); "each enemy base" hits both (Reckless Gunslinger)', () => {
+  const st = tsGame(3);
+  const e = inHand(st, 0, 'SHD_244');
+  const h1 = st.g.p[1].hand.length, h2 = st.g.p[2].hand.length;
+  go(st, { t: 'play', seat: 0, card: e });
+  assert.equal(st.g.ask.seat, 1); ans(st, st.g.ask.opts[0].v);
+  assert.equal(st.g.ask.seat, 2); ans(st, st.g.ask.opts[0].v);
+  assert.deepEqual([st.g.p[1].hand.length, st.g.p[2].hand.length], [h1 - 1, h2 - 1]);
+  const st2 = tsGame(3);
+  const g = inHand(st2, 0, 'SHD_160');
+  go(st2, { t: 'play', seat: 0, card: g });
+  assert.deepEqual([0, 1, 2].map(p => baseOf(st2, p).d), [1, 1, 1], '"each base": all three');
+});
+test('three players: the defending player is the one attacked (Chopper discards from the defender\'s deck)', () => {
+  const st = tsGame(3);
+  const u = put(st, 0, 'Chopper');
+  const top1 = st.g.p[1].deck.length, top2 = st.g.p[2].deck.length;
+  go(st, { t: 'attack', seat: 0, unit: u, target: 'b2' });
+  assert.deepEqual([st.g.p[1].deck.length, st.g.p[2].deck.length], [top1, top2 - 1]);
+});
+
+/** Every written non-leader card once, dealt into 80-card singleton decks with two random leaders and a base each (Twin Suns rules). */
+function fuzzDecks(seed) {
+  let s = seed; const r = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+  const seen = new Set(), pool = [];
+  for (const d of Object.values(CARDS).filter(x => ['unit', 'event', 'upgrade'].includes(x.t) && implemented(x.id)).sort((a, b) => a.id.localeCompare(b.id))) {
+    const nm = d.n + (d.sub ? `, ${d.sub}` : ''); if (!seen.has(nm)) { seen.add(nm); pool.push(d.id); }
+  }
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const leaders = Object.values(CARDS).filter(x => x.t === 'leader' && implemented(x.id));
+  const bases = Object.values(CARDS).filter(x => x.t === 'base' && implemented(x.id));
+  const out = [];
+  for (let i = 0; i < pool.length; i += 80) {
+    const ids = pool.slice(i, i + 80);
+    for (let k = 0; ids.length < 80; k++) if (!ids.includes(pool[k])) ids.push(pool[k]);
+    const deck = Object.fromEntries(ids.map(x => [x, 1]));
+    for (let tries = 0; tries < 200; tries++) {
+      const dk = { name: `Fuzz ${out.length}`, leader: leaders[Math.floor(r() * leaders.length)].id, leader2: leaders[Math.floor(r() * leaders.length)].id, base: bases[Math.floor(r() * bases.length)].id, deck };
+      if (!deckProblems(dk, { format: 'twinSuns' }).length) { out.push(encodeDeck(dk)); break; }
+    }
+  }
+  return { decks: out, cards: pool.length };
+}
+test('Twin Suns fuzz: every written card in a deck, 3- and 4-player bot games (easy and medium) finish without errors', () => {
+  const { decks, cards } = fuzzDecks(4658);
+  assert.ok(decks.length * 80 >= cards, 'every card is dealt into a deck');
+  let i = 0, game0 = 0;
+  while (i < decks.length) {
+    const n = game0 % 2 ? 3 : 4, ds = decks.slice(i, i + n);
+    while (ds.length < n) ds.push(decks[ds.length]);
+    const options = { format: 'twinSuns' }; ds.forEach((d, p) => { options[`deck${p}`] = d; });
+    const st = newMatch(game, { seats: TS_NAMES.slice(0, n).map((name, p) => ({ name, isBot: true, level: (p + game0) % 2 ? 'easy' : 'medium' })), seed: 4658 + game0, options });
+    let k = 0;
+    while (!st.over && k < 12000) {
+      const mv = game.toMove(st); const seat = Array.isArray(mv) ? mv[0] : mv;
+      const a = botAction(game, st, seat, (...m) => { throw new Error(m.join(' ')); });
+      assert.ok(a, `no move at ply ${st.ply}`);
+      go(st, a); k++;
+    }
+    assert.ok(st.over, `fuzz game ${game0} (${n} players) did not finish`);
+    i += n; game0++;
+  }
+});
+
 done();
 console.log('bot win rates (medium vs medium, information only):', Object.entries(rates).map(([k, [w, n]]) => `${k} ${w}/${n}`).join(', '));
 

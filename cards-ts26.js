@@ -2,9 +2,9 @@
  * cards-ts26.js — Twin Suns 2026 (TS26), the card set (not the multiplayer format): every card's abilities, registered in
  * REG.abil like cards.js (see its header for an entry's shape). Forceteki (server/game/cards/07_TS26) was read for each card.
  *
- * The set is made for Twin Suns (three or more players), but its cards are played here in the two-player game as
- * Forceteki plays them with two players: "each opponent", "an opponent (of your choice)", "each enemy base", "for each
- * player" and "choose 2 players" mean the one opponent, the opponent's base, both players.
+ * The set is made for Twin Suns (three or more players). With two players its cards play as Forceteki plays them: "each
+ * opponent", "an opponent (of your choice)", "each enemy base", "for each player" and "choose 2 players" mean the one
+ * opponent, the opponent's base, both players. With more, "an opponent" asks which (pickOpp) and "each" means each.
  * No card reprints an earlier set's card. Rush Clovis, Gar Saxon, Arena Reek, Bo-Katan Kryze and Pre Vizsla are keywords
  * only and Champion has no text: they need no entry. Secret Marriage's Plot is Secrets of Power's keyword (rules.js).
  *
@@ -17,10 +17,17 @@ import {
   isDamaged, readyRes, resources, pickUnit, pickMany, yn, choose, num, moveTo, draw, topCards, discardTop, discardFromHand,
   addResource, addFx, damage, damageBase, healBase, heal, giveExp, giveShield, exhaust, ready, cantReady, bounce, takeControl,
   sweep, arenaOf, ph, seatName, abilOf, abilLost, bountiesOf, capture, battleDroids, cloneTroopers, baseDmg, REG, CARDS,
-  leaderCards,
+  leaderCards, players, opponents, clockwise, ask1,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, pay, canPay, keywordsOf, printedSmuggle, pilotingCost } from './rules.js';
-import { A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, peek, pickUnitOrBase, hitAny, bottomRandom, playFromHand, searchTop, host } from './cards.js';
+import { A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, peek, pickUnitOrBase, hitAny, bottomRandom, playFromHand, searchTop, host, opps, pickOpp, defender } from './cards.js';
+/** "Choose 2 players": both with two; with more, the card's player picks two different players. */
+function twoPlayers(c) {
+  if (G().p.length === 2) return [c.p, opp(c)];
+  const out = [];
+  for (let k = 0; k < 2; k++) out.push(Number(ask1(c.p, `Choose a player (${k + 1} of 2)`, players().filter(q => !out.includes(q)).map(q => ({ v: `p${q}`, label: q === c.p ? 'You' : seatName(q) })), { hint: 'me' }).slice(1)));
+  return out;
+}
 
 /** p's leader units (a leader deployed as a unit, or a Vehicle a leader pilots). */
 const leaderUnits = p => units(p).filter(isLeader);
@@ -62,8 +69,9 @@ function topChoice(c, reduce = 0) {
 // Count Dooku, Offering Aid: "Choose 2 players": with two players, both
 A.TS26_001 = {
   lead: { action: [{ label: 'Both players heal 1 damage from their base and create a Battle Droid token', cost: { exh: 1 }, run: c => {
-    for (const q of [c.p, opp(c)]) healBase(q, 1);
-    for (const q of [c.p, opp(c)]) battleDroids(q, 1);
+    const two = twoPlayers(c);
+    for (const q of two) healBase(q, 1);
+    for (const q of two) battleDroids(q, 1);
   } }] },
   unit: { attack: c => battleDroids(c.p, 2) },
 };
@@ -180,7 +188,7 @@ const yodaClone = c => { for (const t of cloneTroopers(c.p, 1)) kwFx(t, { sentin
 A.TS26_014 = { costSelf: (u, p) => (resources(p) >= 7 ? -2 : 0), played: yodaClone, defeated: yodaClone };
 // C-3PO, Die, Jedi Dogs!: his action only opponents of his controller may use (anyAction is offered to the other player)
 A.TS26_015 = {
-  played: c => takeControl(c.me, opp(c)),
+  played: c => takeControl(c.me, pickOpp(c, 'C-3PO: which opponent takes control of him?')),
   anyAction: [{ label: 'Deal damage equal to C-3PO\'s power to another ground unit', cost: { exh: 1 }, run: c => {
     const t = pick(c, `Deal ${power(c.me)} damage to another ground unit`, all().filter(u => u !== c.me && ground(u)), { hint: 'foe' });
     if (t !== null) damage(t, power(c.me));
@@ -197,7 +205,7 @@ A.TS26_018 = { played: c => {
   bottomRandom(top.filter(u => u !== t));
 } };
 // Coleman Trebor: "each enemy base" is the opponent's base
-A.TS26_019 = { played: c => { const n = damageBase(opp(c), 1, { by: c.p }); if (n) healBase(c.p, n); } };
+A.TS26_019 = { played: c => { let n = 0; for (const q of opps(c)) n += damageBase(q, 1, { by: c.p }); if (n) healBase(c.p, n); } };
 A.TS26_020 = { stat: (s, u) => (u === s && !isDamaged(s) ? { kw: { sentinel: true } } : null) };
 // The Darksaber, Only the Strongest Shall Rule
 A.TS26_022 = {
@@ -215,7 +223,7 @@ A.TS26_025 = { played: c => {
 } };
 // Mother Talzin, Stealing the Spirit
 A.TS26_026 = { defeated: c => {
-  const q = opp(c), hand = P(q).hand;
+  const q = pickOpp(c, 'Mother Talzin: look at which opponent\'s hand?'), hand = P(q).hand;
   if (!hand.length) return;
   peek(c.p, hand);
   const t = pickUnit(c.p, 'Discard a card from your opponent\'s hand', hand, { hint: 'best' });
@@ -245,9 +253,9 @@ A.TS26_028 = { played: c => {
 // Ziton Moj: "for each player" is both players
 A.TS26_029 = { attack: c => {
   const a = pick(c, 'Deal 1 damage to a unit you control', mine(c), { hint: 'sac' });
-  const b = pick(c, 'Deal 1 damage to an enemy unit', foes(c), { hint: 'foe' });
+  const bs = opps(c).map(q => pick(c, opps(c).length === 1 ? 'Deal 1 damage to an enemy unit' : `Deal 1 damage to a unit ${seatName(q)} controls`, units(q), { hint: 'foe' }));
   if (a !== null) damage(a, 1, { defer: true });
-  if (b !== null) damage(b, 1, { defer: true });
+  for (const b of bs) if (b !== null) damage(b, 1, { defer: true });
   sweep();
 } };
 A.TS26_030 = { played: c => attackWith(c.p, { filter: u => u !== c.me, may: true, prompt: 'You may attack with another unit' }) };
@@ -294,9 +302,9 @@ A.TS26_042 = { played: c => {
   const b = pickUnitOrBase(c.p, 'Choose a base: each other base heals 3 damage', [], { hint: 'heal' });
   if (b === null) return;
   const chosen = Number(b.slice(1));
-  for (const q of [0, 1]) if (q !== chosen) healBase(q, 3);
+  for (const q of players()) if (q !== chosen) healBase(q, 3);
 } };
-A.TS26_043 = { attack: c => healBase(opp(c), 1) };
+A.TS26_043 = { attack: c => healBase(pickOpp(c, 'Wartime Refugee: which opponent heals 1 damage from their base?'), 1) };
 A.TS26_049 = (() => {
   const council = c => {
     const droids = all().filter(u => isToken(u) && nameOf(u) === 'Battle Droid');
@@ -309,16 +317,15 @@ A.TS26_049 = (() => {
 A.TS26_050 = { stat: (s, u) => { if (u !== s) return null; const n = resources(ctrlOf(s)); return { p: n, h: n, ...(!isDamaged(s) ? { kw: { sentinel: true } } : {}) }; } };
 // Lom Pyke: "in player order, each opponent" is the one opponent; healing nothing (an undamaged base) is not doing it
 A.TS26_051 = { played: c => {
-  const q = opp(c);
-  if (!baseDmg(q) || !yn(q, 'Lom Pyke: heal 5 damage from your base? If you do, your opponent gives 2 Experience tokens to a unit', { yes: 'Heal 5', no: 'No' })) return;
-  if (!healBase(q, 5)) return;
-  const t = pick(c, 'Give 2 Experience tokens to a unit', all(), { hint: 'ally' });
-  if (t !== null) giveExp(t, 2);
+  // in player order, each opponent may heal 5; then 2 Experience tokens to a unit for each who did
+  let n = 0;
+  for (const q of opps(c)) if (baseDmg(q) && yn(q, 'Lom Pyke: heal 5 damage from your base? If you do, your opponent gives 2 Experience tokens to a unit', { yes: 'Heal 5', no: 'No' }) && healBase(q, 5)) n++;
+  for (let k = 0; k < n; k++) { const t = pick(c, 'Give 2 Experience tokens to a unit', all(), { hint: 'ally' }); if (t !== null) giveExp(t, 2); }
 } };
 A.TS26_053 = { played: c => {
-  for (const q of [c.p, opp(c)]) if (baseDmg(q) && yn(c.p, `Heal 2 damage from ${q === c.p ? 'your' : `${seatName(q)}'s`} base?`)) healBase(q, 2);
+  for (const q of [c.p, ...opps(c)]) if (baseDmg(q) && yn(c.p, `Heal 2 damage from ${q === c.p ? 'your' : `${seatName(q)}'s`} base?`)) healBase(q, 2);
 } };
-A.TS26_054 = { defeated: c => { const t = pickUnit(opp(c), 'Wartime Mercenaries: you may give an Experience token to a unit', all(), { may: true, hint: 'ally' }); if (t !== null) giveExp(t); } };
+A.TS26_054 = { defeated: c => { const t = pickUnit(pickOpp(c, 'Wartime Mercenaries: which opponent may give an Experience token?'), 'Wartime Mercenaries: you may give an Experience token to a unit', all(), { may: true, hint: 'ally' }); if (t !== null) giveExp(t); } };
 // Jedi General: the Republic leaders p controls (as a leader or a unit): their one leader
 A.TS26_055 = { played: c => {
   const n = leaderCards(c.p).filter(l => hasTrait(l, 'Republic')).length;   // Twin Suns: both leaders
@@ -331,7 +338,7 @@ A.TS26_062 = { played: c => {
   if (damageBase(q, 2, { by: c.p })) draw(q, 1);
 } };
 // Wartime Pirate: the opponent chooses the unit
-A.TS26_066 = { attack: c => { const t = pickUnit(opp(c), 'Wartime Pirate: deal 1 damage to a unit', all(), { hint: 'foe' }); if (t !== null) damage(t, 1); } };
+A.TS26_066 = { attack: c => { const t = pickUnit(pickOpp(c, 'Wartime Pirate: which opponent deals 1 damage to a unit?'), 'Wartime Pirate: deal 1 damage to a unit', all(), { hint: 'foe' }); if (t !== null) damage(t, 1); } };
 A.TS26_067 = { played: c => { if (baseDmg(c.p) < 15) return; const b = pickUnitOrBase(c.p, 'Deal 2 damage to a base', [], { hint: 'foe' }); if (b !== null) hitAny(b, 2, c.p); } };
 A.TS26_073 = { when: [{ ev: 'baseDamage', if: c => c.ev.combat && c.ev.p === c.p, may: 'deal 1 damage to a unit', run: c => { const t = pick(c, 'Deal 1 damage to a unit', all(), { hint: 'foe' }); if (t !== null) damage(t, 1); } }] };
 A.TS26_075 = {
@@ -340,8 +347,7 @@ A.TS26_075 = {
 };
 // Wartime Profiteer: "each opponent" is the one opponent
 A.TS26_076 = { defeated: c => {
-  const q = opp(c), ex = P(q).res.filter(r => card(r).x);
-  if (ex.length && yn(q, 'Wartime Profiteer: ready a resource?', { yes: 'Ready a resource', no: 'No' })) { ready(ex[0]); say(`${seatName(q)} readies a resource`); }
+  for (const q of opps(c)) { const ex = P(q).res.filter(r => card(r).x); if (ex.length && yn(q, 'Wartime Profiteer: ready a resource?', { yes: 'Ready a resource', no: 'No' })) { ready(ex[0]); say(`${seatName(q)} readies a resource`); } }
 } };
 A.TS26_077 = { played: c => {
   if (!isUnit(c.me) || !canPay(c.p, 2) || !yn(c.p, 'Deployed Droideka: pay 2 resources to give it an Experience token and a Shield token?', { yes: 'Pay 2', no: 'No' })) return;
@@ -391,7 +397,7 @@ E('TS26_032', c => {
 });
 // Kouhun Assassination: "an opponent (of your choice)" is the opponent
 E('TS26_033', c => {
-  const q = opp(c), h = P(q).hand;
+  const q = pickOpp(c, 'Kouhun Assassination: choose an opponent'), h = P(q).hand;
   if (!h.length) return;
   const d = pickUnit(q, 'Kouhun Assassination: you may discard a card from your hand (if you do, your opponent gives a non-Vehicle unit -8/-8 for this phase)', h, { may: true, hint: 'worst' });
   if (d === null) { say(`${seatName(q)} discards nothing`); return; }
@@ -415,7 +421,7 @@ E('TS26_047', c => {
 E('TS26_048', c => { for (const u of foes(c).filter(ground)) addFx({ k: 'st', u, p: -2, h: -2, until: 'phase' }); say('Each enemy ground unit gets -2/-2 for this phase'); sweep(); });
 // Galactic Escalation: each player (both) resources the top card of their deck, exhausted
 E('TS26_056', c => {
-  for (const q of [c.p, opp(c)]) { const d = P(q).deck, top = d[d.length - 1]; if (top !== undefined) { addResource(q, top); say(`${seatName(q)} resources the top card of their deck`); } }
+  for (const q of [c.p, ...opps(c)]) { const d = P(q).deck, top = d[d.length - 1]; if (top !== undefined) { addResource(q, top); say(`${seatName(q)} resources the top card of their deck`); } }
 });
 E('TS26_057', c => {
   const cands = P(c.p).disc.filter(u => data(u).t === 'unit' && !hasTrait(u, 'Vehicle') && canPlay(c.p, u));
@@ -455,7 +461,7 @@ E('TS26_061', c => {
 });
 E('TS26_064', c => { damageBase(c.p, 2, { by: c.p }); draw(c.p, 2); });
 // Arms Deal: "you and an opponent"
-E('TS26_068', c => { draw(c.p, 2); draw(opp(c), 2); });
+E('TS26_068', c => { const q = pickOpp(c, 'Arms Deal: which opponent draws 2 cards with you?'); draw(c.p, 2); draw(q, 2); });
 E('TS26_069', c => {
   const t = pick(c, 'Deal 2 damage to a unit (if it is a Clone, ready it)', all(), { hint: 'foe' });
   if (t === null) return;
@@ -481,15 +487,18 @@ E('TS26_072', c => {
 });
 // Reveal Intentions: both hands are revealed; in player order (Forceteki: the player first) each discards a card from the other's hand; then each draws
 E('TS26_080', c => {
-  const q = opp(c);
-  peek(c.p, P(q).hand); peek(q, P(c.p).hand);
-  for (const [a, b] of [[c.p, q], [q, c.p]]) {
+  // in player order from you; each discards from the hand of the player to their right (with two, the other player;
+  // with more, the previous seat clockwise: GUESSES)
+  const ring = clockwise(c.p);
+  for (const a of ring) for (const b of ring) if (a !== b) peek(a, P(b).hand);
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring.length === 2 ? ring[1 - i] : ring[(i - 1 + ring.length) % ring.length];
     const h = P(b).hand;
     if (!h.length) continue;
     const t = pickUnit(a, `Discard a card from ${seatName(b)}'s hand`, h, { hint: 'best' });
     if (t !== null) discardFromHand(b, t);
   }
-  draw(c.p, 1); draw(q, 1);
+  for (const q of ring) draw(q, 1);
 });
 E('TS26_081', c => {
   const s = pick(c, 'Give a Shield token to a unit', all(), { hint: 'ally' });
@@ -501,4 +510,4 @@ E('TS26_082', c => { const us = all().filter(u => !isUnique(u)); for (const t of
 A.TS26_083 = { costSelf: lessPerLeader };
 E('TS26_083', c => attackWith(c.p, { p: 2, kw: { saboteur: true }, prompt: 'Attack with a unit (+2/+0 and Saboteur for this attack)' }));
 // Fearless Attack: +1/+0 for each unit the defending player (the opponent) controls
-E('TS26_084', c => attackWith(c.p, { bonusFn: u => units(other(ctrlOf(u))).length, prompt: 'Attack with a unit (+1/+0 for each unit your opponent controls)' }));
+E('TS26_084', c => attackWith(c.p, { ...(opps(c).length === 1 ? { bonusFn: u => units(other(ctrlOf(u))).length } : { bonusT: (u, t) => units(t === 'base' ? opp(c) : /^b\d$/.test(t) ? Number(t.slice(1)) : ctrlOf(t)).length }), prompt: 'Attack with a unit (+1/+0 for each unit your opponent controls)' }));

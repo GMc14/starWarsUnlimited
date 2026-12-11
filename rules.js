@@ -518,7 +518,7 @@ export function doAttack(u, t, o = {}) {
   // Big-Timer, Icons 2027: dmgLast): the other side deals its combat damage first (o.defFirst / o.first)
   const last = x => x !== undefined && x !== 'base' && isUnit(x) && !abilLost(x) && !!abilOf(x).dmgLast;
   if (last(u) && !last(t)) g.atk.o.defFirst = true; else if (last(t) && !last(u)) g.atk.o.first = true;
-  if (t === 'base' && g.cur) g.cur.base = true;
+  if (t === 'base' && g.cur) { g.cur.base = true; if (g.p.length > 2) (g.cur.bases ||= []).push(q); }
   ph().attacked.push(u);
   ph().attacks.push({ u, t, p, tr: traitsOf(u) });
   // what attacked this phase, as it was (Jump to Lightspeed: "if you attacked with a Fighter / non-token Vehicle unit this phase")
