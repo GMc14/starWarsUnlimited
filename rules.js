@@ -266,7 +266,10 @@ export function canPlay(p, u, o = {}) {
   // "they can't play events for this phase" (Trade Route Taxation): { k: 'noEvents', p }
   if (d.t === 'event' && !o.pilot && G().fx.some(f => f.k === 'noEvents' && f.p === p)) return false;
   if (d.t === 'upgrade' && o.to === undefined) return upgradeHosts(p, u).some(h => canPlay(p, u, { ...o, to: h }));
-  if (funds(p) < playCost(p, u, o) - exploitMax(p, u, o)) return false;   // Exploit (and Credit tokens) can pay part of it
+  // "While playing this unit, you may …: for each …, it costs N less" (Homeworlds: Greater Sarlacc, The Marauder): prePay.max(p, u)
+  // is how much more it lets p afford
+  const pre = !o.free && abilOf(u).prePay ? abilOf(u).prePay.max(p, u) : 0;
+  if (funds(p) + pre < playCost(p, u, o) - exploitMax(p, u, o)) return false;   // Exploit (and Credit tokens) can pay part of it
   if (opponents(p).some(q => units(q).some(x => card(x).named === d.n && !abilLost(x)))) return false;
   if (G().fx.some(f => f.k === 'noPlayName' && f.name === d.n)) return false;   // Transmission Jamming: "can't be played this phase"
   return true;
@@ -301,6 +304,8 @@ export function playCard(p, u, o = {}) {
     const full = playCost(p, u, { ...o, noFree: 1 });
     if (full > 0 && canPay(p, full) && !yn(p, `Play ${d.n} for free (Jump to Lightspeed)?`, { yes: 'For free', no: `Pay ${full}` })) o = { ...o, noFree: 1 };
   }
+  // prePay.run(p, u, cost) → the reduction the player chose to buy while playing it (Greater Sarlacc, The Marauder)
+  if (!o.free && abilOf(u).prePay) { const red = abilOf(u).prePay.run(p, u, playCost(p, u, o)); if (red) o = { ...o, reduce: (o.reduce || 0) + red }; }
   let cost = playCost(p, u, o);
   o = { ...o, from: o.from || card(u).z };
   const ex = payExploit(p, u, o, cost);
@@ -347,7 +352,9 @@ export function playCard(p, u, o = {}) {
     // "the next unit you play this phase with 1 or less power enters play ready" (Neel, Ashes of the Empire): { k: 'nextReady', p, maxP }
     const nr = g.fx.find(f => f.k === 'nextReady' && f.p === p && (data(u).p || 0) <= f.maxP);
     if (nr) g.fx = g.fx.filter(f => f !== nr);
-    if (!(o.ready || nr || (er && !abilLost(u) && (er === true || er(u, p))))) c.x = 1;
+    // "friendly units enter play ready" (Ritual Dragon, Homeworlds): a source with unitsReady(src, p)
+    const allReady = sources().some(s => ctrlOf(s) === p && !(isUnit(s) && abilLost(s)) && abilOf(s).unitsReady && abilOf(s).unitsReady(s, p));
+    if (!(o.ready || nr || allReady || (er && !abilLost(u) && (er === true || er(u, p))))) c.x = 1;
     if (o.fx) for (const f of o.fx) addFx({ ...f, u });
     // "the next unit you play this phase gains …" (Third Sister, Deceptive Shade): { k: 'nextUnit', p, kw }
     const nx = g.fx.find(f => f.k === 'nextUnit' && f.p === p);

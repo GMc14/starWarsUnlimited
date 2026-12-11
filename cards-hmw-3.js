@@ -2,8 +2,7 @@
  * cards-hmw-3.js — Homeworlds HMW_181–272 (see cards-hmw.js). Keywords only or no text: Tusken Bantha Rider, Nightsister
  * Prodigy, Dathomiri Rancor, Treacherous Pyke, Sandtrooper Squad, Tribubble Bongo Sub, Jaxxon, Clever Trapper, Tusken
  * Raider, Gungan Battle Wagon, Horizon Chaser, Lurking Wampa, Trandoshan Collaborator, Captain Tarpals, Ryloth
- * Revolutionary Rider, Offworld Jawa, Friendly Eopie; Gaderffii Stick (its host rule is read from the text).
- * Not written yet (the deck checks refuse them): Ty Yorrick, Giant Gorax, Intelligence Agency, L3-37, Ritual Dragon.
+ * Revolutionary Rider, Offworld Jawa, Friendly Eopie.
  */
 import {
   G, card, data, nameOf, ctrlOf, P, say, isLeader, isUnit, units, hasTrait, hasAspect, costOfCard, power, remaining, isDamaged,
@@ -37,12 +36,26 @@ A.HMW_182 = { attack: c => {
 } };
 // Aggrocrab
 A.HMW_184 = { costSelf: (u, p) => (hasInitiative(p) ? -1 : 0) };
+// Ty Yorrick, Monster Hunter: core.js damage / damageBase read dmgPlus (asked each time)
+A.HMW_185 = { dmgPlus: true, attack: c => { const t = pick(c, 'You may deal 1 damage to a Creature unit', all().filter(u => hasTrait(u, 'Creature')), { may: true, hint: 'foe' }); if (t !== null) damage(t, 1); } };
 // Mining Guild Trespasser
 A.HMW_186 = { played: c => {
   if (!yn(c.p, 'Mining Guild Trespasser: deal 2 damage to a base and 2 damage to an enemy unit?', { src: c.me })) return;
   const b = pickUnitOrBase(c.p, 'Deal 2 damage to a base', [], { hint: 'foe' }); if (b !== null) hitAny(b, 2, c.p);
   const t = pick(c, 'Deal 2 damage to an enemy unit', foes(c), { hint: 'foe' }); if (t !== null) damage(t, 2);
 } };
+// Giant Gorax (Overwhelm: from the card data): each opponent chooses one
+const gorax = c => {
+  if (!baseHas(c.p, 'Endor')) return;
+  for (const q of opps(c)) {
+    const v = choose(q, 'Giant Gorax: choose one', [['dmg', `${seatName(c.p)} deals 3 damage to a unit or base you control`], ['lose', 'Discard a card from your hand and defeat a resource you control']]).slice(1);
+    say(`${seatName(q)} chooses: ${v === 'dmg' ? '3 damage to a unit or base they control' : 'discard a card and defeat a resource'}`);
+    if (v === 'dmg') { const t = pickUnitOrBase(c.p, `Deal 3 damage to a unit or base ${seatName(q)} controls`, units(q), { bases: [q], hint: 'foe' }); if (t !== null) hitAny(t, 3, c.p); continue; }
+    if (P(q).hand.length) { const d = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (d !== null) discardFromHand(q, d); }
+    if (P(q).res.length) { const r = pickUnit(q, 'Defeat a resource you control', P(q).res, { hint: 'res' }); if (r !== null) { moveTo(r, 'disc'); say(`${seatName(q)} defeats a resource`); } }
+  }
+};
+A.HMW_188 = { attack: gorax, defeated: gorax };
 // Neebray Manta
 A.HMW_189 = { played: c => draw(c.p, 3) };
 // Enraged (Raid 2 for the attached unit)
@@ -110,6 +123,23 @@ A.HMW_204 = { played: c => {
   playCard(c.p, u, { reduce: 3, ready: true });
   if (isUnit(u)) addFx({ k: 'delayed', ev: 'regroupStart', p: c.p, name: 'hmw204', u });
 } };
+// Intelligence Agency (Fortify): "You may look at the top card of your deck at any time" — its controller is shown the top
+// card whenever the action or regroup phase starts and after they draw (peek); When Played: look at an opponent's hand
+const agencyLook = c => { const top = topCards(c.p, 1)[0]; if (top !== undefined) peek(c.p, [top]); };
+A.HMW_205 = {
+  played: c => {
+    agencyLook(c);
+    const q = pickOpp(c, 'Look at whose hand?');
+    say(`${seatName(c.p)} looks at ${seatName(q)}'s hand`); peek(c.p, P(q).hand.slice());
+    const t = pick(c, `You may discard a card from ${seatName(q)}'s hand (they draw a card)`, P(q).hand, { may: true, hint: 'best' });
+    if (t !== null) { discardFromHand(q, t); draw(q, 1); }
+  },
+  when: [
+    { ev: 'phaseStart', if: c => host(c.me) !== undefined, run: agencyLook },
+    { ev: 'regroupStart', if: c => host(c.me) !== undefined, run: agencyLook },
+    { ev: 'drew', if: c => host(c.me) !== undefined && c.ev.p === c.p, run: agencyLook },
+  ],
+};
 // The Tarkin Doctrine (Fortify)
 A.HMW_206 = {
   played: c => {
@@ -143,6 +173,11 @@ A.HMW_214 = { when: [{ ev: 'leaderDeployed', if: c => ctrlOf(c.ev.u) !== c.p && 
   const q = ctrlOf(c.ev.u);
   if (canPayN(q) >= 2 && yn(q, `Phee Genoa: pay 2 (or ${nameOf(c.ev.u)} is exhausted)?`, { yes: 'Pay 2', no: 'Exhaust it' })) pay(q, 2);
   else { exhaust(c.ev.u); say(`${nameOf(c.ev.u)} is exhausted`); }
+} }] };
+// L3-37, We're Programmed to Learn: once each phase (ph.l337)
+A.HMW_215 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'event' && (c.ev.printed ?? costOfCard(c.ev.u)) <= 3 && !(ph().l337 || []).includes(c.me) && card(c.ev.u).z === 'disc' && canPlay(c.p, c.ev.u, { free: true }), may: 'play that event again from your discard pile for free', run: c => {
+  (ph().l337 ||= []).push(c.me);
+  playCard(c.p, c.ev.u, { free: true });
 } }] };
 // Insurgent Camp (Fortify)
 A.HMW_216 = { when: [{ ev: 'played', if: c => host(c.me) !== undefined && c.ev.p === c.p && c.ev.t === 'unit' && isUnit(c.ev.u) && power(c.ev.u) <= 3, may: 'defeat Insurgent Camp to ready that unit', run: c => { defeatUpgrade({ k: 'up', u: host(c.me), up: c.me }); ready(c.ev.u); } }] };
@@ -207,6 +242,10 @@ A.HMW_232 = { played: c => {
 } };
 // Awakened Exogorth (Hidden: from the card data)
 A.HMW_233 = { stat: (s, u) => { const a = atkNow(); return a && a.u === s && (a.t === u || a.t2 === u) ? { p: -3 } : null; } };
+// Ritual Dragon (Saboteur: from the card data): rules.js playCard / core.js createToken read unitsReady
+A.HMW_234 = { unitsReady: (s, p) => baseHas(p, 'Tatooine') };
+// Gaderffii Stick: "Attach to a non-Vehicle unit with 3 or less power" (rules.js upgradeHosts reads non-Vehicle; host: the power)
+A.HMW_235 = { host: h => power(h) <= 3 };
 // Booma Ball
 A.HMW_236 = { played: c => { const it = pickUpgrade(c.p, 'You may return an upgrade that costs 3 or less to its owner\'s hand', all(), { may: true, filter: upCostsAtMost(3), hint: 'foe' }); if (it) upToHand(it); } };
 // Easy Prey

@@ -108,6 +108,10 @@ export function traitsOf(u) {
   const c = S.g.c[u];
   let out = c.orig ? [...(data(u).tr || []), 'Clone'] : (data(u).tr || []).slice();
   for (const up of c.ups || []) { const t = (REG.abil[S.g.c[up].id] || EMPTY).trait; if (t) out.push(t); }
+  // a card's own traits from elsewhere, in or out of play (Zam Wesell, Homeworlds: ownTraits(u) → [traits])
+  const ot = (REG.abil[c.id] || EMPTY).ownTraits; if (ot) for (const t of ot(u)) if (!out.some(x => x.toUpperCase() === t.toUpperCase())) out.push(t);
+  // "Enemy cards, including those not in play, lose that Trait for this phase" (The First Legion): { k: 'loseTrait', q, t }
+  for (const f of S.g.fx) if (f.k === 'loseTrait' && (c.ctrl ?? c.own) === f.q) out = out.filter(x => x.toUpperCase() !== f.t.toUpperCase());
   if (tdepth > 2) return out;
   if (!isUnit(u) && c.z !== 'lead') {
     // "each Creature unit you own that isn't in play gains the Underworld trait" (Malakili): traitsOut(src, u) → { add }
@@ -601,8 +605,19 @@ export const fxFor = (k, u) => S.g.fx.filter(f => f.k === k && f.u === u);
 // ---------------------------------------------------------------------------------------------
 // Damage, healing, tokens
 // ---------------------------------------------------------------------------------------------
+/**
+ * "If a friendly ability would deal damage, you may have that ability deal that much damage plus 1 instead" (Ty Yorrick,
+ * Homeworlds): a source with dmgPlus whose controller is the one whose ability deals it; asked each time.
+ */
+function abilityDmgPlus(n, what) {
+  const p = actor().p;
+  if (n <= 0 || p === undefined || p === null) return n;
+  for (const s of sources()) if (isUnit(s) && !abilLost(s) && abilOf(s).dmgPlus && S.g.c[s].ctrl === p && yn(p, `${nameOf(s)}: deal ${n + 1} damage to ${what} instead of ${n}?`, { src: s })) { say(`${nameOf(s)}: the ability deals ${n + 1} damage instead`); return n + 1; }
+  return n;
+}
 export function damageBase(p, n, o = {}) {
   if (n <= 0 || isOut(p)) return 0;
+  if (!o.combat) n = abilityDmgPlus(n, `${S.seats[p].name}'s base`);
   const b = S.g.c[S.g.p[p].base];
   const shut = S.g.fx.find(f => f.k === 'baseShield' && f.p === p);   // Close the Shield Gate: the next damage to it this phase
   if (shut) { S.g.fx = S.g.fx.filter(f => f !== shut); say(`The damage to ${S.seats[p].name}'s base is prevented`); return 0; }
@@ -665,6 +680,7 @@ export function damage(u, n, o = {}) {
   if (!o.unprev && dealer !== undefined && dealer !== null && S.g.c[dealer] && sources().some(s => !(isUnit(s) && abilLost(s)) && abilOf(s).unprevBy && abilOf(s).unprevBy(s, dealer))) o = { ...o, unprev: true };
   // "If attached unit would take damage, it takes twice as much damage instead" (Deadly Vulnerability, ASH): moreDamage(src, u, n) → the damage
   for (const s of sources()) { const fn = abilOf(s).moreDamage; if (fn) { const m = fn(s, u, n); if (m > n) { say(`${nameOf(s)}: ${nameOf(u)} takes ${m} damage instead of ${n}`); n = m; } } }
+  if (!o.combat) n = abilityDmgPlus(n, nameOf(u));
   if (!o.unprev) for (const f of S.g.fx) if (f.k === 'reduceDmg' && f.u === u) n -= f.n;
   // upgrades that prevent part of the damage (Boba Fett's Armor: abilOf(up).prevent(up, u, n) → how much)
   if (!o.unprev) for (const up of c.ups) { const pv = (REG.abil[S.g.c[up].id] || EMPTY).prevent; if (pv && n > 0) { const k = Math.min(n, pv(up, u, n) || 0); if (k) { n -= k; say(`${nameOf(up)} prevents ${k} damage`); } } }
@@ -702,7 +718,7 @@ export function createToken(p, id, n = 1, o = {}) {
     const u = newCard(id, p);
     moveTo(u, CARDS[id].ar ? CARDS[id].ar[0] : 'ground', p);
     S.g.c[u].ent = S.g.round;
-    const ready = o.ready || sources().some(s => S.g.c[s].ctrl === p && abilOf(s).tokensReady);
+    const ready = o.ready || sources().some(s => S.g.c[s].ctrl === p && (abilOf(s).tokensReady || (abilOf(s).unitsReady && abilOf(s).unitsReady(s, p))));
     S.g.c[u].x = ready ? 0 : 1;
     out.push(u);
   }

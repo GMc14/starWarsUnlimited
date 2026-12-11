@@ -9,9 +9,10 @@ const ansIf = (st, which) => (st.g.ask ? ans(st, which) : st);
 const U = (st, p) => { enter(st); return units(p).map(u => nameOf(u)); };
 const useAb = (st, re) => { enter(st); const a = listAbilities(st.g.act).find(x => re.test(x.label)); assert.ok(a, `no ability ${re}`); return go(st, { t: 'ability', seat: st.g.act, id: a.id }); };
 
-test('HMW 001–090: every card with abilities is implemented, but Greater Sarlacc', () => {
-  const ids = Object.keys(CARDS).filter(id => /^HMW_(0[0-8]\d|090)$/.test(id));
-  assert.deepEqual(ids.filter(id => !implemented(id)).map(id => CARDS[id].n), ['Greater Sarlacc']);
+test('HMW_001–272: every card is written (or keywords only / no text)', () => {
+  const ids = Object.keys(CARDS).filter(id => /^HMW_\d+$/.test(id));
+  assert.equal(ids.length, 272);
+  assert.equal(ids.filter(id => !implemented(id)).map(id => `${id} ${CARDS[id].n}`).join(', '), '');
 });
 test('Doctor Hemlock: a Weakness token on a unit without one', () => {
   const st = table({ 0: { leader: 'HMW_003' }, 1: { ground: ['Wampa'] } });

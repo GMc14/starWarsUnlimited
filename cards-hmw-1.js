@@ -10,7 +10,7 @@ import {
   baseHp, atHome, opponents, players, printedKw, leaderCards, putOnBottom, sweep, discardFromHand, CARDS, moveArena, upgradesOn,
   defeatUpgrade, giveExp, giveAdv, pickPlayer, pickUnit, DELAYED, addFx, baseDmg, resources,
 } from './core.js';
-import { attackWith, playCard, canPlay, canPayN, pay } from './rules.js';
+import { attackWith, playCard, canPlay, canPayN, pay, funds } from './rules.js';
 import {
   A, E, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, playFromHand, searchTop,
   bottomRandom, host, pickOpp, defender, canAttackU,
@@ -262,6 +262,20 @@ A.HMW_048 = { played: c => {
     got.push(u); putOnBottom(u); say(`${seatName(c.p)} puts ${nameOf(u)} on the bottom of their deck`);
   }
   for (const u of got) { const f = (A[card(u).id] || {}).played; if (f && isUnit(c.me)) { say(`${nameOf(c.me)} uses ${nameOf(u)}'s When Played`); f({ me: c.me, p: c.p, ev: c.ev }); } }
+} };
+// Greater Sarlacc (Overwhelm: from the card data): rules.js prePay; each ready resource defeated makes it cost 3 less
+A.HMW_049 = { prePay: {
+  max: p => 2 * P(p).res.filter(r => !card(r).x).length,
+  run: (p, u, cost) => {
+    const ready0 = P(p).res.filter(r => !card(r).x);
+    const kmax = Math.min(ready0.length, Math.ceil(cost / 3));
+    if (!kmax) return 0;
+    const kmin = Math.max(0, Math.ceil((cost - funds(p)) / 2));
+    const k = kmin === kmax ? kmax : num(p, 'Greater Sarlacc: defeat how many ready resources you control (each: it costs 3 less)?', kmin, kmax);
+    for (let i = 0; i < k; i++) { const r = pickUnit(p, 'Defeat a ready resource you control', P(p).res.filter(x => !card(x).x), { hint: 'res' }); if (r === null) break; moveTo(r, 'disc'); }
+    if (k) say(`${seatName(p)} defeats ${k === 1 ? 'a ready resource' : `${k} ready resources`} (Greater Sarlacc costs ${3 * k} less)`);
+    return 3 * k;
+  },
 } };
 // Low Altitude Combat
 E('HMW_050', c => {

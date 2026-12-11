@@ -3,15 +3,14 @@
  * Brigade, Auzituck Avenger, Mace Windu, Arena Reek, Tibidee Mate, Flock of Mynocks, Assault Frigate, Banking Clan
  * Warship, Outer Rim Garrison, Filthy Dianoga, Corpo Thugs, Champions of Endor, Dune Sea Nomads, Maul, Fennec Shand,
  * Desperate Nantex, Feisty Blurrg.
- * Not written yet (the deck checks refuse them): The First Legion, The Marauder, Zam Wesell, Origin Tree Shyyyo.
  */
 import {
   G, card, data, nameOf, ctrlOf, P, say, isLeader, isUnit, units, hasTrait, hasAspect, costOfCard, power, isDamaged, kwOf, yn,
   choose, topCards, addResource, damage, damageBase, healBase, heal, giveShield, giveWeak, beasts, exhaust, ready, defeat, arenaOf,
   ph, seatName, opponents, players, discardFromHand, draw, resources, hasInitiative, reveal, sweep, traitsOf, pickUnit, moveTo,
-  upgradesOn, readyRes, leadersHome, leaderCards, baseHp, baseDmg, takeControl, remaining, defeatUpgrade,
+  upgradesOn, readyRes, leadersHome, leaderCards, baseHp, baseDmg, takeControl, remaining, defeatUpgrade, CARDS,
 } from './core.js';
-import { attackWith, playCard, canPlay, canPayN, pay } from './rules.js';
+import { attackWith, playCard, canPlay, canPayN, pay, funds } from './rules.js';
 import { A, E, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, playFromHand, searchTop, host, pickOpp, canAttackU, opps } from './cards.js';
 
 const unitCard = u => data(u).t === 'unit';
@@ -93,6 +92,16 @@ A.HMW_105 = { played: c => {
   }
   sweep();
 } };
+// The First Legion, Vader's Fist: { k: 'loseTrait', q, t } (core.js traitsOf), for each opponent
+const ALL_TRAITS = () => [...new Set(Object.values(CARDS).flatMap(d => d.tr || []))].sort();
+A.HMW_108 = { attack: c => {
+  const seen = [...new Set(opps(c).flatMap(q => [...units(q), ...leadersHome(q)]).flatMap(traitsOf))].sort();
+  const list = [...seen, ...ALL_TRAITS().filter(t => !seen.includes(t))];
+  const v = choose(c.p, 'The First Legion: name a Trait (enemy cards lose it for this phase)', list.map(t => [t, t]));
+  const t = v.slice(1);
+  for (const q of opps(c)) G().fx.push({ k: 'loseTrait', q, t, until: 'phase' });
+  say(`${seatName(c.p)} names ${t}: enemy cards lose that Trait for this phase`);
+} };
 // Stormtrooper Patrol (Sentinel: from the card data)
 A.HMW_107 = { stat: (s, u) => (u === s && units(ctrlOf(s)).some(x => x !== s && costOfCard(x) >= 3) ? { p: 2 } : null) };
 // Tireless Magnaguard: it had 5 or more power as it was defeated; played from the discard pile that way (card.mgw), it
@@ -156,6 +165,24 @@ A.HMW_122 = { played: boga, defeated: boga };
 A.HMW_123 = { played: c => { const n = others(c).filter(u => hasTrait(u, 'Wookiee')).length; for (let k = 0; k < n; k++) resourceTop(c.p, { ready: true }); } };
 // Luminara Unduli, Besieged General
 A.HMW_124 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'unit' && mine(c).some(u => canAttackU(u)), run: c => attackWith(c.p, { p: 2, may: true, prompt: 'Luminara Unduli: you may attack with a unit (+2/+0 for this attack)' }) }] };
+// The Marauder, A New Home: rules.js prePay; each friendly unit dealt 1 damage makes it cost 1 less
+A.HMW_125 = { prePay: {
+  max: p => units(p).length,
+  run: (p, u, cost) => {
+    const kmin = Math.max(0, cost - funds(p));
+    const got = [];
+    while (got.length < Math.min(cost, units(p).length)) {
+      const cs = units(p).filter(x => !got.includes(x));
+      const t = pickUnit(p, `The Marauder: ${got.length < kmin ? 'choose' : 'you may choose'} a friendly unit (dealt 1 damage; it costs 1 less) — ${got.length} chosen`, cs, { may: got.length >= kmin, hint: 'sac' });
+      if (t === null) break;
+      got.push(t);
+    }
+    for (const t of got) damage(t, 1, { defer: true });
+    sweep();
+    if (got.length) say(`The Marauder costs ${got.length} less`);
+    return got.length;
+  },
+} };
 // Verdant Fortress (Fortify): friendly units gain Raid 1
 A.HMW_126 = { stat: (s, u) => (ctrlOf(u) === ctrlOf(s) ? { kw: { raid: 1 } } : null) };
 // Chewbacca's Bowcaster
@@ -176,6 +203,8 @@ A.HMW_131 = { stat: (s, u) => (u === s && baseHas(ctrlOf(s), 'Kashyyyk') ? { kw:
 A.HMW_133 = { stat: (s, u) => (u === s ? { p: Math.floor(resources(ctrlOf(s)) / 2) } : null) };
 // Lifetree Caravan
 A.HMW_136 = { played: c => { if (mine(c).length >= 3 && yn(c.p, 'Lifetree Caravan: resource the top card of your deck?', { src: c.me })) resourceTop(c.p); } };
+// Zam Wesell, Not What She Seems (Hidden: from the card data): core.js traitsOf reads ownTraits, in play or not
+A.HMW_134 = { ownTraits: u => { const c = card(u); return leaderCards(c.ctrl ?? c.own).flatMap(l => CARDS[card(l).id].tr || []).filter(t => t !== 'Force'); } };
 // V-19 Skirmisher
 A.HMW_137 = { stat: (s, u) => (u === s && units(ctrlOf(s)).length >= 3 ? { kw: { sentinel: true } } : null) };
 // Commander Gree: 3 or more Command icons among friendly units and upgrades
@@ -190,6 +219,12 @@ A.HMW_141 = { stat: (s, u) => (ctrlOf(u) === ctrlOf(s) && !data(u).text && !Obje
 const kwOf0 = u => (data(u).kw || []).reduce((o, k) => ({ ...o, [k]: true }), {});
 // Wookiee Rangers
 A.HMW_142 = { stat: (s, u) => (u === s && (units(ctrlOf(s)).some(x => x !== s && hasTrait(x, 'Wookiee')) || baseHas(ctrlOf(s), 'Kashyyyk')) ? { kw: { sentinel: true } } : null) };
+// Origin Tree Shyyyo (Restore 1: from the card data): the units p played this round so far (the action phase's list)
+A.HMW_145 = { costMod: (s, p, u) => {
+  if (ctrlOf(s) !== p || data(u).t !== 'unit' || !baseHas(p, 'Kashyyyk')) return 0;
+  const n = ph().played[p].filter(x => CARDS[card(x).id].t === 'unit').length;
+  return n < 3 ? -(n + 1) : 0;
+} };
 // Howler Pack
 A.HMW_144 = { played: c => beasts(c.p, 1), defeated: c => beasts(c.p, 1) };
 // Beast Lair (Fortify): "When the action phase starts: You may discard a card from your hand. If you do, create a Beast token."
