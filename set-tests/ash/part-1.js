@@ -133,13 +133,14 @@ test('Moff Gideon (unit) gains the keywords of Imperial units in your discard pi
   assert.ok(hasKw(g, 'sentinel') && hasKw(g, 'shielded') && !hasKw(g, 'ambush'));
 });
 
-test('Pre-check: Rancor Keeper deals 1 damage to chosen bases once each round', () => {
-  const st = table({ 0: { ground: ['ASH_032', 'Wampa'] }, 1: { ground: ['Battlefield Marine'] } });
-  attack(st, 'Wampa', 'Battlefield Marine');
+test('Rancor Keeper deals 1 damage to chosen bases once each round', () => {
+  const st = table({ 0: { ground: ['ASH_032', 'Wampa'] }, 1: { ground: ['Wampa'] } });
+  attack(st, 'Wampa', 'Wampa');
   enter(st);
   assert.ok(st.g.ask, 'Rancor Keeper asks');
   go(st, { t: 'ans', seat: 0, v: `c${P(1).base}` });
   ansIf(st, /^(No|Done|Pass|None|Stop)/i);
   assert.equal(baseDmg(1), 1);
+  assert.equal(baseDmg(0), 0);
   assert.ok(isUnit(uid(st, 'Wampa', 0)));
 });

@@ -244,7 +244,7 @@ A.ASH_031 = { when: [{ ev: 'attackEnds', if: c => c.ev.u === c.me && c.ev.toBase
 A.ASH_032 = { when: [{ ev: 'unitDamaged', if: c => c.ev.ctrl === c.p && isUnit(c.ev.u) && remaining(c.ev.u) > 0 && card(c.me).rk !== G().round, run: c => {
   card(c.me).rk = G().round;
   const bases = players().map(q => P(q).base);
-  for (const b of pickMany(c.p, 'Rancor Keeper: deal 1 damage to any number of bases', bases, bases.length, { hint: 'foe' })) damageBase(ownerOf(b), 1, { by: c.p });
+  for (const b of pickMany(c.p, 'Rancor Keeper: deal 1 damage to any number of bases', bases, bases.length, { hint: 'foe' })) damageBase(players().find(q => P(q).base === b), 1, { by: c.p });
 } }] };
 // Grand Admiral Thrawn, Orchestrating His Return (Support)
 A.ASH_033 = { when: [{ ev: 'attackEnds', if: c => c.ev.u === c.me && c.ev.defeated && isUnit(c.me), run: c => { ready(c.me); say(`${nameOf(c.me)} readies`); } }] };

@@ -81,13 +81,24 @@
   stress run found no errors. No official LAW starter deck is known, so no new lobby tile.
 - 2026-12-10: Icons 2027 (IC27) playable: all 194 cards. 90 are reprints that reuse their first printing's entry
   (`REPRINTS` in `cards-ic27.js`; Betrayed Trust is LAW's); the other 104 are written from their Forceteki files
-  (10 are keyword-only or have no text). Preparation is first printed in Ashes of the Empire, which is not in this
-  engine yet, so `cards-ic27.js` writes it. New rules: a leader's starting hand size, extra regroup draws, Count
+  (10 are keyword-only or have no text). Preparation is first printed in Ashes of the Empire; since ASH landed it
+  reuses that entry. New rules: a leader's starting hand size, extra regroup draws, Count
   Dooku's "ready only 1 ground and 1 space unit", units losing When Defeated abilities, dealing combat damage last,
   Asajj Ventress revealed from the hand as the attacker, an aspect-penalty exemption from the discard pile, "when you
   resource a card", "when you heal your base", and a 'created' event for tokens (RULES-AUDIT.md). 52 IC27 cases in
   `set-tests/ic27-test.js`, including bot games with random IC27 decks; a 40-game random IC27 deck stress run found
   no errors. No official IC27 starter deck is known, so no new lobby tile.
+- 2026-12-11: Ashes of the Empire (ASH, GMC-4692) playable: all 264 cards and the Mandalorian token, written from their
+  Forceteki files (server/game/cards/08_ASH) in `cards-ash-1.js` … `cards-ash-4.js` (loaded by `cards-ash.js`, by card
+  number); no ASH card reprints an earlier set, and Icons 2027's Preparation now reuses ASH's entry. New rules, in the
+  engine for later sets: Advantage tokens (+1/+0 each, an upgrade, defeated when that unit's attack or defense ends;
+  Eviscerator keeps them), Support (a unit played or a leader deployed may let another unit attack with its other
+  abilities; any attack can borrow a card's abilities: Improvised Identity), Mandalorian tokens, and the hooks the
+  cards needed (losing keywords, a base damage cap, doubled tokens and searches, doubled and unpreventable damage, a
+  unit that is a leader, playing an upgrade from your resources, "the next unit enters play ready", "when upgrades
+  attach"; listed in each file's header). The board shows Advantage tokens. 63 ASH cases in `set-tests/ash-test.js`
+  (engine, one file per card range, 10 bot games with random ASH decks); a 200-game random ASH deck stress run found no
+  errors. No official ASH starter deck is known, so no new lobby tile.
 - 2026-12-11: Twin Suns engine (GMC-4657, part 1 of GMC-4500): three or four players (CR 11) and the Twin Suns format
   (CR 12, option `format: 'twinSuns'`): turn order clockwise, the action phase ending when every player has passed in
   a row, two leaders each (both give their aspects, each deploys on its own), the blast / plan / initiative counters
