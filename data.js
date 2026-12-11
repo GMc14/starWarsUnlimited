@@ -31,7 +31,7 @@ const NAMES = {
 };
 export const SAMPLE_KEYS = Object.keys(DECKS);
 export const DECK_TILES = SAMPLE_KEYS.map(k => ({ value: k, title: NAMES[k][0], detail: NAMES[k][1], icon: NAMES[k][2], hint: NAMES[k][1] }));
-export const deckName = v => (DECKS[v] ? NAMES[v][0] : (decodeDeck(v) || {}).name || 'A deck');
+export const deckName = v => (DECKS[v] ? NAMES[v][0] : TS_SPECS[v] ? TS_SPECS[v].title : (decodeDeck(v) || {}).name || 'A deck');
 
 /** A built deck as a lobby option value (plain characters only, so it survives the Realtime Database). */
 export function encodeDeck(dk) {
@@ -47,9 +47,32 @@ export function decodeDeck(v) {
   for (const x of (list || '').split('.').filter(Boolean)) { const [id, k] = x.split('x'); deck[id] = (deck[id] || 0) + (Number(k) || 1); }
   try { return { name: decodeURIComponent(name), leader, base, deck, ...(leader2 ? { leader2 } : {}) }; } catch { return null; }
 }
+// ---------------------------------------------------------------------------------------------
+// Twin Suns sample decks (CR 12.2): two leaders, one base, 80 different cards. No official Twin Suns deck list is in
+// this version, so each is built from every written Spark of Rebellion card its two leaders allow (one of each, in
+// card order, the opposite of Heroism / Villainy left out), when a game first asks for it.
+// ---------------------------------------------------------------------------------------------
+const TS_SPECS = {
+  tsHeroes: { leader: 'SOR_005', leader2: 'SOR_009', base: 'SOR_029', without: 'Villainy', title: 'Twin Suns sample: Luke Skywalker and Leia Organa', detail: 'Two Heroism leaders, Luke Skywalker and Leia Organa, with Administrator\'s Tower: 80 different Spark of Rebellion cards, one of each.', icon: '🟦' },
+  tsVillains: { leader: 'SOR_010', leader2: 'SOR_007', base: 'SOR_023', without: 'Heroism', title: 'Twin Suns sample: Darth Vader and Grand Moff Tarkin', detail: 'Two Villainy leaders, Darth Vader and Grand Moff Tarkin, with Command Center: 80 different Spark of Rebellion cards, one of each.', icon: '🟥' },
+};
+export const TS_SAMPLE_KEYS = Object.keys(TS_SPECS);
+export const TS_TILES = TS_SAMPLE_KEYS.map(k => ({ value: k, title: TS_SPECS[k].title, detail: TS_SPECS[k].detail, icon: TS_SPECS[k].icon, hint: TS_SPECS[k].detail }));
+const tsBuilt = {};
+function tsSample(k) {
+  if (tsBuilt[k]) return tsBuilt[k];
+  const s = TS_SPECS[k], seen = new Set(), deck = {};
+  for (const d of Object.values(CARDS).filter(x => x.id.startsWith('SOR_') && ['unit', 'event', 'upgrade'].includes(x.t) && implemented(x.id) && !(x.asp || []).includes(s.without)).sort((a, b) => a.id.localeCompare(b.id))) {
+    const nm = d.n + (d.sub ? `, ${d.sub}` : '');
+    if (seen.has(nm) || seen.size >= 80) continue;
+    seen.add(nm); deck[d.id] = 1;
+  }
+  return (tsBuilt[k] = { name: s.title, leader: s.leader, leader2: s.leader2, base: s.base, deck });
+}
 /** { leader, base, deck: { id: count } } for a lobby value: a starter or sample key, or an encoded deck. */
 export function deckFor(v, o = {}) {
   if (DECKS[v]) return DECKS[v];
+  if (TS_SPECS[v]) return tsSample(v);
   const d = decodeDeck(v);
   if (d && !deckProblems(d, o).length) return d;
   return DECKS.luke;
@@ -63,7 +86,9 @@ export function parseSwuDb(text) {
   const fix = id => String(id || '').toUpperCase().replace(/^([A-Z]+)_0*(\d+)$/, (m, s, n) => `${s}_${n.padStart(3, '0')}`);
   const deck = {};
   for (const e of j.deck) { const id = fix(e.id); deck[id] = (deck[id] || 0) + (Number(e.count) || 1); }
-  return { name: (j.metadata && j.metadata.name) || 'Imported deck', leader: fix(j.leader.id), base: fix(j.base.id), deck };
+  // a Twin Suns deck's second leader (SWU-DB: secondleader; GUESSES)
+  const l2 = j.secondleader || j.secondLeader || j.leader2;
+  return { name: (j.metadata && j.metadata.name) || 'Imported deck', leader: fix(j.leader.id), base: fix(j.base.id), deck, ...(l2 && l2.id ? { leader2: fix(l2.id) } : {}) };
 }
 
 /** Is a card's ability written in cards.js (or has it none but keywords)? */
@@ -115,7 +140,8 @@ export function deckProblems(dk, o = {}) {
  * teki: Forceteki's code for the question (github.com/SWU-Karabast/forceteki, under server/game/).
  */
 export const GUESSES = [
-  { what: 'Twin Suns: the lobby', why: 'the engine and the cards play three or four players and Twin Suns (CR 11, 12), but the lobby still seats two (a ticket in the game\'s Linear project)', lookUp: 'nothing: scope', teki: 'core/Game.ts', checked: 'is two-player only ("TODO TWIN SUNS" in Game.ts): nothing to compare' },
+  { what: 'Twin Suns sample decks', why: 'no official Twin Suns deck list is in this version, so the two Twin Suns lobby decks are built here: Luke Skywalker and Leia Organa, Darth Vader and Grand Moff Tarkin, each with the first 80 different written Spark of Rebellion cards their aspects allow (no Villainy card in the heroes\' deck, no Heroism card in the villains\')', lookUp: 'an official Twin Suns starter or sample list, if one is published', teki: 'core/Game.ts', checked: 'has no lobby decks: nothing to compare' },
+  { what: 'Twin Suns deck import', why: 'a SWU-DB JSON export\'s second leader is read from "secondleader" (or "secondLeader" / "leader2"); a deck with two leaders is checked by the Twin Suns deck rules and offered on the Twin Suns rows only', lookUp: 'a SWU-DB Twin Suns deck exported as JSON', teki: 'core/Game.ts', checked: 'reads no deck files: nothing to compare' },
   { what: 'Twin Suns: "an opponent" with no choice to make', why: 'a card that names "an opponent" asks its player which, except where the wording ties it to one player: "the defending player" is the attacked unit\'s controller or the attacked base\'s owner, and a constant ability that compares you with "an opponent" (more units, more resources, more cards) is met when any opponent meets it', lookUp: 'CR 11.4.2 and each card\'s rulings', teki: 'core/Game.ts', checked: 'is two-player only: nothing to compare' },
   { what: 'Twin Suns: Bounties', why: 'with three or more players, the player who defeated or captured the unit collects its Bounty (an ability\'s controller, or the other side of the attack); when the unit\'s own controller did it, the next opponent clockwise collects', lookUp: 'CR 7.5.13 ("your opponent collects its bounty")', teki: 'abilities/keyword/BountyAbility.ts', checked: 'is two-player only: nothing to compare' },
   { what: 'Twin Suns: one enemy base or one opponent\'s resources', why: '"for each Heroism card, deal 1 damage to an enemy base" (For a Cause I Believe In) deals it all to one enemy base its player chooses; "3 enemy resources" (Scanning Officer, Elia Kane) and "2 enemy resources" (The Wrong Ride) are one opponent\'s, chosen by the card\'s player', lookUp: 'the cards\' rulings for multiplayer', cards: ['SOR_152', 'SHD_114', 'SEC_242', 'SEC_235'], teki: 'core/Game.ts', checked: 'is two-player only: nothing to compare' },

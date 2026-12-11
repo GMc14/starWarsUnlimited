@@ -16,7 +16,7 @@ import { cardNames, createPlayback } from '../common/cards/playback.js?v=2026120
 import { knownAt } from '../common/lib/known.js?v=20261208';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const SEAT_COLOURS = ['#4f9bd9', '#d9584f'];
+const SEAT_COLOURS = ['#4f9bd9', '#d9584f', '#4fb87a', '#d9a94f'];
 const ASPECT = { Vigilance: ['#3f7fd0', 'V'], Command: ['#3d9a4e', 'C'], Aggression: ['#c8413a', 'A'], Cunning: ['#d8b43a', 'Cu'], Heroism: ['#e8e4d8', 'H'], Villainy: ['#2a2a2a', 'Vi'] };
 const KW_HELP = {
   ambush: 'Ambush: after you play this unit, it may ready and attack an enemy unit.',
@@ -158,8 +158,22 @@ const playback = createPlayback({
   kinds: PB_KINDS, moves: pbMoves, unit: ' ♥', prefix: 'pb', side: '.sw-side',
   pool: s => `.sw-side[data-seat="${s}"] .sw-base`,
   face: id => cardHtml({ u: -1, id }), esc,
-  color: s => (lastCtx ? lastCtx.color(s) : SEAT_COLOURS[s % 2]),
+  color: s => (lastCtx ? lastCtx.color(s) : SEAT_COLOURS[s % SEAT_COLOURS.length]),
 });
+
+/** Twin Suns counters (CR 12.5): what each one does, for the help text and the buttons. */
+const COUNTER_HELP = {
+  init: 'The initiative counter: its holder acts first next round and is first in the regroup phase. Taking it is your action, and you pass for the rest of the phase.',
+  blast: 'The blast counter: taking it deals 1 damage to each opponent\'s base. You then pass for the rest of the phase; it goes back to the middle at the start of the regroup phase.',
+  plan: 'The plan counter: taking it draws a card, then you put a card from your hand on the bottom of your deck. You then pass for the rest of the phase; it goes back to the middle at the start of the regroup phase.',
+};
+const COUNTER_NAME = { init: '◆ Initiative', blast: '✸ Blast', plan: '✎ Plan' };
+/** The counters still in the middle this round (Twin Suns): a player takes one as their action, once a round. */
+function countersHtml(g) {
+  if (!g.ts) return '';
+  const free = [...(g.claimed ? [] : ['init']), ...(g.blast >= 0 ? [] : ['blast']), ...(g.plan >= 0 ? [] : ['plan'])];
+  return `<div class="sw-counters" ${helpData('Twin Suns counters: on your turn you may take one that is still in the middle instead of acting; you then pass for the rest of the phase. You may pass only when none is left.')}>Counters in the middle: ${free.length ? free.map(k => `<span class="sw-chip" ${helpData(COUNTER_HELP[k])}>${COUNTER_NAME[k]}</span>`).join(' ') : '<span class="sw-muted">none</span>'}</div>`;
+}
 
 const backHtml = (n, label) => `<div class="sw-card sw-back" title="${esc(label)}"><div class="sw-backn">${n}</div></div>`;
 
@@ -190,7 +204,7 @@ function litMap(st, ctx) {
   if (sel >= 0) {
     const atk = legal.filter(a => a.t === 'attack' && a.unit === sel);
     const up = legal.filter(a => a.t === 'play' && a.card === sel && a.to !== undefined);
-    for (const a of atk) lit.set(a.target === 'base' ? `b${1 - ctx.seat}` : Number(a.target), { cls: 'sw-can sw-foe', tip: `${nameOf(sel)} attacks this`, fn: send(a) });
+    for (const a of atk) lit.set(a.target === 'base' ? `b${1 - ctx.seat}` : /^b\d$/.test(a.target) ? a.target : Number(a.target), { cls: 'sw-can sw-foe', tip: `${nameOf(sel)} attacks this`, fn: send(a) });
     for (const a of up) lit.set(a.to, { cls: 'sw-can', tip: a.pilot ? `Play ${nameOf(sel)} as a Pilot on this Vehicle` : `Attach ${nameOf(sel)} here`, fn: send(a) });
     lit.set(sel, { cls: 'sw-sel', tip: 'Chosen: tap again to choose something else', fn: () => { sel = -1; ctx.redraw(); } });
     if (atk.length || up.length) return lit;
@@ -220,15 +234,21 @@ function side(st, ctx, p, lit, me) {
   const g = st.g, z = g.p[p];
   const name = esc(ctx.name(p));
   const base = z.base, bl = lit.get(`b${p}`);
+  if (g.out && g.out[p]) return `<section class="sw-side sw-opp sw-out" data-seat="${p}" style="--seat:${ctx.color(p)}"><div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} <span class="sw-chip" ${helpData('This player\'s base was destroyed: they are out of the game, and their cards left play.')}>eliminated</span></div></div></section>`;
   const init = g.init === p ? `<span class="sw-init" ${helpData('The initiative counter: this player acts first in the action phase and chooses first in the regroup phase. Taking it is an action: you then pass for the rest of the phase.')}>◆ Initiative</span>` : '';
+  // Twin Suns (CR 12.5): who took the blast and plan counters this round
+  const blast = g.ts && g.blast === p ? `<span class="sw-init sw-ctr" ${helpData(COUNTER_HELP.blast)}>✸ Blast</span>` : '';
+  const plan = g.ts && g.plan === p ? `<span class="sw-init sw-ctr" ${helpData(COUNTER_HELP.plan)}>✎ Plan</span>` : '';
   const passed = g.phase === 'action' && g.passed[p] ? '<span class="sw-chip">passed</span>' : '';
   const force = g.force && g.force[p] ? `<span class="sw-init sw-force" ${helpData('The Force is with this player: their Force token. Cards that say "use the Force" spend it; "the Force is with you" gives it back (one at most).')}>✦ The Force</span>` : '';
   const res = `<span class="sw-chip" ${helpData('Resources: each card in play here pays 1 when exhausted. They ready in the regroup phase.')}>⬢ ${readyRes(p).length}/${z.res.length} ready</span>`;
   const cr = g.cr && g.cr[p] ? `<span class="sw-chip sw-credit" ${helpData('Credit tokens: while paying resources, this player may defeat one to pay 1 less.')}>¢ ${g.cr[p]} Credit${g.cr[p] === 1 ? '' : 's'}</span>` : '';
   const counts = `<span class="sw-chip" ${helpData('Cards in hand')}>✋ ${z.hand.length}</span><span class="sw-chip" ${helpData('Cards left in the deck: drawing from an empty deck deals 3 damage to your base instead.')}>🂠 ${z.deck.length}</span><span class="sw-chip" ${helpData(`Discard pile: ${z.disc.map(u => esc(nameOf(u))).join(', ') || 'empty'}`)}>🗑 ${z.disc.length}</span>`;
-  const lead = z.lead !== undefined ? zoneCard(z.lead, lit) : `<div class="sw-card sw-wide sw-gone" ${helpData(cardInfo(card(z.ldr).id, z.ldr))}><div class="sw-name">${esc(nameOf(z.ldr))}</div><div class="sw-muted">deployed</div></div>`;
+  // one leader, or two in Twin Suns (CR 12.3): each in the base zone, or a note that it is deployed
+  const leadOf = (home, ldr) => (home !== undefined ? zoneCard(home, lit) : `<div class="sw-card sw-wide sw-gone" ${helpData(cardInfo(card(ldr).id, ldr))}><div class="sw-name">${esc(nameOf(ldr))}</div><div class="sw-muted">deployed</div></div>`);
+  const lead = leadOf(z.lead, z.ldr) + (z.ldr2 !== undefined ? leadOf(z.lead2, z.ldr2) : '');
   const baseCard = cardHtml({ u: base, cls: `sw-base ${bl ? bl.cls : ''}`, attrs: bl ? `${on(bl.fn)} data-tip="${esc(bl.tip)}"` : '' });
-  const row = `<div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} ${init} ${force} ${passed}<div class="sw-chips">${res}${cr}${counts}</div><div class="sw-baseleft" ${helpData('The base\'s HP left: at 0 its player loses.')}>♥ ${baseLeft(p)} / ${baseHp(p)}</div></div>${lead}${baseCard}</div>`;
+  const row = `<div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} ${init} ${blast} ${plan} ${force} ${passed}<div class="sw-chips">${res}${cr}${counts}</div><div class="sw-baseleft" ${helpData(g.p.length > 2 ? 'The base\'s HP left: at 0 its player is eliminated, and the game ends with that phase.' : 'The base\'s HP left: at 0 its player loses.')}>♥ ${baseLeft(p)} / ${baseHp(p)}</div></div>${lead}${baseCard}</div>`;
   const arena = k => `<div class="sw-arena sw-${k}"><div class="sw-arena-label">${k === 'space' ? 'Space' : 'Ground'}</div>${z[k].map(u => zoneCard(u, lit)).join('') || '<div class="sw-empty"></div>'}</div>`;
   const arenas = `<div class="sw-row sw-arenas">${arena('space')}${arena('ground')}</div>`;
   const hand = me ? `<div class="sw-row sw-hand">${z.hand.map(u => zoneCard(u, lit)).join('') || '<span class="sw-muted">No cards in hand</span>'}</div>`
@@ -263,8 +283,11 @@ function render(st, ctx) {
   const q = g.ask;
   // While what just happened plays, nothing is asked: the board only shows
   const mine = q && ctx.canAct && q.seat === ctx.seat && !playback.playing();
-  let h = side(st, ctx, 1 - me, lit, false);
-  h += `<div class="sw-mid">${lastHtml(st)}</div>`;
+  // the other players, clockwise from you (the next player nearest your side), then the middle, then you
+  const others = [];
+  for (let k = g.p.length - 1; k >= 1; k--) others.push((me + k) % g.p.length);
+  let h = others.map(p => side(st, ctx, p, lit, false)).join('');
+  h += `<div class="sw-mid">${countersHtml(g)}${lastHtml(st)}</div>`;
   h += side(st, ctx, me, lit, ctx.seat >= 0);
   if (mine) h += `<div class="sw-prompt">${esc(q.prompt || 'Your decision')}</div>${offBoard(st, ctx, lit)}`;
   else if (ctx.canAct && g.step === 'act' && !playback.playing()) h += `<div class="sw-prompt">${sel >= 0 ? (data(sel).t === 'upgrade' ? `Choose the unit ${esc(nameOf(sel))} attaches to` : g.c[sel].z === 'hand' ? `Choose the Vehicle ${esc(nameOf(sel))} pilots, or play it as a unit` : `Choose what ${esc(nameOf(sel))} attacks`) : 'Your action: play a lit card, attack with a lit unit, or use a button'}</div>`;
@@ -310,7 +333,11 @@ function controls(st, ctx) {
     for (const a of abil) { const n = named.find(x => x.id === a.id); out.push({ label: n ? (n.deploy ? n.label : `${nameOf(n.u)}: ${n.label}`) : 'Use an ability', action: a, cls: 'sw-btn-act' }); }
   }
   if (legal.some(a => a.t === 'init')) out.push({ label: 'Take the initiative (and pass)', action: { t: 'init' }, title: 'You act first next round; you pass for the rest of this phase' });
-  out.push({ label: 'Pass', action: { t: 'pass' } });
+  // Twin Suns: take one of the counters left in the middle (and pass for the rest of the phase)
+  const CTR_LABEL = { init: 'Take the initiative counter', blast: 'Take the blast counter (1 damage to each opponent\'s base)', plan: 'Take the plan counter (draw 1, then 1 to the bottom of your deck)' };
+  for (const a of legal.filter(x => x.t === 'counter')) out.push({ label: CTR_LABEL[a.c], action: { t: 'counter', c: a.c }, title: COUNTER_HELP[a.c] });
+  // Twin Suns: no pass while a counter is left (CR 12.6.1A)
+  if (legal.some(a => a.t === 'pass')) out.push({ label: 'Pass', action: { t: 'pass' } });
   return out;
 }
 
@@ -320,9 +347,13 @@ function panel() {
 <li><b>Action phase</b>: starting with the player who has the initiative, players take turns doing one thing: <b>play a card</b> (pay its cost by exhausting resources; +2 for each aspect icon your leader and base do not cover), <b>attack</b> with a ready unit (an enemy unit in the same arena, or the base), use an <b>action ability</b> (your leader's, a unit's, an epic action), <b>take the initiative</b> (then you pass for the rest of the phase), or <b>pass</b>. Two passes in a row end the phase.</li>
 <li><b>Regroup phase</b>: each player draws 2 cards, may put 1 card from hand into play as a resource, and readies everything.</li></ol>
 <p>Win by dealing damage to your opponent's <b>base</b> equal to its HP. Units deal and take combat damage at the same time; a unit with no HP left is defeated. Your leader deploys as a unit once you control the resources its epic action names.</p>
+<h3>Three or four players</h3><ul class="sw-rules">
+<li>Turns go clockwise from the player with the initiative; the action phase ends once every player has passed in a row. You may attack any opponent's units or base; a Sentinel only guards its own player. A card that says "an opponent" asks you which; "each opponent" means all of them.</li>
+<li>A player whose base reaches 0 HP is <b>eliminated</b>: their cards leave play. The game ends when that phase ends, and the player with the most HP left on their base wins (tied players share the win).</li>
+<li><b>Twin Suns</b> (the Format option): each deck has <b>two leaders</b> (not Heroism and Villainy together; both give their aspects; each deploys on its own) and 80 different cards. Instead of taking the initiative, take one of three <b>counters</b>, once a round: the <b>initiative</b>, the <b>blast</b> (1 damage to each opponent's base) or the <b>plan</b> (draw 1, then put 1 card from your hand on the bottom of your deck). After taking one you pass for the rest of the phase, and you may pass only when no counter is left. Blast and plan go back to the middle at the start of each regroup phase. Eliminating a player heals 5 damage from your base.</li></ul>
 <h3>Keywords</h3><ul class="sw-rules">${Object.values(KW_HELP).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
 }
-const seatInfo = (st, p) => { enter(st); const g = st.g; if (!g || !g.p) return ''; return `♥ <b>${baseLeft(p)}</b> · ⬢ ${readyRes(p).length}/${g.p[p].res.length}${g.cr && g.cr[p] ? ` · ¢ ${g.cr[p]}` : ''} · ✋ ${g.p[p].hand.length}${g.init === p ? ' · ◆' : ''}`; };
+const seatInfo = (st, p) => { enter(st); const g = st.g; if (!g || !g.p || !g.p[p]) return ''; if (g.out && g.out[p]) return 'eliminated'; return `♥ <b>${baseLeft(p)}</b> · ⬢ ${readyRes(p).length}/${g.p[p].res.length}${g.cr && g.cr[p] ? ` · ¢ ${g.cr[p]}` : ''} · ✋ ${g.p[p].hand.length}${g.init === p ? ' · ◆' : ''}${g.ts && g.blast === p ? ' · ✸' : ''}${g.ts && g.plan === p ? ' · ✎' : ''}`; };
 function status(st, ctx) {
   const g = st.g;
   if (!g || g.phase === 'over') return '';
@@ -339,13 +370,21 @@ const PHASES = { setup: 'Setup', action: 'Action phase', regroup: 'Regroup phase
 const DECKS_KEY = 'gmc14.starWarsUnlimited.decks', MAX_SAVED = 12;
 export function loadDecks() { try { const a = JSON.parse(localStorage.getItem(DECKS_KEY) || '[]'); return Array.isArray(a) ? a.filter(v => decodeDeck(v)).slice(0, MAX_SAVED) : []; } catch { return []; } }
 function storeDecks(list) { try { localStorage.setItem(DECKS_KEY, JSON.stringify(list.slice(0, MAX_SAVED))); return true; } catch { return false; } }
-/** Saved decks that can be played become lobby tiles for each seat, before "random". */
+/** Saved decks that can be played become lobby tiles for each seat, before "random": Premier decks on the deck rows, Twin Suns decks (two leaders) on the ts rows. */
 export function addSavedDecks(game = rules) {
-  const ready = loadDecks().filter(v => !deckProblems(decodeDeck(v)).length);
-  game.options.forEach((o, i) => {
-    if (!/^deck\d$/.test(o.key) || !o.choices) return;
+  const saved = loadDecks();
+  const ready = saved.filter(v => !deckProblems(decodeDeck(v)).length);
+  const readyTs = saved.filter(v => !deckProblems(decodeDeck(v), { format: 'twinSuns' }).length);
+  game.options.forEach(o => {
+    const m = /^(deck|ts)(\d)$/.exec(o.key);
+    if (!m || !o.choices) return;
+    const seat = Number(m[2]) + 1, ts = m[1] === 'ts';
     const at = o.choices.findIndex(c => c.value === 'random');
-    const tiles = ready.filter(v => !o.choices.some(c => c.value === v)).map(v => { const d = decodeDeck(v); const n = Object.values(d.deck).reduce((a, b) => a + b, 0); return { value: v, title: `Seat ${i + 1}: ${d.name}`, detail: `Your imported deck: ${CARDS[d.leader].n} and ${CARDS[d.base].n}, ${n} cards.`, icon: '📥', hint: `Imported from SWU-DB: ${CARDS[d.leader].n}, ${CARDS[d.base].n}, ${n} cards.` }; });
+    const tiles = (ts ? readyTs : ready).filter(v => !o.choices.some(c => c.value === v)).map(v => {
+      const d = decodeDeck(v); const n = Object.values(d.deck).reduce((a, b) => a + b, 0);
+      const leaders = [d.leader, d.leader2].filter(Boolean).map(x => CARDS[x].n).join(' and ');
+      return { value: v, title: `Seat ${seat}: ${d.name}`, detail: `Your imported deck: ${leaders} and ${CARDS[d.base].n}, ${n} cards.`, icon: '📥', hint: `Imported from SWU-DB: ${leaders}, ${CARDS[d.base].n}, ${n} cards.` };
+    });
     o.choices.splice(at < 0 ? o.choices.length : at, 0, ...tiles);
   });
 }
@@ -358,11 +397,13 @@ function importBox() {
   box.querySelector('button.sw-import-go').addEventListener('click', () => {
     const d = parseSwuDb(ta.value.trim());
     if (d.error) { out.textContent = d.error; return; }
-    const probs = deckProblems(d);
-    if (probs.length) { out.innerHTML = `Not playable here yet:<ul>${probs.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`; return; }
+    // a deck with two leaders is a Twin Suns deck (CR 12.2), checked by that format's rules
+    const ts = !!d.leader2;
+    const probs = deckProblems(d, ts ? { format: 'twinSuns' } : {});
+    if (probs.length) { out.innerHTML = `Not playable here yet${ts ? ' as a Twin Suns deck' : ''}:<ul>${probs.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`; return; }
     const v = encodeDeck(d);
     const l = loadDecks().filter(x => x !== v); l.unshift(v);
-    out.textContent = storeDecks(l) ? `Saved "${d.name}": reload the page and it is a deck tile for each seat in the lobby.` : 'This browser would not save it (storage is full or blocked).';
+    out.textContent = storeDecks(l) ? `Saved "${d.name}": reload the page and it is a deck tile for each seat in the lobby${ts ? ' (Twin Suns, three or four players)' : ''}.` : 'This browser would not save it (storage is full or blocked).';
     ta.value = ''; show();
   });
   show();

@@ -95,7 +95,7 @@
   (targets `b<seat>`; a Sentinel guards only its controller), player elimination (cards leave play, the eliminator
   heals 5) and the game ending with the phase (most HP left wins, ties share), and the 80-card singleton deck rules in
   `deckProblems(deck, { format: 'twinSuns' })` (a lobby value carries the second leader last). Two-player games are
-  unchanged. Still to come: the lobby and board for 3–4 seats (part 3: `maxPlayers` is still 2).
+  unchanged.
 - 2026-12-11: Twin Suns cards (GMC-4658, part 2 of GMC-4500): every card file swept for three or more players. "An
   opponent" asks the card's player which (`pickOpp` in cards.js; no question with two players or one legal choice),
   "each opponent" / "each enemy base" applies to every opponent (`opps`), "the defending player" is the attacked
@@ -103,6 +103,14 @@
   seat. A Bounty goes to whoever defeated or captured the unit. Two-player games play exactly as before. Tests: three
   3-player card cases and a fuzz of 3- and 4-player Twin Suns bot games (easy and medium) with every written card
   dealt into an 80-card singleton deck; the guesses this needed are in GUESSES.md.
+- 2026-12-11: Twin Suns lobby and board (GMC-4659, part 3 of GMC-4500): 2–4 seats (`maxPlayers` 4). With three or four,
+  a Format row picks Premier (CR 11) or Twin Suns (CR 12); it defaults to Premier, and two players always play Premier.
+  Twin Suns decks have rows of their own (`ts0`…`ts3`): two built sample decks (Luke and Leia, Vader and Tarkin) and
+  imported SWU-DB decks with two leaders, checked by the Twin Suns deck rules. The board draws every opponent clockwise
+  (both leaders, base, arenas, hand count, resources; eliminated players greyed), the counters still in the middle and
+  who took the blast and plan, buttons for each counter (no Pass while one is left), and any opponent's units and base
+  as attack targets. How to play and the page text cover the format. `render-test.js` draws every position of a
+  3-player and a 4-player Twin Suns game and a 3-player Premier game for each seat and a spectator.
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.

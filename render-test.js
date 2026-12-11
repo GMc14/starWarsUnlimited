@@ -6,7 +6,7 @@
 import game from './rules.js';
 import { newMatch, apply, botAction, toMove, legalActions, check } from '../common/board/engine.js';
 import { config, addSavedDecks } from './starWarsUnlimited.js';
-import { encodeDeck, STARTERS, SAMPLE_KEYS } from './data.js';
+import { encodeDeck, STARTERS, SAMPLE_KEYS, deckFor } from './data.js';
 import { enter, nameOf } from './core.js';
 import { see } from '../common/lib/known.js?v=20261208';
 
@@ -15,21 +15,32 @@ const fail = msg => { failed++; if (failed < 12) console.log('✗', msg); };
 
 // A saved (imported) deck that can be played becomes a lobby tile for each seat, before "random"; a broken one does not
 const built = encodeDeck({ name: 'Imported Luke', ...STARTERS.luke });
-globalThis.localStorage = { getItem: () => JSON.stringify([built, 'deck~broken~SOR_005~SOR_029~SOR_046x3']), setItem: () => {} };
+const builtTs = encodeDeck({ ...deckFor('tsHeroes'), name: 'Imported Twin Suns' });
+globalThis.localStorage = { getItem: () => JSON.stringify([built, builtTs, 'deck~broken~SOR_005~SOR_029~SOR_046x3']), setItem: () => {} };
 addSavedDecks(config.rules);
 const tiles = config.rules.options.filter(o => /^deck\d$/.test(o.key)).map(o => o.choices.map(c => c.value));
-if (!tiles.every(t => t.includes(built) && t.indexOf(built) === t.indexOf('random') - 1 && !t.some(v => v.startsWith('deck~broken')))) fail('a saved deck that is ready is a lobby tile for each seat');
-else console.log('✓ an imported deck is a lobby tile for each seat, before the random deck');
+const tsTiles = config.rules.options.filter(o => /^ts\d$/.test(o.key)).map(o => o.choices.map(c => c.value));
+if (!tiles.every(t => t.includes(built) && !t.includes(builtTs) && t.indexOf(built) === t.indexOf('random') - 1 && !t.some(v => v.startsWith('deck~broken')))) fail('a saved deck that is ready is a lobby tile for each seat');
+else if (tsTiles.length !== 4 || !tsTiles.every(t => t.includes(builtTs) && !t.includes(built))) fail('a saved two-leader deck is a Twin Suns tile for each seat, and only there');
+else console.log('✓ an imported deck is a lobby tile for each seat, before the random deck (a two-leader one on the Twin Suns rows)');
 for (const o of config.rules.options) for (const c of o.choices || []) if (!c.hint) fail(`lobby tile ${c.value} has no hint`);
 
-const pairs = [['luke', 'vader'], ['sabine', 'tarkin'], ['boba', built], ['vader', 'sabine']];
-for (const [d0, d1] of pairs) {
-  const seats = [{ name: 'B0', isBot: true, level: 'medium' }, { name: 'B1', isBot: true, level: 'easy' }];
-  const s = newMatch(game, { seats, seed: 40 + d0.length, options: { deck0: d0, deck1: d1 } });
+// two-player games, then a 3-player and a 4-player Twin Suns game and a 3-player Premier game
+const pairs = [['luke', 'vader'], ['sabine', 'tarkin'], ['boba', built], ['vader', 'sabine'],
+  { n: 3, options: { format: 'twinSuns', ts0: 'tsHeroes', ts1: 'tsVillains', ts2: builtTs } },
+  { n: 4, options: { format: 'twinSuns', ts0: 'tsVillains', ts1: 'tsHeroes', ts2: 'random', ts3: 'tsHeroes' } },
+  { n: 3, options: { format: 'premier', deck0: 'luke', deck1: 'vader', deck2: 'boba' } }];
+let multi = 0;
+for (const pr of pairs) {
+  const [d0, d1] = Array.isArray(pr) ? pr : ['', ''];
+  const n = Array.isArray(pr) ? 2 : pr.n;
+  const seats = Array.from({ length: n }, (_, i) => ({ name: `B${i}`, isBot: true, level: i % 2 ? 'easy' : 'medium' }));
+  const s = newMatch(game, { seats, seed: 40 + (Array.isArray(pr) ? d0.length : 7 * n), options: Array.isArray(pr) ? { deck0: d0, deck1: d1 } : pr.options });
+  if (n > 2) multi++;
   let k = 0;
-  while (k++ < 3000) {
+  while (k++ < (n > 2 ? 6000 : 3000)) {
     const movers = s.over ? [] : toMove(game, s);
-    for (let seat = -1; seat < 2; seat++) {
+    for (let seat = -1; seat < n; seat++) {
       const canAct = movers.includes(seat);
       const sent = [];
       const el = { innerHTML: '', onclick: null, contains: () => true };
@@ -38,8 +49,10 @@ for (const [d0, d1] of pairs) {
         config.render(s, ctx);
         if (!el.innerHTML.includes('sw-side')) fail(`no board drawn (ply ${s.ply})`);
         enter(s);
-        // a seat sees its own hand by name, never the other's
-        if (seat >= 0 && s.g.p[1 - seat].hand.length && !el.innerHTML.includes('sw-hand sw-hidden')) fail('the opponent\'s hand shows');
+        // a seat sees its own hand by name, never the others'
+        if (seat >= 0 && s.g.p.some((z, q) => q !== seat && !(s.g.out && s.g.out[q]) && z.hand.length) && !el.innerHTML.includes('sw-hand sw-hidden')) fail('the opponent\'s hand shows');
+        if (seat >= 0 && n > 2) for (let q = 0; q < n; q++) if (q !== seat && !(s.g.out && s.g.out[q]) && !el.innerHTML.includes(`data-seat="${q}"`)) fail(`seat ${q} is not drawn for seat ${seat}`);
+        if (s.g.ts && s.g.phase === 'action' && !el.innerHTML.includes('sw-counters')) fail('the Twin Suns counters are not shown');
         const ctrls = config.controls(s, ctx) || [];
         for (const c of ctrls) if (c.action && !c.disabled) { const e = check(game, s, { ...c.action, seat }); if (e !== null) fail(`button "${c.label}" is not legal at ply ${s.ply}: ${e}`); }
         // every lit card sends a legal action (or chooses a card first, which lights legal ones)
@@ -58,7 +71,7 @@ for (const [d0, d1] of pairs) {
     if (s.over) break;
     apply(game, s, botAction(game, s, movers[0]));
   }
-  if (!s.over) fail(`${d0} vs ${d1} did not finish`);
+  if (!s.over) fail(`${n > 2 ? `${n}-player ${pr.options.format}` : `${d0} vs ${d1}`} did not finish`);
 }
 // Lasting peeks (common/lib/known.js): a card seat 0 has seen in seat 1's hand shows face up to seat 0 only, while it stays there
 {
@@ -85,5 +98,5 @@ for (const [d0, d1] of pairs) {
   const mine = secrets(s, 0).Hand, theirs = s.g.p[1].hand.map(nameOf);
   if (mine.length !== 6 || JSON.stringify(mine) === JSON.stringify(theirs) && theirs.length) fail('secrets: a seat sees its own hand');
 }
-console.log(`${failed ? '✗' : '✓'} ${positions} positions drawn for every seat and a spectator, ${taps} lit-card taps checked, ${SAMPLE_KEYS.length} decks`);
+console.log(`${failed ? '✗' : '✓'} ${positions} positions drawn for every seat and a spectator (${multi} games of 3 or 4 players), ${taps} lit-card taps checked, ${SAMPLE_KEYS.length} decks`);
 if (failed) process.exit(1);
