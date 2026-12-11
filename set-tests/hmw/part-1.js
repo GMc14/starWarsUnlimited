@@ -1,7 +1,7 @@
 /** hmw/part-1.js — Homeworlds cards HMW_001–090 (cards-hmw-1.js; see ../hmw-test.js). */
 import assert from 'node:assert/strict';
 import { listAbilities } from '../../rules.js';
-import { enter, card, P, units, power, maxHp, hasKw, CARDS, nameOf, baseDmg, isUnit, baseUpgrades } from '../../core.js';
+import { enter, card, P, units, power, maxHp, hasKw, CARDS, nameOf, baseDmg, isUnit, baseUpgrades, giveShield } from '../../core.js';
 import { implemented } from '../../data.js';
 import { test, table, go, uid, play, attack, ans, dmg } from '../../test-kit.js';
 
@@ -64,6 +64,14 @@ test('Third Sister: 2 damage, then the damaged unit\'s controller may deal 3', (
   ans(st, 'Battlefield Marine');
   assert.equal(dmg(st, 'Wampa', 1), 2);
   assert.ok(!U(st, 0).includes('Battlefield Marine'));
+});
+test('Third Sister: damage all prevented by a Shield token ends the chain ("if you do")', () => {
+  const st = table({ 0: { hand: ['HMW_051'], ground: ['Battlefield Marine'] }, 1: { ground: ['Wampa'] } });
+  enter(st); giveShield(uid(st, 'Wampa', 1));
+  play(st, 'Third Sister');
+  ans(st, 'Wampa');
+  assert.equal(dmg(st, 'Wampa', 1), 0); assert.equal(card(uid(st, 'Wampa', 1)).sh || 0, 0);
+  assert.ok(!st.g.ask);
 });
 test('Seismic Detonation: at the start of the next regroup phase, 3 damage to each enemy unit in the chosen arena', () => {
   const st = table({ 0: { hand: ['HMW_054'] }, 1: { ground: ['Wampa'], space: ['TIE/ln Fighter'] } });

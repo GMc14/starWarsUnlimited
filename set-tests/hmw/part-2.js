@@ -40,6 +40,25 @@ test('Leia Organa, These are My Friends: playing a unit that costs 3 or less hea
   play(st, 'Battlefield Marine');
   assert.equal(baseDmg(0), 2);
 });
+test('Chewbacca, Resourceful Wookiee: with no resources, each one is exhausted (Overwhelm)', () => {
+  const st = table({ 0: { ground: ['HMW_117'], res: 0 }, 1: {} });
+  enter(st);
+  assert.ok(hasKw(uid(st, 'Chewbacca', 0), 'overwhelm'));
+});
+test('Nute Gunray: with fewer enemy units than friendly ones, the player chooses which friendly unit deals the damage', () => {
+  const st = table({ 0: { hand: ['HMW_105'], ground: ['Wampa'] }, 1: { ground: ['Battlefield Marine'] } });
+  play(st, 'Nute Gunray');
+  assert.ok(/Choose a friendly unit/.test(st.g.ask.prompt));
+  assert.deepEqual(st.g.ask.opts.map(o => o.label).sort(), ['Nute Gunray', 'Wampa']);
+  ans(st, 'Wampa');
+  ansIf(st, 'Battlefield Marine');
+  assert.equal(dmg(st, 'Battlefield Marine', 1), 1);
+});
+test('Sando Aqua Monster may choose itself among the ground units it defeats', () => {
+  const st = table({ 0: { base: 'HMW_025', hand: ['HMW_094'] }, 1: { ground: ['Wampa'] } });
+  play(st, 'Sando Aqua Monster');
+  assert.ok(st.g.ask.opts.some(o => o.label === 'Sando Aqua Monster'));
+});
 test('Chief Chirpa gets +1/+0 for each other friendly Ewok', () => {
   const st = table({ 0: { ground: ['HMW_164', 'HMW_116', 'HMW_163'] }, 1: {} });
   enter(st);

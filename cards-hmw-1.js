@@ -291,14 +291,14 @@ E('HMW_050', c => {
   moveArena(s, 'ground'); say(`${nameOf(s)} moves to the ground arena`);
   if (mine(c).some(u => ground(u) && canAttackU(u))) attackWith(c.p, { filter: ground, p: 2, may: true, prompt: 'You may attack with a ground unit (+2/+0 for this attack)' });
 });
-// Third Sister, Cycle of Vengeance (Overwhelm: from the card data)
+// Third Sister, Cycle of Vengeance (Overwhelm: from the card data); each step only if the one before dealt damage
 A.HMW_051 = { played: c => {
   let who = c.p;
   for (const n of [2, 3, 4]) {
     const t = pickUnit(who, `${n === 2 ? 'You may deal' : 'Third Sister: you may deal'} ${n} damage to a unit`, all(), { may: true, hint: 'foe' });
     if (t === null) return;
     const q = ctrlOf(t);
-    damage(t, n);
+    if (damage(t, n) === 0) return;   // "if you do": damage all prevented (a Shield token) ends the chain
     who = q;
   }
 } };

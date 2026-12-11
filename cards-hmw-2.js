@@ -8,7 +8,7 @@ import {
   G, card, data, nameOf, ctrlOf, P, say, isLeader, isUnit, units, hasTrait, hasAspect, costOfCard, power, isDamaged, kwOf, yn,
   choose, topCards, addResource, damage, damageBase, healBase, heal, giveShield, giveWeak, beasts, exhaust, ready, defeat, arenaOf,
   ph, seatName, opponents, players, discardFromHand, draw, resources, hasInitiative, reveal, sweep, traitsOf, pickUnit, moveTo,
-  upgradesOn, readyRes, leadersHome, leaderCards, baseHp, baseDmg, takeControl, remaining, defeatUpgrade, CARDS,
+  upgradesOn, readyRes, leadersHome, leaderCards, baseHp, baseDmg, takeControl, remaining, defeatUpgrade, CARDS, pickMany,
 } from './core.js';
 import { attackWith, playCard, canPlay, canPayN, pay, funds } from './rules.js';
 import { A, E, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, playFromHand, searchTop, host, pickOpp, canAttackU, opps } from './cards.js';
@@ -33,7 +33,7 @@ A.HMW_094 = { played: c => {
   if (!baseHas(c.p, 'Naboo')) return;
   const got = []; let sum = 0;
   for (;;) {
-    const cs = all().filter(u => ground(u) && u !== c.me && !got.includes(u) && sum + power(u) <= power(c.me));
+    const cs = all().filter(u => ground(u) && !got.includes(u) && sum + power(u) <= power(c.me));   // itself too (Forceteki)
     const t = pick(c, `You may defeat a ground unit (combined power ${sum} of up to ${power(c.me)})`, cs, { may: true, hint: 'foe' });
     if (t === null) break;
     got.push(t); sum += power(t);
@@ -81,10 +81,12 @@ A.HMW_104 = {
   stat: (s, u) => (u === s && opponents(ctrlOf(s)).some(q => units(q).some(x => data(x).u)) ? { kw: { hidden: true } } : null),
   when: [{ ev: 'attackEnds', if: c => c.ev.u === c.me && others(c).some(u => canAttackU(u)), run: c => attackWith(c.p, { filter: u => u !== c.me, may: true, prompt: 'You may attack with another unit' }) }],
 };
-// Nute Gunray, Perfectly Legal: each friendly unit deals 1 damage to a different enemy unit
+// Nute Gunray, Perfectly Legal: each friendly unit deals 1 damage to a different enemy unit (with fewer enemy units than
+// friendly ones, the player chooses which friendly units deal it, as Forceteki has it)
 A.HMW_105 = { played: c => {
-  const used = [];
-  for (const f of mine(c)) {
+  const used = [], n = foes(c).length;
+  const dealers = mine(c).length > n ? pickMany(c.p, 'Choose a friendly unit to deal 1 damage to a different enemy unit', mine(c), n, { min: n, hint: 'ally' }) : mine(c);
+  for (const f of dealers) {
     const t = pick(c, `${nameOf(f)} deals 1 damage to a different enemy unit`, foes(c).filter(u => !used.includes(u)), { hint: 'foe' });
     if (t === null) break;
     used.push(t); damage(t, 1, { src: f, defer: true });
@@ -107,7 +109,7 @@ A.HMW_107 = { stat: (s, u) => (u === s && units(ctrlOf(s)).some(x => x !== s && 
 // gets 2 Weakness tokens
 A.HMW_109 = {
   defeated: c => {
-    if (!c.ev.lki || c.ev.lki.p < 5 || card(c.me).z !== 'disc') return;
+    if (!c.ev.lki || c.ev.lki.p < 5 || card(c.me).z !== 'disc' || card(c.me).own !== c.p) return;   // its owner only (Forceteki)
     G().fx.push({ k: 'playDisc', p: c.p, u: c.me, free: true, until: 'phase' }); card(c.me).mgw = 1;
     say(`${seatName(c.p)} may play Tireless Magnaguard from their discard pile for free this phase`);
   },
@@ -145,7 +147,7 @@ A.HMW_115 = { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'unit
 A.HMW_117 = { stat: (s, u) => {
   if (u !== s) return null;
   const res = P(ctrlOf(s)).res, ex = res.filter(r => card(r).x).length;
-  return { kw: { raid: ex, ...(res.length && ex === res.length ? { overwhelm: true } : {}) } };
+  return { kw: { raid: ex, ...(ex === res.length ? { overwhelm: true } : {}) } };   // no resources: each is exhausted (Forceteki)
 } };
 // Ryyk Blademaster
 A.HMW_118 = { stat: (s, u) => (u === s && resources(ctrlOf(s)) >= 6 ? { kw: { ambush: true, overwhelm: true } } : null) };
