@@ -113,8 +113,13 @@
   its Forceteki file. In 227–272, Forceteki was read for the cards where it could rule differently (Dragonboat
   Freighter, Forced Pacification, Booma Ball, Renew, Familiar Strategem, Wrecker, Lakeside Shaaks, Separatist
   Harbinger, Twi'lek Kalikori, Wild Space Wanderer, Mon Cal Cruiser, Ben Kenobi, Ewok Archers, Raiding Party,
-  Sandstorm, Surveillance Cruiser, Defoliator Tank); all of those matched, and the rest of that range was checked
-  against the printed text only. Reprints: Devotion (SOR_070) and Pounce (LOF_224) now reuse their first printing's
+  Sandstorm, Surveillance Cruiser, Defoliator Tank, Easy Prey, C-3PO, Imperial Cavalry, Villainous Ambition, Heroic
+  Bravery, Queen Amidala, Blockade Ship, Howl, Frenzied Tri-Fighters, Occupation Officer, Ritual Dragon, Awakened
+  Exogorth, Gaderffii Stick, Pack Guardian); all of those matched, and the rest of that range (simple stat, draw and
+  token cards) was checked against the printed text only. Howl's return is a "may" as printed, though Forceteki makes
+  it mandatory. Frenzied Tri-Fighters and Sandcrawler Sales Team still offer token upgrades (cost 0), as SEC's and
+  ASH's "upgrade that costs N or less" do. Forceteki asks `card.hasCost()` there, so it may leave tokens out; its
+  token cost was not settled. Reprints: Devotion (SOR_070) and Pounce (LOF_224) now reuse their first printing's
   entry (`REPRINTS` in `cards-hmw.js`). The 3 reprinted bases have no text. Changed to match Forceteki:
   - Third Sister stops the chain when a step's damage is all prevented ("if you do").
   - Sando Aqua Monster may choose himself.
