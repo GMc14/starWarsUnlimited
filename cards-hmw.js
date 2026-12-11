@@ -1,8 +1,8 @@
 /**
  * cards-hmw.js — Homeworlds (HMW): every card's abilities, registered in REG.abil like cards.js (see its header for an
- * entry's shape). Written from the printed text; Forceteki (server/game/cards/09_HMW) was checked for the leaders and
- * the cards whose wording leaves a choice open (Asajj Ventress, Omega, Maul, Grand Moff Tarkin, Mysterious
- * Disappearance, Breach, Greater Sarlacc, Kelnacca). The set is long, so its entries are in three files by card
+ * entry's shape). Written from the printed text, then checked against Forceteki (server/game/cards/09_HMW): every card
+ * with text in 001–226 and the ones in 227–272 where it could rule differently (PROGRESS.md, GMC-4705). The set is
+ * long, so its entries are in three files by card
  * number, loaded here:
  *   cards-hmw-1.js  HMW_001–090 (leaders, bases, the multi-aspect cards and Vigilance)
  *   cards-hmw-2.js  HMW_091–180
