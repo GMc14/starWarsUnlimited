@@ -8,3 +8,4 @@ import './ash/part-1.js';
 import './ash/part-2.js';
 import './ash/part-3.js';
 import './ash/part-4.js';
+import './ash/bots.js';
