@@ -41,13 +41,3 @@ no rules of its own). Run it locally with `npm start` (http://localhost:5348/sta
 Card data and pictures: [SWU-DB](https://swudb.com). Rulings checked against the Comprehensive Rules (the gmc14
 rulebook shelf) with [Forceteki](https://github.com/SWU-Karabast/forceteki) as a second opinion. Star Wars:
 Unlimited is © Lucasfilm and Fantasy Flight Games; this is a fan-made, non-commercial implementation.
-
-## Next Steps (TODOs)
-
-<!-- generated pointer — do not edit here -->
-
-**This repo's backlog lives in Linear — [`starWarsUnlimited`](https://linear.app/gmc14/project/starwarsunlimited-e76385df7c89).**
-
-Open items, their estimates and their priority order are maintained there,
-and unattended runs read Linear directly. This section is a generated
-pointer: it is rewritten by the watcher, so hand edits are overwritten.
