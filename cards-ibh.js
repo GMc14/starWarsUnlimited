@@ -13,7 +13,7 @@ import {
   sweep, arenaOf, seatName, nameOf,
 } from './core.js';
 import { attackWith } from './rules.js';
-import { A, E, opp, foes, mine, all, stFx, pick, nonLeader, ground, pickUnitOrBase, hitAny, canAttackU } from './cards.js';
+import { A, E, opp, foes, mine, all, stFx, pick, nonLeader, ground, pickUnitOrBase, hitAny, canAttackU, opps, pickOpp } from './cards.js';
 
 const space = u => arenaOf(u) === 'space';
 /** "If you control a <aspect> unit" (the unit itself counts: Forceteki hasSomeArenaUnit). */
@@ -63,7 +63,7 @@ A.IBH_023 = { action: [{   // General Rieekan
 same('IBH_023', 'IBH_036');
 A.IBH_024 = { attack: c => hitABase(c, 1) };   // Rebellion Y-Wing
 same('IBH_024', 'IBH_006', 'IBH_032');
-A.IBH_031 = { played: c => { if (card(P(c.p).base).d > card(P(opp(c)).base).d) { ready(c.me); say(`${nameOf(c.me)} readies`); } } };   // Millennium Falcon, Bucket of Bolts
+A.IBH_031 = { played: c => { if (opps(c).some(q => card(P(c.p).base).d > card(P(q).base).d)) { ready(c.me); say(`${nameOf(c.me)} readies`); } } };   // Millennium Falcon, Bucket of Bolts
 
 // ---------------------------------------------------------------------------------------------
 // Units: Darth Vader's deck (IBH_055–104)
@@ -76,10 +76,10 @@ A.IBH_064 = { played: c => {   // Hoth Lieutenant: you may attack with another u
   if (mine(c).some(u => u !== c.me && canAttackU(u)) && yn(c.p, 'Attack with another unit (+2/+0)?')) attackPlus2(c, () => true, 'Attack with another unit (+2/+0)');
 } };
 same('IBH_064', 'IBH_092');
-A.IBH_068 = { played: c => { if (!controlsAspect(c.p, 'Vigilance')) return; damageBase(opp(c), 2, { by: c.p }); healBase(c.p, 2); } };   // General Veers, Leading the Assault
+A.IBH_068 = { played: c => { if (!controlsAspect(c.p, 'Vigilance')) return; damageBase(pickOpp(c, 'General Veers: deal 2 damage to which enemy base?', { hint: 'foe' }), 2, { by: c.p }); healBase(c.p, 2); } };   // General Veers, Leading the Assault
 same('IBH_068', 'IBH_088');
 A.IBH_072 = { played: c => { for (const u of all().filter(x => x !== c.me)) damage(u, 1, { defer: true }); sweep(); } };   // Avenger, Hunting the Rebels
-A.IBH_082 = { defeated: c => { const q = opp(c); const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } };   // Admiral Ozzel
+A.IBH_082 = { defeated: c => { for (const q of opps(c)) { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } } };   // Admiral Ozzel
 same('IBH_082', 'IBH_085');
 A.IBH_099 = { played: c => { const t = pick(c, 'You may defeat a non-leader ground unit with 3 or less remaining HP', all().filter(u => nonLeader(u) && ground(u) && remaining(u) <= 3), { may: true, hint: 'foe' }); if (t !== null) defeat(t); } };   // Blizzard One
 

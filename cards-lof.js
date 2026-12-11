@@ -21,12 +21,12 @@ import {
   moveTo, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal,
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph,
   rnd, seatName, GRANTS, DELAYED, createForce, useForce, forceWith, mayUseForce, forceUsedThisPhase, moveArena, aspectsOf, resources, CARDS,
-  atHome, leaderCards,
+  atHome, leaderCards, opponents, players,
 } from './core.js';
 import { attackWith, playCard, canPlay, upgradeHosts, moveUpgrade, keywordsOf, pay, playCost, canPay, funds } from './rules.js';
 import {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, searchTop, bottomRandom,
-  playFromHand, divide, pickUpgrade, nameACard, canAttackU, host,
+  playFromHand, divide, pickUpgrade, nameACard, canAttackU, host, opps, pickOpp, defender,
 } from './cards.js';
 
 const space = u => arenaOf(u) === 'space';
@@ -71,7 +71,7 @@ const maul = c => {
   const b = pick(c, 'Deal 1 damage to a different unit', all().filter(u => u !== a), { hint: 'foe' });
   damage(a, 1, { defer: true }); if (b !== null) damage(b, 1, { defer: true }); sweep();
 };
-const calKestis = c => { const q = opp(c); const t = pickUnit(q, 'Choose a ready unit you control: it is exhausted', units(q).filter(u => !card(u).x), { hint: 'sac' }); if (t !== null) exhaust(t); };
+const calKestis = c => { const q = pickOpp(c, 'Cal Kestis: which opponent chooses a ready unit to exhaust?'); const t = pickUnit(q, 'Choose a ready unit you control: it is exhausted', units(q).filter(u => !card(u).x), { hint: 'sac' }); if (t !== null) exhaust(t); };
 const quiGon = (c, may) => {
   const back = pick(c, 'Return a friendly non-leader unit to its owner\'s hand', mine(c).filter(nonLeader), { may, hint: 'sac' });
   if (back === null) return;
@@ -184,7 +184,7 @@ A.LOF_055 = { when: [{ ev: 'regroupStart', run: c => { for (const u of other1(c,
 A.LOF_057 = { defeated: c => forceSearch(c, 5) };
 A.LOF_058 = A.SOR_061;   // Guardian of the Whills (a Spark of Rebellion reprint)
 A.LOF_059 = { defeated: c => draw(c.p, 1) };
-A.LOF_060 = { stat: (s, u) => { if (u !== s) return null; const p = ctrlOf(s); return forceUnit(p) || [...units(0), ...units(1)].some(h => card(h).ups.some(up => ctrlOf(up) === p && hasTrait(up, 'Force'))) ? { p: 1, h: 1 } : null; } };
+A.LOF_060 = { stat: (s, u) => { if (u !== s) return null; const p = ctrlOf(s); return forceUnit(p) || all().some(h => card(h).ups.some(up => ctrlOf(up) === p && hasTrait(up, 'Force'))) ? { p: 1, h: 1 } : null; } };
 A.LOF_062 = { stat: (s, u) => { if (u !== s) return null; const n = upgradesOn(s).length; return { p: n, h: n }; } };
 A.LOF_063 = {
   cantAttack: (s, u) => u === s && card(s).d === 0,
@@ -192,7 +192,7 @@ A.LOF_063 = {
 };
 A.LOF_064 = { defeated: c => { const t = pick(c, 'You may give a Shield token to a damaged non-Vehicle unit', all().filter(u => isDamaged(u) && !hasTrait(u, 'Vehicle')), { may: true, hint: 'ally' }); if (t !== null) giveShield(t); } };
 A.LOF_065 = { attack: c => {
-  const v = choose(opp(c), `Watto: choose what ${seatName(c.p)} does`, [['exp', `${seatName(c.p)} gives an Experience token to a friendly unit`], ['draw', `${seatName(c.p)} draws a card`]], { hint: 'opp' });
+  const v = choose(pickOpp(c, 'Watto: which opponent chooses?'), `Watto: choose what ${seatName(c.p)} does`, [['exp', `${seatName(c.p)} gives an Experience token to a friendly unit`], ['draw', `${seatName(c.p)} draws a card`]], { hint: 'opp' });
   if (v === 'sexp') { const t = pick(c, 'Give an Experience token to a friendly unit', mine(c), { hint: 'ally' }); if (t !== null) giveExp(t); } else draw(c.p, 1);
 } };
 A.LOF_067 = { defend: c => { if (mayUseForce(c.p, 'Chirrut Îmwe: use the Force to give the attacker -2/-0 for this attack?')) { const a = atkNow(); if (a && isUnit(a.u)) stFx(a.u, -2, 0, 'attack'); } } };
@@ -276,7 +276,7 @@ A.LOF_117 = { defeated: c => {
   for (const u of got) { moveTo(u, 'disc'); addFx({ k: 'playFromDisc', p: c.p, u, free: 1, until: 'phase' }); say(`${seatName(c.p)} discards ${nameOf(u)}: they may play it for free this phase`); }
   bottomRandom(top.filter(x => !got.includes(x)));
 } };
-A.LOF_118 = { stat: (s, u) => (u === s && forceUnit(other(ctrlOf(s))) ? { kw: { ambush: true } } : null) };
+A.LOF_118 = { stat: (s, u) => (u === s && opponents(ctrlOf(s)).some(forceUnit) ? { kw: { ambush: true } } : null) };
 A.LOF_121 = { played: c => { const n = mine(c).filter(u => remaining(u) >= 7).length; if (n) draw(c.p, n); } };
 
 // Aggression
@@ -322,10 +322,10 @@ A.LOF_156 = {
   completes: c => { if (card(c.me).ex > 0) { card(c.me).ex--; say('An Experience token on Infused Brawler is defeated'); sweep(); } },
 };
 A.LOF_158 = { played: c => { if (!other1(c, mine(c)).some(u => hasAspect(u, 'Aggression'))) return; const t = pick(c, 'You may deal 2 damage to a ground unit', all().filter(ground), { may: true, hint: 'foe' }); if (t !== null) damage(t, 2); } };
-A.LOF_159 = { defeated: c => { if (mayUseForce(c.p, 'Use the Force to make your opponent discard a card?')) { const q = opp(c); const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } } };
+A.LOF_159 = { defeated: c => { if (mayUseForce(c.p, 'Use the Force to make your opponent discard a card?')) { for (const q of opps(c)) { const t = pickUnit(q, 'Discard a card from your hand', P(q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(q, t); } } } };
 A.LOF_160 = { attack: c => { const d = pick(c, 'You may discard a card from your hand to deal 2 damage to a unit', P(c.p).hand, { may: true, hint: 'worst' }); if (d === null) return; discardFromHand(c.p, d); const t = pick(c, 'Deal 2 damage to a unit', all(), { hint: 'foe' }); if (t !== null) damage(t, 2); } };
 A.LOF_162 = { stat: (s, u) => (u === s && units(ctrlOf(s)).some(x => x !== s && hasAspect(x, 'Aggression')) ? { kw: { raid: 2 } } : null) };
-A.LOF_163 = { attack: c => { if (power(c.me) >= 6 && yn(c.p, 'Quinlan Vos: deal 2 damage to the enemy base?')) damageBase(opp(c), 2, { by: c.p }); } };
+A.LOF_163 = { attack: c => { if (power(c.me) >= 6 && yn(c.p, 'Quinlan Vos: deal 2 damage to an enemy base?')) damageBase(pickOpp(c, 'Quinlan Vos: deal 2 damage to which enemy base?', { hint: 'foe' }), 2, { by: c.p }); } };
 const asajj = c => { const t = pick(c, 'Give another friendly Force unit +2/+0 for this phase', other1(c, mine(c)).filter(force), { hint: 'ally' }); if (t !== null) stFx(t, 2, 0); };
 A.LOF_165 = { played: asajj, attack: asajj };
 A.LOF_166 = { combat: c => { if (c.ev.toBase && yn(c.p, 'Blockade Runner: give it an Experience token?')) giveExp(c.me); } };
@@ -379,7 +379,7 @@ function leaveToDeck(u, top) {
   say(`${nameOf(u)} goes to the ${top ? 'top' : 'bottom'} of its owner's deck`);
 }
 A.LOF_204 = { attack: c => {
-  const q = opp(c);
+  const q = defender(c);
   if (!P(q).deck.length) return;
   const n = nameACard(c, 'Zuckuss: name a card');
   say(`${seatName(c.p)} names ${n}`);
@@ -393,7 +393,7 @@ const lothCat = c => { const t = pick(c, 'You may exhaust a ground unit', all().
 A.LOF_207 = { played: lothCat, defeated: lothCat };
 A.LOF_209 = { played: c => { for (const u of foes(c)) addFx({ k: 'noKw', u, name: 'hidden', until: 'phase' }); say('Each enemy unit loses Hidden for this phase'); } };
 A.LOF_211 = { played: c => { for (const u of mine(c).filter(x => hasKw(x, 'hidden'))) kwFx(u, { untargetable: true }); say('Each friendly unit with Hidden can\'t be attacked this phase'); } };
-A.LOF_212 = { stat: (s, u) => (u === s && units(other(ctrlOf(s))).some(x => card(x).x) ? { kw: { raid: 2 } } : null) };
+A.LOF_212 = { stat: (s, u) => (u === s && opponents(ctrlOf(s)).some(q => units(q).some(x => card(x).x)) ? { kw: { raid: 2 } } : null) };
 A.LOF_213 = { defeated: c => divide(c.p, 6, () => foes(c), 'Deal 6 damage divided among enemy units') };
 
 // Villainy / Heroism / neutral
@@ -408,7 +408,7 @@ A.LOF_243 = { action: [{ label: 'If you played a Force card this phase, draw a c
 A.LOF_244 = { stat: (s, u) => {
   if (u !== s) return null;
   const p = ctrlOf(s);
-  const n = (units(p).some(x => x !== s && hasTrait(x, 'Jedi')) ? 1 : 0) + ([...units(0), ...units(1)].some(h => card(h).ups.some(up => ctrlOf(up) === p && hasTrait(up, 'Lightsaber'))) ? 1 : 0);
+  const n = (units(p).some(x => x !== s && hasTrait(x, 'Jedi')) ? 1 : 0) + (all().some(h => card(h).ups.some(up => ctrlOf(up) === p && hasTrait(up, 'Lightsaber'))) ? 1 : 0);
   return n ? { p: n } : null;
 } };
 A.LOF_246 = { action: [{ label: 'Heal up to 2 damage from a unit, then deal that much damage to a unit', cost: { exh: 1 }, run: c => {
@@ -447,7 +447,7 @@ E('LOF_042', c => {
 E('LOF_043', c => {
   const f = pick(c, 'Choose a friendly unit: it can\'t be defeated by having no remaining HP this phase', mine(c), { hint: 'ally' });
   if (f !== null) { addFx({ k: 'noHpDefeat', u: f, until: 'phase' }); say(`${nameOf(f)} can't be defeated by having no remaining HP this phase`); }
-  const q = opp(c);
+  const q = pickOpp(c, 'The Tragedy of Plagueis: which opponent chooses a unit they control to defeat?');
   const t = pickUnit(q, 'Choose a unit you control: it is defeated', units(q), { hint: 'sac' }); if (t !== null) defeat(t);
 });
 E('LOF_054', c => { const t = pick(c, 'Exhaust a friendly unit (it gets a Shield token and 2 Experience tokens)', mine(c).filter(u => !card(u).x), { hint: 'ally' }); if (t === null) return; exhaust(t); if (card(t).x) { giveExp(t, 2); giveShield(t); } });
@@ -504,7 +504,7 @@ E('LOF_176', c => {
   draw(c.p, 1);
 });
 E('LOF_177', c => {
-  const keep = [G().act, other(G().act)].map(q => pickUnit(q, 'Time of Crisis: choose a unit you control (the others take 3 damage)', units(q), { hint: 'own' }));
+  const keep = (G().p.length === 2 ? [G().act, other(G().act)] : [G().act, ...opponents(G().act)]).map(q => pickUnit(q, 'Time of Crisis: choose a unit you control (the others take 3 damage)', units(q), { hint: 'own' }));
   for (const u of all().filter(x => !keep.includes(x))) damage(u, 3, { defer: true });
   sweep();
 });
@@ -576,7 +576,7 @@ E('LOF_223', c => { const t = pick(c, 'Exhaust an enemy unit', foes(c), { hint: 
 E('LOF_224', c => { attackWith(c.p, { filter: u => hasTrait(u, 'Creature'), p: 4, prompt: 'Attack with a Creature unit (+4/+0)' }); });
 // Three Lessons: the tokens come as the unit enters play (Forceteki enterPlayEffect)
 E('LOF_225', c => { playFromHand(c.p, { filter: unitCard, fx: [{ k: 'kw', kw: { hidden: true }, until: 'phase' }], ex: 1, sh: 1, prompt: 'Play a unit (Hidden for this phase, an Experience token and a Shield token)' }); });
-E('LOF_226', c => { const q = opp(c); peek(c.p, P(q).hand); const t = pickUnit(c.p, `${seatName(q)}'s hand: discard a non-unit card`, P(q).hand.filter(u => !unitCard(u)), { hint: 'foe' }); if (t !== null) discardFromHand(q, t); });
+E('LOF_226', c => { const q = pickOpp(c, 'Tip the Scale: look at which opponent\'s hand?'); peek(c.p, P(q).hand); const t = pickUnit(c.p, `${seatName(q)}'s hand: discard a non-unit card`, P(q).hand.filter(u => !unitCard(u)), { hint: 'foe' }); if (t !== null) discardFromHand(q, t); });
 E('LOF_227', c => {
   const t = pick(c, 'Return a non-leader unit to its owner\'s hand', all().filter(nonLeader), { hint: 'foe' });
   if (t === null) return;
