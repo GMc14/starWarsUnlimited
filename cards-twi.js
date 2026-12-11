@@ -12,6 +12,7 @@ import {
   moveTo, shuffleDeck, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal, giveExp,
   giveShield, exhaust, ready, defeat, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS,
   seatName, battleDroids, cloneTroopers, coordinated, maxHp, newCard, emit, baseDmg, capture, capturedBy, rescue,
+  atHome, leadersHome,
 } from './core.js';
 import { attackWith, playCard, canPlay, doAttack, attackTargets, pay, canPay, funds, playCost, attach, upgradeHosts } from './rules.js';
 import {
@@ -117,7 +118,7 @@ A.TWI_015 = {
 /** Jango Fett: a friendly unit dealt the damage (combat, or a unit's ability) to an enemy unit still in play. */
 const jangoIf = c => c.ev.ctrl !== c.p && c.ev.by === c.p && c.ev.srcUnit && isUnit(c.ev.u);
 A.TWI_016 = {
-  lead: { when: [{ ev: 'unitDamaged', if: c => jangoIf(c) && P(c.p).lead === c.me && !card(c.me).x, may: 'exhaust Jango Fett to exhaust the damaged enemy unit', run: c => { exhaust(c.me); if (isUnit(c.ev.u)) exhaust(c.ev.u); } }] },
+  lead: { when: [{ ev: 'unitDamaged', if: c => jangoIf(c) && atHome(c.me) && !card(c.me).x, may: 'exhaust Jango Fett to exhaust the damaged enemy unit', run: c => { exhaust(c.me); if (isUnit(c.ev.u)) exhaust(c.ev.u); } }] },
   unit: { when: [{ ev: 'unitDamaged', if: jangoIf, may: 'exhaust the damaged enemy unit', run: c => { if (isUnit(c.ev.u)) exhaust(c.ev.u); } }] },
 };
 const flip = u => { card(u).flip = card(u).flip ? 0 : 1; say(`${nameOf(u)} is now face up`); };
@@ -138,7 +139,7 @@ A.TWI_017 = {
   } }] },
 };
 A.TWI_018 = {
-  lead: { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'unit' && P(c.p).lead === c.me && !card(c.me).x, may: 'exhaust Quinlan Vos to deal 1 damage to an enemy unit that costs the same as the played unit', run: c => {
+  lead: { when: [{ ev: 'played', if: c => c.ev.p === c.p && c.ev.t === 'unit' && atHome(c.me) && !card(c.me).x, may: 'exhaust Quinlan Vos to deal 1 damage to an enemy unit that costs the same as the played unit', run: c => {
     exhaust(c.me);
     const n = costOfCard(c.ev.u);
     const t = pick(c, `Deal 1 damage to an enemy unit that costs ${n}`, foes(c).filter(u => costOfCard(u) === n), { hint: 'foe' }); if (t !== null) damage(t, 1);
@@ -296,8 +297,7 @@ A.TWI_166 = { when: [{ ev: 'attackBegins', if: c => ctrlOf(c.ev.u) !== c.p && ar
 A.TWI_167 = { played: c => mayDamage(c, 2, all().filter(ground), 'a ground unit') };
 // Cunning / Villainy and Heroism
 A.TWI_179 = { attack: c => {
-  const lead = P(c.p).lead;
-  const cands = [...mine(c).filter(u => !card(u).x && (hasTrait(u, 'Droid') || nameOf(u) === 'General Grievous')), ...(lead !== undefined && nameOf(lead) === 'General Grievous' && !card(lead).x ? [lead] : [])];
+  const cands = [...mine(c).filter(u => !card(u).x && (hasTrait(u, 'Droid') || nameOf(u) === 'General Grievous')), ...leadersHome(c.p).filter(l => nameOf(l) === 'General Grievous' && !card(l).x)];
   const t = pick(c, 'You may exhaust a friendly Droid unit or General Grievous (this unit gets +2/+0 for this attack)', cands, { may: true, hint: 'worst' });
   if (t === null) return; exhaust(t); addFx({ k: 'st', u: c.me, p: 2, h: 0, until: 'attack' }); say(`${nameOf(c.me)} gets +2/+0 for this attack`);
 } };

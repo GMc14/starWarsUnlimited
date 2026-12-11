@@ -21,6 +21,7 @@ import {
   moveTo, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal,
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph,
   rnd, seatName, GRANTS, DELAYED, createForce, useForce, forceWith, mayUseForce, forceUsedThisPhase, moveArena, aspectsOf, resources, CARDS,
+  atHome, leaderCards,
 } from './core.js';
 import { attackWith, playCard, canPlay, upgradeHosts, moveUpgrade, keywordsOf, pay, playCost, canPay, funds } from './rules.js';
 import {
@@ -142,7 +143,7 @@ A.LOF_016 = {
   unit: { completes: c => quiGon(c, true) },
 };
 A.LOF_017 = {
-  lead: { when: [{ ev: 'attackDefeats', if: c => revanIf(c) && !card(c.me).x && P(c.p).lead === c.me, may: 'exhaust Darth Revan to give an Experience token to the attacker', run: c => { exhaust(c.me); giveExp(c.ev.u); } }] },
+  lead: { when: [{ ev: 'attackDefeats', if: c => revanIf(c) && !card(c.me).x && atHome(c.me), may: 'exhaust Darth Revan to give an Experience token to the attacker', run: c => { exhaust(c.me); giveExp(c.ev.u); } }] },
   unit: { when: [{ ev: 'attackDefeats', if: revanIf, may: 'give an Experience token to the attacker', run: c => giveExp(c.ev.u) }] },
 };
 A.LOF_018 = { lead: { action: [{ label: 'Play a Villainy non-unit card (no aspect penalty)', cost: exhForce, run: playVillainyNonUnit }] }, unit: { action: [{ label: 'Play a Villainy non-unit card (no aspect penalty)', cost: { force: 1 }, run: playVillainyNonUnit }] } };
@@ -297,7 +298,7 @@ A.LOF_147 = { played: c => {
   for (;;) { const it = pickUpgrade(c.p, 'Defeat an upgrade', [h], { may: true, hint: 'foe' }); if (!it) break; defeatUpgrade(it); if (!isUnit(h)) break; }
 } };
 A.LOF_148 = { onDraw: c => {
-  if (![P(c.p).ldr, P(c.p).base].some(u => hasAspect(u, 'Aggression'))) return;
+  if (![...leaderCards(c.p), P(c.p).base].some(u => hasAspect(u, 'Aggression'))) return;
   if (!yn(c.p, 'Rey, With Palpatine\'s Power: reveal her to deal 2 damage to a unit and 2 damage to a base?')) return;
   say(`${seatName(c.p)} reveals Rey, With Palpatine's Power`);
   const t = pick(c, 'Deal 2 damage to a unit', all(), { hint: 'foe' });

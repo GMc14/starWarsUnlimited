@@ -24,6 +24,7 @@ import {
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, upgradeDefeated, detach, abilLost, traitsOf, DELAYED, GRANTS,
   sweep, arenaOf, ph, seatName, forceWith, leavePlay, selfItems, as,
   credits, createCredit, defeatCredits, takeCredit, tokensMadeThisPhase,
+  leadersHome,
 } from './core.js';
 import { attackWith, canAttack, playCard, canPlay, canPay, pay, playedAs } from './rules.js';
 import {
@@ -47,7 +48,7 @@ const firstAttack = u => ph().attacks.every(a => a.u === u);
 const friendlyRebelDefeated = p => ph().defeated.some(x => x.ctrl === p && (x.tr || []).some(t => /^rebel$/i.test(t)));
 const friendlyDefeated = p => ph().defeated.some(x => x.ctrl === p);
 /** p's leaders: the one in their base zone and any deployed as units. */
-const friendlyLeaders = p => [...(P(p).lead !== undefined ? [P(p).lead] : []), ...units(p).filter(isLeader)];
+const friendlyLeaders = p => [...leadersHome(p),...units(p).filter(isLeader)];
 const isBH = tr => (tr || []).some(t => /^bounty hunter$/i.test(t));
 /** One of a player's Credit tokens: whose (either player's, or o.whose only); returns the seat or null. */
 function pickCredit(c, prompt, o = {}) {

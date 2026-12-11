@@ -729,7 +729,7 @@ function useAbility(p, id) {
 // ---------------------------------------------------------------------------------------------
 function makeDeck(p, spec) {
   const g = G();
-  const d = deckFor(spec);
+  const d = deckFor(spec, g.ts ? { format: 'twinSuns' } : {});
   const pz = g.p[p];
   const lead = newCard(d.leader, p); g.c[lead].z = 'lead'; pz.lead = lead; pz.ldr = lead;
   // Twin Suns: the second leader goes into play below the base too, leader side up (CR 12.4.1A)

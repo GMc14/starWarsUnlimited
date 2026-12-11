@@ -40,6 +40,7 @@ import {
   moveTo, shuffleDeck, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal,
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, baseLeft, CARDS, GRANTS, seatName,
   KW_ONLY,
+  atHome, leadersHome,
 } from './core.js';
 import { attackWith, playCard, canPlay, doAttack, attackTargets, deployLeader, pay, canAttack, canPay, funds } from './rules.js';
 
@@ -55,7 +56,7 @@ const nonLeader = u => !isLeader(u);
 const ground = u => arenaOf(u) === 'ground';
 const atkNow = () => G().atk;
 const hasForce = p => units(p).some(u => hasTrait(u, 'Force'));
-const controls = (p, name) => units(p).some(u => nameOf(u) === name) || (P(p).lead !== undefined && nameOf(P(p).lead) === name);
+const controls = (p, name) => units(p).some(u => nameOf(u) === name) || leadersHome(p).some(l => nameOf(l) === name);
 const playedThisPhase = (c) => ph().played[c.p].filter(u => u !== c.me);
 /** p looks at these cards. Cards in the other player's hand stay known while they stay there (common/lib/known.js). */
 const peek = (p, uids) => {
@@ -623,7 +624,7 @@ A.SOR_014 = {
 };
 const readyResOf = (c, n) => { const k = n === 1 ? 1 : num(c.p, 'Ready how many resources?', 0, Math.min(n, P(c.p).res.filter(u => card(u).x).length)); for (let i = 0; i < k; i++) { const r = P(c.p).res.find(u => card(u).x); if (r !== undefined) ready(r); } if (k) say(`${seatName(c.p)} readies ${k === 1 ? 'a resource' : `${k} resources`}`); };
 A.SOR_015 = {
-  lead: { when: [{ ev: 'leavesPlay', if: c => c.ev.ctrl !== c.p && !card(c.me).x && P(c.p).lead === c.me, may: 'exhaust Boba Fett to ready a resource', run: c => { exhaust(c.me); readyResOf(c, 1); } }] },
+  lead: { when: [{ ev: 'leavesPlay', if: c => c.ev.ctrl !== c.p && !card(c.me).x && atHome(c.me), may: 'exhaust Boba Fett to ready a resource', run: c => { exhaust(c.me); readyResOf(c, 1); } }] },
   unit: { completes: c => { if (ph().left.some(x => x.ctrl !== c.p)) readyResOf(c, 2); } },
 };
 const thrawnLook = c => { const tops = [0, 1].map(q => topCards(q, 1)[0]).filter(u => u !== undefined); peek(c.p, tops); say(`${seatName(c.p)} looks at the top card of each deck`); };
