@@ -395,8 +395,11 @@ function importBox() {
   const ta = box.querySelector('textarea'), out = box.querySelector('.sw-import-out'), list = box.querySelector('.sw-saved');
   const show = () => { list.innerHTML = loadDecks().map((v, i) => { const d = decodeDeck(v); return `<li>${esc(d.name)} — ${esc(CARDS[d.leader] ? CARDS[d.leader].n : d.leader)} <button type="button" data-del="${i}">Remove</button></li>`; }).join(''); };
   list.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; const l = loadDecks(); l.splice(+b.dataset.del, 1); storeDecks(l); show(); });
-  box.querySelector('button.sw-import-go').addEventListener('click', () => {
-    const d = parseSwuDb(ta.value.trim());
+  box.querySelector('button.sw-import-go').addEventListener('click', async () => {
+    // every other printing (promos, Hyperspace, Showcase) is 140 KB, so it loads only when a deck is imported
+    let printings = {};
+    try { ({ PRINTINGS: printings } = await import('./printings.js')); } catch { /* ids are read as written */ }
+    const d = parseSwuDb(ta.value.trim(), printings);
     if (d.error) { out.textContent = d.error; return; }
     // a deck with two leaders is a Twin Suns deck (CR 12.2), checked by that format's rules
     const ts = !!d.leader2;

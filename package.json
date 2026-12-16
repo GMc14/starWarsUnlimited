@@ -7,6 +7,7 @@
     "test": "node rules-test.js && node set-tests.mjs && node render-test.js",
     "sets": "node set-tests.mjs",
     "data":"node swu-data.mjs",
+    "printings":"node swu-printings.mjs",
     "guesses": "node guesses.mjs",
     "start": "cd .. && python3 -m http.server 5348 --bind 127.0.0.1",
     "layout": "node ../common/board/layout-check.mjs starWarsUnlimited",

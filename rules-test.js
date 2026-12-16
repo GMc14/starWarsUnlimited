@@ -10,6 +10,7 @@ import { enter, card, P, units, power, remaining, maxHp, kwOf, baseLeft, newCard
 import * as data from './data.js';
 import { encodeDeck, decodeDeck, deckProblems, parseSwuDb, STARTERS, SAMPLES, SAMPLE_KEYS, DECK_TILES, implemented } from './data.js';
 
+import { PRINTINGS } from './printings.js';
 import { test, stats, done, seats, id, FILLER, table, go, uid, play, attack, ans, ask, dmg } from './test-kit.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -530,6 +531,14 @@ test('the starter and sample decks are legal and complete', () => {
   for (const [k, d] of Object.entries({ ...STARTERS, ...SAMPLES })) assert.deepEqual(deckProblems(d), [], k);
   assert.equal(DECK_TILES.length, SAMPLE_KEYS.length);
   for (const t of DECK_TILES) assert.ok(t.hint && t.title && t.detail, t.value);
+});
+
+test('deck import: a promo, Hyperspace or foil printing reads as the card it reprints', () => {
+  assert.equal(PRINTINGS.SOROP_007, 'SOR_226'); assert.equal(PRINTINGS.P25_019, 'LOF_238');
+  for (const [from, to] of Object.entries(PRINTINGS)) assert.ok(CARDS[to], `${from} → ${to} is a card`);
+  const json = JSON.stringify({ leader: { id: 'SOR_005' }, base: { id: 'SOR_029F' }, deck: [{ id: 'SOROP_007', count: 2 }, { id: 'SOR_477', count: 1 }] });
+  const d = parseSwuDb(json, PRINTINGS);
+  assert.equal(d.base, 'SOR_029'); assert.deepEqual(d.deck, { SOR_226: 2, SOR_215: 1 });
 });
 
 test('every Spark of Rebellion card is written', () => {

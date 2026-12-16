@@ -79,11 +79,13 @@ export function deckFor(v, o = {}) {
 }
 
 /** SWU-DB's JSON export ({ metadata: { name }, leader: { id }, base: { id }, deck: [{ id, count }], sideboard }) as a deck. */
-export function parseSwuDb(text) {
+/** printings (printings.js, loaded on import): any other printing's id (SOROP_007, SOR_270) → the card this version keeps. */
+export function parseSwuDb(text, printings = {}) {
   let j;
   try { j = typeof text === 'string' ? JSON.parse(text) : text; } catch { return { error: 'That is not JSON: paste the deck as SWU-DB exports it (Export → JSON).' }; }
   if (!j || !j.leader || !j.base || !Array.isArray(j.deck)) return { error: 'This JSON has no leader, base and deck: use SWU-DB\'s JSON export.' };
-  const fix = id => String(id || '').toUpperCase().replace(/^([A-Z]+)_0*(\d+)$/, (m, s, n) => `${s}_${n.padStart(3, '0')}`);
+  // a foil keeps its number with an F (SOR_059F); a promo or Hyperspace printing maps to its card (printings.js)
+  const fix = id => { const v = String(id || '').toUpperCase().replace(/^([A-Z0-9]+?)_0*(\d+)F?$/, (m, s, n) => `${s}_${n.padStart(3, '0')}`); return printings[v] || v; };
   const deck = {};
   for (const e of j.deck) { const id = fix(e.id); deck[id] = (deck[id] || 0) + (Number(e.count) || 1); }
   // a Twin Suns deck's second leader (SWU-DB: secondleader; GUESSES)
