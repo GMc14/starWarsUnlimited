@@ -536,6 +536,14 @@ test('the starter and sample decks are legal and complete', () => {
     assert.ok(DECK_TILES.some(t => t.value === k && /^Spotlight: /.test(t.title)), k);
   }
   assert.equal(SPOTLIGHTS.spotSecChancellor.deck.SEC_084, 2, 'Mas Amedda, printed 85, is SWU-DB SEC_084');
+  // three 2026 Twin Suns box decks (a fan transcription): 80 different cards each, legal for Twin Suns, a Twin Suns tile each
+  for (const k of ['tsAggressive', 'tsImprovised', 'tsBrothers']) {
+    const d = data.deckFor(k);
+    assert.equal(Object.keys(d.deck).length, 80, k);
+    assert.deepEqual(deckProblems(d, { format: 'twinSuns' }), [], k);
+    assert.ok(data.TS_TILES.some(t => t.value === k && /^2026 Twin Suns: /.test(t.title)), k);
+  }
+  assert.equal(data.deckFor('tsImprovised').deck.TS26_030, 1, 'Improvised Tactics plays Maul, One Last Lesson (the list read 003)');
   assert.equal(DECK_TILES.length, SAMPLE_KEYS.length);
   for (const t of DECK_TILES) assert.ok(t.hint && t.title && t.detail, t.value);
 });

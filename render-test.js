@@ -28,7 +28,7 @@ for (const o of config.rules.options) for (const c of o.choices || []) if (!c.hi
 // two-player games, then a 3-player and a 4-player Twin Suns game and a 3-player Premier game
 const pairs = [['luke', 'vader'], ['sabine', 'tarkin'], ['boba', built], ['vader', 'sabine'],
   { n: 3, options: { format: 'twinSuns', ts0: 'tsHeroes', ts1: 'tsVillains', ts2: builtTs } },
-  { n: 4, options: { format: 'twinSuns', ts0: 'tsVillains', ts1: 'tsHeroes', ts2: 'random', ts3: 'tsHeroes' } },
+  { n: 4, options: { format: 'twinSuns', ts0: 'tsBrothers', ts1: 'tsAggressive', ts2: 'random', ts3: 'tsImprovised' } },
   { n: 3, options: { format: 'premier', deck0: 'luke', deck1: 'vader', deck2: 'boba' } }];
 let multi = 0;
 for (const pr of pairs) {

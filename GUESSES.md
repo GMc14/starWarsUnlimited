@@ -7,7 +7,7 @@ rulings) and the Comprehensive Rules, change the code if needed, and take the en
 
 ## Rules and scope (9)
 
-1. **Twin Suns sample decks**: no official Twin Suns deck list is in this version, so the two Twin Suns lobby decks are built here: Luke Skywalker and Leia Organa, Darth Vader and Grand Moff Tarkin, each with the first 80 different written Spark of Rebellion cards their aspects allow (no Villainy card in the heroes' deck, no Heroism card in the villains').
+1. **Twin Suns lobby decks**: the official site publishes no full 2026 Twin Suns list, so three of the four box decks (Aggressive Negotiations, Improvised Tactics, Blood Brothers) come from a fan transcription OCR'd from photos of the box lists, with two OCR slips corrected (Improvised Tactics' "Maul 003" read as TS26_030 Maul, One Last Lesson; "c-3po" as TS26_015); Master and Apprentice is left out (79 cards read, one of them "Raxus Assembly", which is no card). The two older sample decks stay, built here: Luke Skywalker and Leia Organa, Darth Vader and Grand Moff Tarkin, each with the first 80 different written Spark of Rebellion cards their aspects allow (no Villainy card in the heroes' deck, no Heroism card in the villains').
    Look up: an official Twin Suns starter or sample list, if one is published.
    Forceteki: has no lobby decks: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
 2. **Twin Suns deck import**: a SWU-DB JSON export's second leader is read from "secondleader" (or "secondLeader" / "leader2"); a deck with two leaders is checked by the Twin Suns deck rules and offered on the Twin Suns rows only.
