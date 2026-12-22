@@ -343,16 +343,35 @@ function controls(st, ctx) {
 }
 
 // ---------- side panel, seat lines, status ----------
+/** Side-panel lines: a paragraph or list item over 160 characters breaks at its punctuation. */
+function shortLines(html) {
+  const len = t => t.replace(/<[^>]*>/g, '').replace(/&[^;]+;/g, '.').replace(/\s+/g, ' ').trim().length;
+  const split = body => {
+    if (len(body) <= 160) return body;
+    const bits = body.split(/(?<=[.;:!?])\s+(?![^<>]*>)/).flatMap(b => (len(b) > 160 ? b.split(/(?<=[,)])\s+(?![^<>]*>)/) : [b]));
+    const lines = [];
+    for (const b of bits) {
+      const last = lines.length - 1;
+      if (last >= 0 && len(`${lines[last]} ${b}`) <= 160) lines[last] += ` ${b}`;
+      else lines.push(b);
+    }
+    return lines.join('<br>');
+  };
+  return html.replace(/(<(?:p|li)\b[^>]*>)((?:(?!<\/?(?:p|li|ul|ol)\b)[\s\S])*)/g, (m, open, body) => open + split(body));
+}
+
 function panel() {
-  return `<h3>A round</h3><ol class="sw-rules">
+  return shortLines(`<div class="bt-teach"><p><b>Goal:</b> deal damage to your opponent's <b>base</b> equal to its HP (three or four players: see below).</p>
+<p><b>Your turn:</b> play a card, attack, use an action ability, take the initiative or pass.</p></div>
+<h3>A round</h3><ol class="sw-rules">
 <li><b>Action phase</b>: starting with the player who has the initiative, players take turns doing one thing: <b>play a card</b> (pay its cost by exhausting resources; +2 for each aspect icon your leader and base do not cover), <b>attack</b> with a ready unit (an enemy unit in the same arena, or the base), use an <b>action ability</b> (your leader's, a unit's, an epic action), <b>take the initiative</b> (then you pass for the rest of the phase), or <b>pass</b>. Two passes in a row end the phase.</li>
 <li><b>Regroup phase</b>: each player draws 2 cards, may put 1 card from hand into play as a resource, and readies everything.</li></ol>
-<p>Win by dealing damage to your opponent's <b>base</b> equal to its HP. Units deal and take combat damage at the same time; a unit with no HP left is defeated. Your leader deploys as a unit once you control the resources its epic action names.</p>
+<p>Units deal and take combat damage at the same time; a unit with no HP left is defeated. Your leader deploys as a unit once you control the resources its epic action names.</p>
 <h3>Three or four players</h3><ul class="sw-rules">
 <li>Turns go clockwise from the player with the initiative; the action phase ends once every player has passed in a row. You may attack any opponent's units or base; a Sentinel only guards its own player. A card that says "an opponent" asks you which; "each opponent" means all of them.</li>
 <li>A player whose base reaches 0 HP is <b>eliminated</b>: their cards leave play. The game ends when that phase ends, and the player with the most HP left on their base wins (tied players share the win).</li>
 <li><b>Twin Suns</b> (the Format option): each deck has <b>two leaders</b> (not Heroism and Villainy together; both give their aspects; each deploys on its own) and 80 different cards. Instead of taking the initiative, take one of three <b>counters</b>, once a round: the <b>initiative</b>, the <b>blast</b> (1 damage to each opponent's base) or the <b>plan</b> (draw 1, then put 1 card from your hand on the bottom of your deck). After taking one you pass for the rest of the phase, and you may pass only when no counter is left. Blast and plan go back to the middle at the start of each regroup phase. Eliminating a player heals 5 damage from your base.</li></ul>
-<h3>Keywords</h3><ul class="sw-rules">${Object.values(KW_HELP).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+<h3>Keywords</h3><ul class="sw-rules">${Object.values(KW_HELP).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`);
 }
 const seatInfo = (st, p) => { enter(st); const g = st.g; if (!g || !g.p || !g.p[p]) return ''; if (g.out && g.out[p]) return 'eliminated'; return `♥ <b>${baseLeft(p)}</b> · ⬢ ${readyRes(p).length}/${g.p[p].res.length}${g.cr && g.cr[p] ? ` · ¢ ${g.cr[p]}` : ''} · ✋ ${g.p[p].hand.length}${g.init === p ? ' · ◆' : ''}${g.ts && g.blast === p ? ' · ✸' : ''}${g.ts && g.plan === p ? ' · ✎' : ''}`; };
 function status(st, ctx) {
