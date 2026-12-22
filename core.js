@@ -1167,8 +1167,13 @@ export function bountiesOf(u) {
 export const hasBounty = u => bountiesOf(u).length > 0;
 /** The trigger-window items for collecting the Bounties read from a unit that just left play. */
 function bountyItems(lki, list, by) {
-  // with three or more players, the opponent who defeated or captured it collects (two players: the opponent)
-  const q = S.g.p.length > 2 && by !== undefined && by !== null && by !== lki.ctrl && !isOut(by) ? by : other(lki.ctrl);
+  if (!list.length) return [];
+  // an opponent of its controller collects it (CR 7.5.13F); with three or more players, the opponent who defeated or
+  // captured it (7.5.13G); when its controller did it themself (or nobody did), they choose which opponent (7.5.13F)
+  const opps = opponents(lki.ctrl);
+  const q = opps.includes(by) ? by : opps.length > 1
+    ? Number(ask1(lki.ctrl, `Bounty on ${CARDS[lki.id].n}: choose the opponent who may collect it`, opps.map(o => ({ v: `p${o}`, label: seatName(o) })), { hint: 'opp' }).slice(1))
+    : other(lki.ctrl);
   return list.map((b, i) => ({ seat: q, key: `bounty:${lki.u}:${i}`, label: `Bounty on ${CARDS[lki.id].n}: ${b.label}`, run: () => collectBounty(q, lki, b) }));
 }
 /** Player q may collect Bounty b of the unit lki describes (o.must: no "may"). Returns whether it was collected. */

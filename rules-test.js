@@ -851,6 +851,26 @@ test('three players: the defending player is the one attacked (Chopper discards 
   go(st, { t: 'attack', seat: 0, unit: u, target: 'b2' });
   assert.deepEqual([st.g.p[1].deck.length, st.g.p[2].deck.length], [top1, top2 - 1]);
 });
+test('three players, Bounty (CR 7.5.13F–G): the opponent who defeated it collects; its controller defeating it chooses who does', () => {
+  const st = tsGame(3);
+  put(st, 1, 'Hylobon Enforcer');
+  const v = inHand(st, 0, id('Vanquish'));
+  const h0 = st.g.p[0].hand.length - 1, h2 = st.g.p[2].hand.length;
+  go(st, { t: 'play', seat: 0, card: v });   // the only unit: no question
+  assert.equal(st.g.ask.seat, 0); assert.match(ask(st), /Collect the Bounty on Hylobon Enforcer/);
+  ans(st, 'Collect it');
+  assert.deepEqual([st.g.p[0].hand.length, st.g.p[2].hand.length], [h0 + 1, h2]);
+  const st2 = tsGame(3);
+  put(st2, 0, 'Hylobon Enforcer');
+  const v2 = inHand(st2, 0, id('Vanquish'));
+  const g1 = st2.g.p[1].hand.length, g2 = st2.g.p[2].hand.length;
+  go(st2, { t: 'play', seat: 0, card: v2 });
+  assert.equal(st2.g.ask.seat, 0); assert.match(ask(st2), /choose the opponent who may collect it/);
+  assert.deepEqual(st2.g.ask.opts.map(o => o.label), ['Ben', 'Cat']);
+  ans(st2, 'Cat');
+  assert.equal(st2.g.ask.seat, 2); ans(st2, 'Collect it');
+  assert.deepEqual([st2.g.p[1].hand.length, st2.g.p[2].hand.length], [g1, g2 + 1]);
+});
 
 /** Every written non-leader card once, dealt into 80-card singleton decks with two random leaders and a base each (Twin Suns rules). */
 function fuzzDecks(seed) {
