@@ -781,8 +781,8 @@ function useAbility(p, id) {
   if (c.bounceSelf) bounce(a.u);
   if (c.exhFriendly) { const t = pickUnit(p, 'Exhaust a friendly unit', units(p).filter(x => !card(x).x), { hint: 'sac' }); exhaust(t); }
   say(`${seatName(p)} uses ${nameOf(a.u)}: ${a.label}`);
-  if (c.force) useForce(p);
-  as(a.u, p, () => a.run({ me: a.u, p, ev: {} }));
+  // a Force cost: "when you use the Force" waits for the ability (CR 7.6.8)
+  as(a.u, p, () => { if (c.force) useForce(p); a.run({ me: a.u, p, ev: {} }); });
   sweep();
 }
 
