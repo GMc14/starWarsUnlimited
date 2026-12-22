@@ -56,14 +56,25 @@ test('Mother Talzin: the leader action needs the Force and spends it', () => {
   assert.ok(!has(st, 0));
   assert.equal(power(uid(st, 'Battlefield Marine', 1)), 2);
 });
-test('Yoda and The Father: "when you use the Force" triggers; The Father makes it come back', () => {
-  const st = table({ 0: { ground: ['LOF_260'], hand: ['LOF_172'] }, 1: { ground: ['Battlefield Marine'] } });
+test('Yoda and The Father: "when you use the Force" triggers once the ability has resolved (CR 7.6.8); The Father makes it come back', () => {
+  const st = table({ 0: { ground: ['LOF_260'], hand: ['LOF_172'] }, 1: { ground: ['Battlefield Marine', 'Wampa'] } });
   F(st, 0);
   play(st, 'Sorcerous Blast');
+  assert.match(ask(st), /Deal 3 damage/, 'the event resolves first');
+  ans(st, 'Battlefield Marine');
+  assert.equal(U(st, 1).length, 1, 'the Marine is defeated before The Father triggers');
   ans(st, 'Yes');   // The Father: deal 1 damage to him
   assert.ok(has(st, 0), 'the Force is back');
   assert.equal(dmg(st, 'The Father', 0), 1);
-  ans(st, 'Battlefield Marine');
+});
+test('Yoda: "when you use the Force" counts the units after the ability that used it (CR 7.6.8)', () => {
+  const st = table({ 0: { ground: ['LOF_101', 'Battlefield Marine'], hand: ['LOF_039'], res: 14 }, 1: { ground: ['Wampa'] } });
+  F(st, 0);
+  play(st, 'Darth Sidious');
+  ans(st, 'Yes');   // Darth Sidious: use the Force to defeat each non-Sith unit with 3 or less remaining HP (the Marine)
+  assert.deepEqual(U(st, 0).map(u => nameOf(u)).sort(), ['Darth Sidious', 'Yoda']);
+  ans(st, 'Yes'); ans(st, 'Wampa');
+  assert.equal(dmg(st, 'Wampa', 1), 4, 'twice the 2 units left (Yoda, Sidious), not the 3 before');
 });
 test('Avar Kriss: deploys at resources plus the Force uses this phase; +4/+0 and Overwhelm while the Force is with you', () => {
   const st = table({ 0: { leader: 'Avar Kriss', res: 8, hand: ['LOF_172', 'LOF_172'] }, 1: { ground: ['Battlefield Marine'] } });

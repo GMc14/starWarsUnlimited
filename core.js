@@ -339,7 +339,7 @@ export function useForce(p) {
   F()[p] = 0;
   const h = S.g.ph; h.force = h.force || zeros(); h.force[p]++;
   say(`${S.seats[p].name} uses the Force`);
-  emit('forceUsed', { p });
+  afterAbility(() => emit('forceUsed', { p }));
   return true;
 }
 /** How many times p used the Force this phase (Avar Kriss). */
@@ -397,7 +397,7 @@ export function askRaw(q) {
   if (AI < ans.length) return ans[AI++];
   throw new Need(q);
 }
-export const resetAnswers = () => { AI = 0; };
+export const resetAnswers = () => { AI = 0; LATER = []; };
 /**
  * "Can't be captured, damaged, or defeated by enemy card abilities" (Lurking TIE Phantom: abilOf(u).enemyProof): is the
  * ability resolving now (actor(), see as()) an enemy's? Combat damage and having no HP left are not abilities.
@@ -797,8 +797,20 @@ export function supportAbil(sup) { const c = S.g.c[sup]; if (!c) return EMPTY; c
 // ---------------------------------------------------------------------------------------------
 const ACT = [];
 export const actor = () => ACT[ACT.length - 1] || {};
+/**
+ * Triggers that wait for the ability resolving now (CR 7.6.8: a trigger during a non-attack action resolves once that
+ * action has fully resolved): "when you use the Force". Run when the outermost ability ends, after a sweep (CR 1.16.5).
+ */
+let LATER = [];
+const afterAbility = fn => { if (ACT.length) LATER.push(fn); else fn(); };
 /** Run fn as card src's ability controlled by p. */
-export function as(src, p, fn) { ACT.push({ src, p }); try { return fn(); } finally { ACT.pop(); } }
+export function as(src, p, fn) {
+  ACT.push({ src, p });
+  let r;
+  try { r = fn(); } catch (e) { if (ACT.length === 1) LATER = []; throw e; } finally { ACT.pop(); }
+  if (!ACT.length && LATER.length) { sweep(); const l = LATER; LATER = []; l.forEach(f => f()); }
+  return r;
+}
 /** Run fn as an ability controlled by p (no source card). */
 export const asActor = (p, fn) => as(undefined, p, fn);
 /**
@@ -1167,8 +1179,13 @@ export function bountiesOf(u) {
 export const hasBounty = u => bountiesOf(u).length > 0;
 /** The trigger-window items for collecting the Bounties read from a unit that just left play. */
 function bountyItems(lki, list, by) {
-  // with three or more players, the opponent who defeated or captured it collects (two players: the opponent)
-  const q = S.g.p.length > 2 && by !== undefined && by !== null && by !== lki.ctrl && !isOut(by) ? by : other(lki.ctrl);
+  if (!list.length) return [];
+  // an opponent of its controller collects it (CR 7.5.13F); with three or more players, the opponent who defeated or
+  // captured it (7.5.13G); when its controller did it themself (or nobody did), they choose which opponent (7.5.13F)
+  const opps = opponents(lki.ctrl);
+  const q = opps.includes(by) ? by : opps.length > 1
+    ? Number(ask1(lki.ctrl, `Bounty on ${CARDS[lki.id].n}: choose the opponent who may collect it`, opps.map(o => ({ v: `p${o}`, label: seatName(o) })), { hint: 'opp' }).slice(1))
+    : other(lki.ctrl);
   return list.map((b, i) => ({ seat: q, key: `bounty:${lki.u}:${i}`, label: `Bounty on ${CARDS[lki.id].n}: ${b.label}`, run: () => collectBounty(q, lki, b) }));
 }
 /** Player q may collect Bounty b of the unit lki describes (o.must: no "may"). Returns whether it was collected. */

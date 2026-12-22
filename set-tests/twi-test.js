@@ -165,10 +165,14 @@ test('Grievous\'s Wheel Bike costs 2 less on General Grievous', () => {
 
 test('Chancellor Palpatine flips to Darth Sidious after a friendly Heroism unit was defeated', () => {
   const st = table({ 0: { leader: 'Chancellor Palpatine // Darth Sidious', base: 'Command Center', ground: ['Phase I Clone Trooper'], hand: ['Vanquish'] }, 1: L[1] });
+  enter(st);
+  // the printed faces (SWU-DB TWI 017 and 017-b): REPUBLIC • OFFICIAL, then FORCE • SEPARATIST • SITH
+  assert.deepEqual([...traitsOf(P(0).lead)].sort(), ['Official', 'Republic']);
   play(st, 'Vanquish'); maybe(st, 'Phase I Clone Trooper');
   st.g.act = 0; useAbility(st, /Heroism unit was defeated/);
   enter(st);
-  assert.equal(nameOf(P(0).lead), 'Darth Sidious'); assert.equal(P(0).hand.length, 1); 
+  assert.equal(nameOf(P(0).lead), 'Darth Sidious'); assert.equal(P(0).hand.length, 1);
+  assert.deepEqual([...traitsOf(P(0).lead)].sort(), ['Force', 'Separatist', 'Sith']);
   assert.ok(hasAbility(st, 0, /Villainy card/) || card(P(0).lead).x);
 });
 
