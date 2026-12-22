@@ -186,4 +186,5 @@ luke 8/16, vader 5/16, sabine 13/16, boba 10/16, tarkin 4/16 (from `npm test`; n
 
 ## Not done
 
-- Nothing. Browser and phone layout checked 2026-12-12 in the browser pane (2 and 4 players, desktop and 375 px phone): the phone board spilled off the screen and is fixed. On a phone, a four-player table's cards are small (the board fits its height); tap a card to read it.
+- Two Linear issues: [GMC-5288](https://linear.app/gmc14/issue/GMC-5288) (preconstructed decks with no list yet: Twin Suns Master and Apprentice, the Icons 2027 Leia and Vader starters; parked until a source turns up) and [GMC-5289](https://linear.app/gmc14/issue/GMC-5289) (settle the open rulings in GUESSES.md). Every base set and every promo printing is in.
+- Browser and phone layout checked 2026-12-12 in the browser pane (2 and 4 players, desktop and 375 px phone): the phone board spilled off the screen and is fixed. On a phone, a four-player table's cards are small (the board fits its height); tap a card to read it.
