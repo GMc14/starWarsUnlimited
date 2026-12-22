@@ -33,7 +33,7 @@ Two-player games take the old code paths unchanged; every rule below applies onl
 | Deck: 2 different leaders not Heroism and Villainy together, 1 base, 80+ other cards, one copy of each (CR 12.2) | `data.js` `deckProblems(deck, { format: 'twinSuns' })` | "Twin Suns deck rules…" |
 | Starting hand and base HP: CR 12 changes neither (6 cards, the printed HP) | `startHand` | "Twin Suns setup…" |
 | "An opponent": the player who played or controls the card chooses which (CR 11.4.2); "each opponent" is every opponent; "the defending player" is the attacked one | `cards.js` `pickOpp`, `opps`, `defender`, every `cards-*.js` | "three players: …Viper Probe Droid", "…No Bargain…", "…Chopper…" |
-| A Bounty is collected by the opponent who defeated or captured the unit | `core.js` `bountyItems` | "Twin Suns fuzz…" (GUESSES) |
+| A Bounty is collected by the opponent who defeated or captured the unit; when its controller did it themself (or nobody did), they choose which opponent (CR 7.5.13F–G) | `core.js` `bountyItems` | "three players, Bounty…" |
 | The format is the players' choice: a lobby row for three or four players (Premier by default); Twin Suns decks on their own rows | `rules.js` options `format`, `ts0`…`ts3`, `setup` | `render-test.js` (3- and 4-player games, saved two-leader deck tiles) |
 
 ## Costs (CR 8.1)
@@ -130,7 +130,7 @@ The engine part of each is in `core.js` / `rules.js`; the cards are in `cards-lo
 
 | Rule | Code | Test |
 |---|---|---|
-| The Force token: "the Force is with you" gives a player the token (never a second one); "use the Force" spends it, counts for the phase (Avar Kriss) and is an event ("when you use the Force": Yoda, The Father); "you may use the Force. If you do" asks only a player who has it; action costs { force: 1 } (Forceteki UseTheForceSystem, TheForceIsWithYouSystem) | `core.js` `createForce`, `useForce`, `mayUseForce`, `forceWith`; `rules.js` `abilityUsable`, `useAbility` | "the Force: …", "Mother Talzin …", "Yoda and The Father …" |
+| The Force token: "the Force is with you" gives a player the token (never a second one); "use the Force" spends it, counts for the phase (Avar Kriss) and is an event ("when you use the Force": Yoda, The Father) whose triggers wait until the ability that used the Force has resolved (CR 7.6.8: `core.js` `as`, `afterAbility`); "you may use the Force. If you do" asks only a player who has it; action costs { force: 1 } (Forceteki UseTheForceSystem, TheForceIsWithYouSystem) | `core.js` `createForce`, `useForce`, `mayUseForce`, `forceWith`; `rules.js` `abilityUsable`, `useAbility` | "the Force: …", "Mother Talzin …", "Yoda and The Father …" |
 | Hidden: can't be attacked the phase it was played, or (a leader) deployed, unless it has Sentinel (Forceteki HiddenAbility: wasPlayedDeployedOrCreatedThisPhase) | `core.js` `calc`, `enteredThisPhase`; `rules.js` `deployLeader` | "Hidden: …", "Third Sister …" |
 | Force bases ("when a friendly Force unit attacks"), base action abilities (Mystic Monastery, Tomb of Eilram: exhaust a friendly unit as a cost), "when the regroup phase starts" | `rules.js` `listAbilities`, `useAbility`, `endAction` | "the Force bases …", "Temple of Destruction …" |
 | Traits that change (Nameless Terror: enemy units lose Force; Mythosaur: leaders gain Mandalorian; Jedi Trials) | `core.js` `traitsOf` | "Nameless Terror …", "Mythosaur …" |
