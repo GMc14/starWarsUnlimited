@@ -308,7 +308,7 @@ function controls(st, ctx) {
   enter(st);
   const g = st.g;
   if (!g) return [];
-  if (playback.playing()) return [{ label: 'Skip ▶▶', quiet: true, title: 'Skip the replay of what just happened', onClick: () => playback.skip() }];
+  if (playback.playing()) return [{ label: 'Skip ▶▶', quiet: true, whileSettling: true, title: 'Skip the replay of what just happened', onClick: () => playback.skip() }];
   if (!ctx.canAct) return [];
   const q = g.ask;
   if (q) {
@@ -453,6 +453,7 @@ const config = {
   grow: 3,
   steadyFit: true,
   turnLabel: st => (st.g ? `Round ${st.g.round} · ${PHASES[st.g.phase] || st.g.phase}` : ''),
+  settling: () => playback.playing(),   // your turn is not announced until the replay of the last moves is over
   botDelay: () => Math.min(12000, Math.max(700, playback.remaining() + 300)),
   seatColor: s => SEAT_COLOURS[s % SEAT_COLOURS.length],
 };
