@@ -16,7 +16,6 @@ import { cardNames, createPlayback } from '../common/cards/playback.js?v=2026120
 import { knownAt } from '../common/lib/known.js?v=20261208';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const SEAT_COLOURS = ['#4f9bd9', '#d9584f', '#4fb87a', '#d9a94f'];
 const ASPECT = { Vigilance: ['#3f7fd0', 'V'], Command: ['#3d9a4e', 'C'], Aggression: ['#c8413a', 'A'], Cunning: ['#d8b43a', 'Cu'], Heroism: ['#e8e4d8', 'H'], Villainy: ['#2a2a2a', 'Vi'] };
 const KW_HELP = {
   ambush: 'Ambush: after you play this unit, it may ready and attack an enemy unit.',
@@ -159,7 +158,7 @@ const playback = createPlayback({
   kinds: PB_KINDS, moves: pbMoves, unit: ' ♥', prefix: 'pb', side: '.sw-side',
   pool: s => `.sw-side[data-seat="${s}"] .sw-base`,
   face: id => cardHtml({ u: -1, id }), esc,
-  color: s => (lastCtx ? lastCtx.color(s) : SEAT_COLOURS[s % SEAT_COLOURS.length]),
+  color: s => (lastCtx ? lastCtx.color(s) : ''),
 });
 
 /** Twin Suns counters (CR 12.5): what each one does, for the help text and the buttons. */
@@ -455,7 +454,8 @@ const config = {
   turnLabel: st => (st.g ? `Round ${st.g.round} · ${PHASES[st.g.phase] || st.g.phase}` : ''),
   settling: () => playback.playing(),   // your turn is not announced until the replay of the last moves is over
   botDelay: () => Math.min(12000, Math.max(700, playback.remaining() + 300)),
-  seatColor: s => SEAT_COLOURS[s % SEAT_COLOURS.length],
+  // the six aspect colours are the cards' own, so no seat takes them (../common/docs/player-colors.md)
+  colors: { mode: 'reserve', reserve: ['Blue', 'Green', 'Red', 'Yellow', 'White', 'Black'] },
 };
 
 if (typeof document !== 'undefined') {
