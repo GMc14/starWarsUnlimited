@@ -4,7 +4,8 @@
  * legal action, every lit card must send a legal action, and a seat never sees the other's hand. Run: node render-test.js
  */
 import game from './rules.js';
-import { newMatch, apply, botAction, toMove, legalActions, check } from '../common/board/engine.js';
+import { newMatch, apply, check } from '../common/board/engine.js';
+import { renderEveryPosition } from '../common/cards/lcg/tools/render-test.mjs';
 import { config, addSavedDecks } from './starWarsUnlimited.js';
 import { encodeDeck, STARTERS, SAMPLE_KEYS, deckFor } from './data.js';
 import { enter, nameOf } from './core.js';
@@ -30,49 +31,38 @@ const pairs = [['luke', 'vader'], ['sabine', 'tarkin'], ['boba', built], ['vader
   { n: 3, options: { format: 'twinSuns', ts0: 'tsHeroes', ts1: 'tsVillains', ts2: builtTs } },
   { n: 4, options: { format: 'twinSuns', ts0: 'tsBrothers', ts1: 'tsAggressive', ts2: 'random', ts3: 'tsImprovised' } },
   { n: 3, options: { format: 'premier', deck0: 'luke', deck1: 'vader', deck2: 'boba' } }];
-let multi = 0;
-for (const pr of pairs) {
-  const [d0, d1] = Array.isArray(pr) ? pr : ['', ''];
-  const n = Array.isArray(pr) ? 2 : pr.n;
-  const seats = Array.from({ length: n }, (_, i) => ({ name: `B${i}`, isBot: true, level: i % 2 ? 'easy' : 'medium' }));
-  const s = newMatch(game, { seats, seed: 40 + (Array.isArray(pr) ? d0.length : 7 * n), options: Array.isArray(pr) ? { deck0: d0, deck1: d1 } : pr.options });
-  if (n > 2) multi++;
-  let k = 0;
-  while (k++ < (n > 2 ? 6000 : 3000)) {
-    const movers = s.over ? [] : toMove(game, s);
-    for (let seat = -1; seat < n; seat++) {
-      const canAct = movers.includes(seat);
-      const sent = [];
-      const el = { innerHTML: '', onclick: null, contains: () => true };
-      const ctx = { el, seat, canAct, legal: canAct ? legalActions(game, s, seat) : [], send: a => sent.push(a), redraw: () => {}, name: x => `B${x}`, color: () => '#888', flash: () => {} };
-      try {
-        config.render(s, ctx);
-        if (!el.innerHTML.includes('sw-side')) fail(`no board drawn (ply ${s.ply})`);
-        enter(s);
-        // a seat sees its own hand by name, never the others'
-        if (seat >= 0 && s.g.p.some((z, q) => q !== seat && !(s.g.out && s.g.out[q]) && z.hand.length) && !el.innerHTML.includes('sw-hand sw-hidden')) fail('the opponent\'s hand shows');
-        if (seat >= 0 && n > 2) for (let q = 0; q < n; q++) if (q !== seat && !(s.g.out && s.g.out[q]) && !el.innerHTML.includes(`data-seat="${q}"`)) fail(`seat ${q} is not drawn for seat ${seat}`);
-        if (s.g.ts && s.g.phase === 'action' && !el.innerHTML.includes('sw-counters')) fail('the Twin Suns counters are not shown');
-        const ctrls = config.controls(s, ctx) || [];
-        for (const c of ctrls) if (c.action && !c.disabled) { const e = check(game, s, { ...c.action, seat }); if (e !== null) fail(`button "${c.label}" is not legal at ply ${s.ply}: ${e}`); }
-        // every lit card sends a legal action (or chooses a card first, which lights legal ones)
-        const lit = [...el.innerHTML.matchAll(/data-a="(\d+)"/g)].length;
-        if (canAct && lit && seat >= 0) {
-          const before = sent.length;
-          const fake = { target: { closest: () => ({ dataset: { a: '0' } }) }, stopPropagation: () => {} };
-          el.onclick(fake);
-          for (const a of sent.slice(before)) { taps++; const e = check(game, s, { ...a, seat }); if (e !== null) fail(`a lit card sends an illegal action at ply ${s.ply}: ${JSON.stringify(a)} ${e}`); }
-          config.render(s, ctx);   // a choice made by the tap (an attacker) draws again
-        }
-        config.status(s, ctx); config.panel(s, ctx); config.seatInfo(s, 0); config.turnLabel(s);
-        positions++;
-      } catch (e) { fail(`render threw at ply ${s.ply} seat ${seat}: ${e.stack.split('\n').slice(0, 3).join(' | ')}`); }
+const multi = pairs.filter(pr => !Array.isArray(pr) && pr.n > 2).length;
+const drawn = renderEveryPosition({
+  game, config, maxShown: 11,
+  matches: pairs.map(pr => {
+    const [d0, d1] = Array.isArray(pr) ? pr : ['', ''];
+    const n = Array.isArray(pr) ? 2 : pr.n;
+    return {
+      seats: Array.from({ length: n }, (_, i) => ({ name: `B${i}`, isBot: true, level: i % 2 ? 'easy' : 'medium' })),
+      seed: 40 + (Array.isArray(pr) ? d0.length : 7 * n), options: Array.isArray(pr) ? { deck0: d0, deck1: d1 } : pr.options,
+      maxPlies: n > 2 ? 6000 : 3000, label: n > 2 ? `${n}-player ${pr.options.format}` : `${d0} vs ${d1}`,
+    };
+  }),
+  view: ({ s, seat, ctx, html, canAct, sent, fail, match: { seats: { length: n } } }) => {
+    if (!html.includes('sw-side')) fail(`no board drawn (ply ${s.ply})`);
+    enter(s);
+    // a seat sees its own hand by name, never the others'
+    if (seat >= 0 && s.g.p.some((z, q) => q !== seat && !(s.g.out && s.g.out[q]) && z.hand.length) && !html.includes('sw-hand sw-hidden')) fail('the opponent\'s hand shows');
+    if (seat >= 0 && n > 2) for (let q = 0; q < n; q++) if (q !== seat && !(s.g.out && s.g.out[q]) && !html.includes(`data-seat="${q}"`)) fail(`seat ${q} is not drawn for seat ${seat}`);
+    if (s.g.ts && s.g.phase === 'action' && !html.includes('sw-counters')) fail('the Twin Suns counters are not shown');
+    // every lit card sends a legal action (or chooses a card first, which lights legal ones)
+    const lit = [...html.matchAll(/data-a="(\d+)"/g)].length;
+    if (canAct && lit && seat >= 0) {
+      const before = sent.length;
+      const fake = { target: { closest: () => ({ dataset: { a: '0' } }) }, stopPropagation: () => {} };
+      ctx.el.onclick(fake);
+      for (const a of sent.slice(before)) { taps++; const e = check(game, s, { ...a, seat }); if (e !== null) fail(`a lit card sends an illegal action at ply ${s.ply}: ${JSON.stringify(a)} ${e}`); }
+      config.render(s, ctx);   // a choice made by the tap (an attacker) draws again
     }
-    if (s.over) break;
-    apply(game, s, botAction(game, s, movers[0]));
-  }
-  if (!s.over) fail(`${n > 2 ? `${n}-player ${pr.options.format}` : `${d0} vs ${d1}`} did not finish`);
-}
+  },
+});
+failed += drawn.failed;
+positions += drawn.positions;
 // Lasting peeks (common/lib/known.js): a card seat 0 has seen in seat 1's hand shows face up to seat 0 only, while it stays there
 {
   const s = newMatch(game, { seats: [{ name: 'A' }, { name: 'B' }], seed: 9, options: { deck0: 'luke', deck1: 'vader' } });
