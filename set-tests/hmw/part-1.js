@@ -1,7 +1,8 @@
 /** hmw/part-1.js — Homeworlds cards HMW_001–090 (cards-hmw-1.js; see ../hmw-test.js). */
 import assert from 'node:assert/strict';
-import { listAbilities } from '../../rules.js';
-import { enter, card, P, units, power, maxHp, hasKw, CARDS, nameOf, baseDmg, isUnit, baseUpgrades, giveShield } from '../../core.js';
+import { listAbilities } from '../../test-st.js';
+import { CARDS } from '../../core.js';
+import { enter, card, P, units, power, maxHp, hasKw, nameOf, baseDmg, isUnit, baseUpgrades, giveShield } from '../../test-st.js';
 import { implemented } from '../../data.js';
 import { test, table, go, uid, play, attack, ans, dmg } from '../../test-kit.js';
 

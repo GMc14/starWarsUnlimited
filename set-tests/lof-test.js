@@ -3,10 +3,12 @@
  * already tested. Run with `node set-tests.mjs lof` (part of `npm test`).
  */
 import assert from 'node:assert/strict';
-import game, { listAbilities, upgradeHosts } from '../rules.js';
+import game from '../rules.js';
+import { listAbilities, upgradeHosts } from '../test-st.js';
 import { newMatch } from '../../common/board/engine.js';
 import { botAction } from '../../common/board/engine.js';
-import { enter, card, P, units, power, maxHp, kwOf, baseLeft, CARDS, nameOf, traitsOf, forceWith } from '../core.js';
+import { CARDS } from '../core.js';
+import { enter, card, P, units, power, maxHp, kwOf, baseLeft, nameOf, traitsOf, forceWith } from '../test-st.js';
 import { deckProblems, implemented } from '../data.js';
 import { test, table, go, uid, play, attack, ans, ask, dmg } from '../test-kit.js';
 

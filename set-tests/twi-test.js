@@ -5,8 +5,9 @@
  */
 import assert from 'node:assert/strict';
 import { test, table, go, uid, play, attack, ans, ask, dmg } from '../test-kit.js';
-import { card, units, P, enter, battleDroids, cloneTroopers, power, maxHp, hasKw, readyRes, isUnit, nameOf, traitsOf, isUnique, baseDmg, kwOf } from '../core.js';
-import { legalOf, listAbilities } from '../rules.js';
+import { card, units, P, enter, battleDroids, cloneTroopers, power, maxHp, hasKw, readyRes, isUnit, nameOf, traitsOf, isUnique, baseDmg, kwOf } from '../test-st.js';
+import { legalOf } from '../rules.js';
+import { listAbilities } from '../test-st.js';
 import { implemented, deckProblems } from '../data.js';
 import { CARDS } from '../cards-data.js';
 

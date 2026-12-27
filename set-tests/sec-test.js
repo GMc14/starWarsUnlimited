@@ -3,9 +3,11 @@
  * already tested. Run with `node set-tests.mjs sec` (part of `npm test`).
  */
 import assert from 'node:assert/strict';
-import game, { listAbilities, upgradeHosts } from '../rules.js';
+import game from '../rules.js';
+import { listAbilities, upgradeHosts } from '../test-st.js';
 import { newMatch, botAction } from '../../common/board/engine.js';
-import { enter, defeat, card, P, units, power, maxHp, kwOf, baseLeft, CARDS, nameOf, traitsOf, abilLost, readyRes, capturedBy } from '../core.js';
+import { CARDS } from '../core.js';
+import { enter, defeat, card, P, units, power, maxHp, kwOf, baseLeft, nameOf, traitsOf, abilLost, readyRes, capturedBy } from '../test-st.js';
 import { deckProblems, implemented } from '../data.js';
 import { test, table, go, uid, play, attack, ans, ask, dmg } from '../test-kit.js';
 

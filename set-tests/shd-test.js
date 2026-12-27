@@ -6,16 +6,18 @@
  */
 import assert from 'node:assert/strict';
 import { test, table, go, uid, play, attack, ans, ask, dmg } from '../test-kit.js';
-import { CARDS, REG, card, P, capture, capturedBy, bountiesOf, readyRes, isUnit, damage, defeat, asActor, enter, power, maxHp, hasKw, hasTrait, units, baseDmg, kwOf } from '../core.js';
-import { legalOf, playCost, listAbilities } from '../rules.js';
+import { CARDS, REG } from '../core.js';
+import { card, P, capture, capturedBy, bountiesOf, readyRes, isUnit, damage, defeat, asActor, enter, power, maxHp, hasKw, hasTrait, units, baseDmg, kwOf } from '../test-st.js';
+import { legalOf } from '../rules.js';
+import { playCost, listAbilities } from '../test-st.js';
 import { implemented, deckProblems } from '../data.js';
 
 // ---------------------------------------------------------------------------------------------
 // Test cards
 // ---------------------------------------------------------------------------------------------
 const fake = (id, d, abil) => { CARDS[id] = { id, asp: [], text: '', rar: 'Common', ...d }; if (abil) REG.abil[id] = abil; };
-fake('TST_001', { n: 'Bounty Tester', t: 'unit', ar: ['ground'], cost: 2, p: 2, hp: 2, text: 'Bounty - Draw a card.' }, { bounty: { label: 'Draw a card', run: c => { P(c.p).hand.push(P(c.p).deck.pop()); card(P(c.p).hand.at(-1)).z = 'hand'; } } });
-fake('TST_002', { n: 'Smuggle Tester', t: 'unit', ar: ['ground'], cost: 2, p: 2, hp: 2, asp: ['Command'], text: 'Smuggle [C=3 Command] (If this card is a resource, you may play it for its smuggle cost.)' }, { played: c => { card(c.me).seenSmug = !!c.ev.o.smug; } });
+fake('TST_001', { n: 'Bounty Tester', t: 'unit', ar: ['ground'], cost: 2, p: 2, hp: 2, text: 'Bounty - Draw a card.' }, { bounty: { label: 'Draw a card', run: (_, c) => { P(c.p).hand.push(P(c.p).deck.pop()); card(P(c.p).hand.at(-1)).z = 'hand'; } } });
+fake('TST_002', { n: 'Smuggle Tester', t: 'unit', ar: ['ground'], cost: 2, p: 2, hp: 2, asp: ['Command'], text: 'Smuggle [C=3 Command] (If this card is a resource, you may play it for its smuggle cost.)' }, { played: (_, c) => { card(c.me).seenSmug = !!c.ev.o.smug; } });
 fake('TST_003', { n: 'Captor Tester', t: 'unit', ar: ['ground'], cost: 3, p: 3, hp: 4, text: 'When Played: This unit captures an enemy non-leader ground unit.' }, {});
 fake('TST_004', { n: 'Costly Smuggler', t: 'unit', ar: ['space'], cost: 5, p: 4, hp: 4, asp: ['Villainy'], text: 'Smuggle [C=5 Vigilance Villainy, deal 4 damage to a friendly unit]' }, {});
 fake('TST_005', { n: 'Phantom Tester', t: 'unit', ar: ['ground'], cost: 2, p: 1, hp: 3, text: 'This unit can\'t be captured, damaged, or defeated by enemy card abilities.' }, { enemyProof: true });

@@ -1,7 +1,8 @@
 /** ash/part-1.js — Ashes of the Empire cards ASH_001–066 (cards-ash-1.js; see ../ash-test.js). */
 import assert from 'node:assert/strict';
-import { listAbilities } from '../../rules.js';
-import { enter, card, P, units, power, hasKw, CARDS, nameOf, baseDmg, isUnit } from '../../core.js';
+import { listAbilities } from '../../test-st.js';
+import { CARDS } from '../../core.js';
+import { enter, card, P, units, power, hasKw, nameOf, baseDmg, isUnit } from '../../test-st.js';
 import { implemented } from '../../data.js';
 import { test, table, go, uid, play, attack, ans, dmg } from '../../test-kit.js';
 

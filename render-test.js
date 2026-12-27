@@ -8,7 +8,7 @@ import { newMatch, apply, check } from '../common/board/engine.js';
 import { renderEveryPosition } from '../common/cards/lcg/tools/render-test.mjs';
 import { config, addSavedDecks } from './starWarsUnlimited.js';
 import { encodeDeck, STARTERS, SAMPLE_KEYS, deckFor } from './data.js';
-import { enter, nameOf } from './core.js';
+import { enter, nameOf } from './test-st.js';
 import { see } from '../common/lib/known.js?v=20261208';
 
 let failed = 0, positions = 0, taps = 0;

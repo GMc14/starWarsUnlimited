@@ -1,7 +1,8 @@
 /** ash/engine.js — Ashes of the Empire: Advantage tokens, Support, Mandalorian tokens (see ../ash-test.js). */
 import assert from 'node:assert/strict';
-import { listAbilities } from '../../rules.js';
-import { enter, card, power, maxHp, baseDmg, REG, G, giveAdv, giveExp, giveShield, mandalorians, upgradesOn, isUpgraded, defeatUpgrade, hasKw, units, MANDALORIAN } from '../../core.js';
+import { listAbilities } from '../../test-st.js';
+import { REG, MANDALORIAN } from '../../core.js';
+import { enter, card, power, maxHp, baseDmg, G, giveAdv, giveExp, giveShield, mandalorians, upgradesOn, isUpgraded, defeatUpgrade, hasKw, units } from '../../test-st.js';
 import { implemented } from '../../data.js';
 import { test, table, go, uid, play, attack, ans } from '../../test-kit.js';
 
@@ -35,7 +36,7 @@ test('ASH engine: the defender\'s Advantage tokens go when its defense ends; def
   const a = uid(st, 'Blurrg', 0), d = uid(st, 'Underworld Thug', 1);
   giveShield(d); giveAdv(d, 1);
   const seen = [];
-  withEntry(NITE_OWL, { when: [{ ev: 'tokenUpgradeDefeated', run: c => { seen.push(c.ev.k); } }] }, () => {
+  withEntry(NITE_OWL, { when: [{ ev: 'tokenUpgradeDefeated', run: (_, c) => { seen.push(c.ev.k); } }] }, () => {
     attack(st, 'Blurrg', 'Underworld Thug');
     assert.equal(card(a).d, 3);   // the defender hit back with 2 + 1
     assert.equal(card(d).adv, 0);
@@ -102,9 +103,9 @@ test('ASH engine: Support: the attacker uses the Support unit\'s On Attack, When
   const u = uid(st, 'Underworld Thug', 0), b = () => uid(st, 'Blurrg', 0);
   const p0 = power(u);
   withEntry(BLURRG, {
-    attack: c => giveExp(c.me),
-    when: [{ ev: 'attackEnds', if: c => c.ev.u === c.me, run: c => giveShield(c.me) }],
-    stat: (s, x) => (G().atk && G().atk.u === s && x === s ? { p: 3 } : null),
+    attack: (_, c) => giveExp(c.me),
+    when: [{ ev: 'attackEnds', if: (_, c) => c.ev.u === c.me, run: (_, c) => giveShield(c.me) }],
+    stat: (_, s, x) => (G().atk && G().atk.u === s && x === s ? { p: 3 } : null),
   }, () => {
     play(st, 'Blurrg');
     ans(st, 'Underworld Thug');

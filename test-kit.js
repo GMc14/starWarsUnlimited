@@ -4,9 +4,11 @@
  * A test file: import { test, done, ... } from '../test-kit.js', write test(...) cases, and end with done().
  */
 import assert from 'node:assert/strict';
-import game, { newPh } from './rules.js';
+import game from './rules.js';
+import { newPh } from './test-st.js';
 import { newMatch, apply } from '../common/board/engine.js';
-import { enter, card, newCard, CARDS, nameOf } from './core.js';
+import { CARDS } from './core.js';
+import { enter, card, newCard, nameOf } from './test-st.js';
 
 export const stats = { passed: 0, failed: 0 }; let lastSt = null;
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null;

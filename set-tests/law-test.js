@@ -3,8 +3,10 @@
  * whose abilities are not a copy of a pattern already tested. Run with `node set-tests.mjs law` (part of `npm test`).
  */
 import assert from 'node:assert/strict';
-import game, { listAbilities } from '../rules.js';
-import { enter, card, P, units, power, maxHp, kwOf, baseLeft, CARDS, nameOf, traitsOf, credits } from '../core.js';
+import game from '../rules.js';
+import { listAbilities } from '../test-st.js';
+import { CARDS } from '../core.js';
+import { enter, card, P, units, power, maxHp, kwOf, baseLeft, nameOf, traitsOf, credits } from '../test-st.js';
 import { deckProblems, implemented, encodeDeck, decodeDeck } from '../data.js';
 import { newMatch, botAction } from '../../common/board/engine.js';
 import { test, table, go, uid, play, attack, ans, ask, dmg } from '../test-kit.js';

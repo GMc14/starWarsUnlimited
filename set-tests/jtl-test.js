@@ -4,8 +4,10 @@
  */
 import assert from 'node:assert/strict';
 import { test, table, go, uid, play, attack, ans, ask, dmg } from '../test-kit.js';
-import { CARDS, card, isUnit, power, kwOf, pilotsOn, isToken, units, readyRes, newCard } from '../core.js';
-import { legalOf, playCost, aspectPenalty, noMulligan } from '../rules.js';
+import { CARDS } from '../core.js';
+import { card, isUnit, power, kwOf, pilotsOn, isToken, units, readyRes, newCard } from '../test-st.js';
+import { legalOf } from '../rules.js';
+import { playCost, aspectPenalty, noMulligan } from '../test-st.js';
 import { REG } from '../core.js';
 import { deckProblems, implemented } from '../data.js';
 

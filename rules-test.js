@@ -3,10 +3,12 @@
  * Run with `npm test` (node rules-test.js && node render-test.js).
  */
 import assert from 'node:assert/strict';
-import game, { newPh, legalOf, secrets, aspectPenalty } from './rules.js';
+import game, { legalOf, secrets } from './rules.js';
+import { newPh, aspectPenalty } from './test-st.js';
 import { newMatch, apply, replay, botAction, canUndo, check } from '../common/board/engine.js';
 import { knownAt } from '../common/lib/known.js';
-import { enter, card, P, units, power, remaining, maxHp, kwOf, baseLeft, newCard, CARDS, nameOf } from './core.js';
+import { CARDS } from './core.js';
+import { enter, card, P, units, power, remaining, maxHp, kwOf, baseLeft, newCard, nameOf } from './test-st.js';
 import * as data from './data.js';
 import { encodeDeck, decodeDeck, deckProblems, parseSwuDb, STARTERS, SAMPLES, SPOTLIGHTS, SAMPLE_KEYS, DECK_TILES, implemented } from './data.js';
 

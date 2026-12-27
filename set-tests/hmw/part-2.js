@@ -1,7 +1,7 @@
 /** hmw/part-2.js — Homeworlds cards HMW_091–180 (cards-hmw-2.js; see ../hmw-test.js). */
 import assert from 'node:assert/strict';
-import { canPlay, playCost } from '../../rules.js';
-import { enter, card, P, units, power, hasKw, nameOf, traitsOf, baseDmg } from '../../core.js';
+import { canPlay, playCost } from '../../test-st.js';
+import { enter, card, P, units, power, hasKw, nameOf, traitsOf, baseDmg } from '../../test-st.js';
 import { test, table, go, uid, play, attack, ans, dmg } from '../../test-kit.js';
 
 const ansIf = (st, which) => (st.g.ask ? ans(st, which) : st);

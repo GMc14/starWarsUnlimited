@@ -1,6 +1,7 @@
 /** hmw/engine.js — Homeworlds: Weakness tokens, Beast tokens, Fortify (see ../hmw-test.js). */
 import assert from 'node:assert/strict';
-import { enter, card, P, power, maxHp, isUnit, isUpgraded, upgradesOn, defeatUpgrade, giveWeak, giveShield, beasts, hasKw, arenaOf, baseUpgrades, tokensGivenThisPhase, hasTokenUp, nameOf, REG, CARDS } from '../../core.js';
+import { REG, CARDS } from '../../core.js';
+import { enter, card, P, power, maxHp, isUnit, isUpgraded, upgradesOn, defeatUpgrade, giveWeak, giveShield, beasts, hasKw, arenaOf, baseUpgrades, tokensGivenThisPhase, hasTokenUp, nameOf } from '../../test-st.js';
 import { REPRINTS } from '../../cards-hmw.js';
 import { test, table, uid, play } from '../../test-kit.js';
 

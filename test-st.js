@@ -1,0 +1,63 @@
+/**
+ * For the tests: core.js and rules.js helpers take the match first; here they are bound to the match last given to enter(),
+ * so a test reads `power(u)`. Nothing in the game imports this.
+ */
+import * as core from './core.js';
+import * as rules from './rules.js';
+
+let st = null;
+export const enter = s => { st = s; return s.g; };
+export const abilLost = (...a) => core.abilLost(st, ...a);
+export const arenaOf = (...a) => core.arenaOf(st, ...a);
+export const asActor = (...a) => core.asActor(st, ...a);
+export const aspectPenalty = (...a) => rules.aspectPenalty(st, ...a);
+export const baseDmg = (...a) => core.baseDmg(st, ...a);
+export const baseLeft = (...a) => core.baseLeft(st, ...a);
+export const baseUpgrades = (...a) => core.baseUpgrades(st, ...a);
+export const battleDroids = (...a) => core.battleDroids(st, ...a);
+export const beasts = (...a) => core.beasts(st, ...a);
+export const bountiesOf = (...a) => core.bountiesOf(st, ...a);
+export const canPlay = (...a) => rules.canPlay(st, ...a);
+export const capture = (...a) => core.capture(st, ...a);
+export const capturedBy = (...a) => core.capturedBy(st, ...a);
+export const card = (...a) => core.card(st, ...a);
+export const cloneTroopers = (...a) => core.cloneTroopers(st, ...a);
+export const createToken = (...a) => core.createToken(st, ...a);
+export const credits = (...a) => core.credits(st, ...a);
+export const ctrlOf = (...a) => core.ctrlOf(st, ...a);
+export const damage = (...a) => core.damage(st, ...a);
+export const defeat = (...a) => core.defeat(st, ...a);
+export const defeatUpgrade = (...a) => core.defeatUpgrade(st, ...a);
+export const forceWith = (...a) => core.forceWith(st, ...a);
+export const G = (...a) => core.G(st, ...a);
+export const giveAdv = (...a) => core.giveAdv(st, ...a);
+export const giveExp = (...a) => core.giveExp(st, ...a);
+export const giveShield = (...a) => core.giveShield(st, ...a);
+export const giveWeak = (...a) => core.giveWeak(st, ...a);
+export const hasKw = (...a) => core.hasKw(st, ...a);
+export const hasTokenUp = (...a) => core.hasTokenUp(st, ...a);
+export const hasTrait = (...a) => core.hasTrait(st, ...a);
+export const isLeader = (...a) => core.isLeader(st, ...a);
+export const isToken = (...a) => core.isToken(st, ...a);
+export const isUnique = (...a) => core.isUnique(st, ...a);
+export const isUnit = (...a) => core.isUnit(st, ...a);
+export const isUpgraded = (...a) => core.isUpgraded(st, ...a);
+export const kwOf = (...a) => core.kwOf(st, ...a);
+export const listAbilities = (...a) => rules.listAbilities(st, ...a);
+export const mandalorians = (...a) => core.mandalorians(st, ...a);
+export const maxHp = (...a) => core.maxHp(st, ...a);
+export const nameOf = (...a) => core.nameOf(st, ...a);
+export const newCard = (...a) => core.newCard(st, ...a);
+export const newPh = (...a) => rules.newPh(st, ...a);
+export const noMulligan = (...a) => rules.noMulligan(st, ...a);
+export const P = (...a) => core.P(st, ...a);
+export const pilotsOn = (...a) => core.pilotsOn(st, ...a);
+export const playCost = (...a) => rules.playCost(st, ...a);
+export const power = (...a) => core.power(st, ...a);
+export const readyRes = (...a) => core.readyRes(st, ...a);
+export const remaining = (...a) => core.remaining(st, ...a);
+export const tokensGivenThisPhase = (...a) => core.tokensGivenThisPhase(st, ...a);
+export const traitsOf = (...a) => core.traitsOf(st, ...a);
+export const units = (...a) => core.units(st, ...a);
+export const upgradeHosts = (...a) => rules.upgradeHosts(st, ...a);
+export const upgradesOn = (...a) => core.upgradesOn(st, ...a);

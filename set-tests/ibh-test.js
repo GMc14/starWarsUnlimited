@@ -3,8 +3,9 @@
  * already tested. Run with `node set-tests.mjs ibh` (part of `npm test`).
  */
 import assert from 'node:assert/strict';
-import { listAbilities } from '../rules.js';
-import { enter, card, P, REG, CARDS, power } from '../core.js';
+import { listAbilities } from '../test-st.js';
+import { REG, CARDS } from '../core.js';
+import { enter, card, P, power } from '../test-st.js';
 import { deckProblems, implemented, STARTERS } from '../data.js';
 import { test, table, go, uid, play, attack, ans, ask, dmg } from '../test-kit.js';
 

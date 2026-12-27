@@ -5,9 +5,11 @@
  * already tested; its reprints reuse their earlier entries. Run alone: node set-tests.mjs ic27
  */
 import assert from 'node:assert/strict';
-import game, { listAbilities, playCost, aspectPenalty } from '../rules.js';
+import game from '../rules.js';
+import { listAbilities, playCost, aspectPenalty } from '../test-st.js';
 import { newMatch, botAction } from '../../common/board/engine.js';
-import { createToken, enter, card, P, units, power, maxHp, hasKw, baseLeft, baseDmg, CARDS, REG, nameOf, isUnit } from '../core.js';
+import { CARDS, REG } from '../core.js';
+import { createToken, enter, card, P, units, power, maxHp, hasKw, baseLeft, baseDmg, nameOf, isUnit } from '../test-st.js';
 import { deckProblems, implemented, encodeDeck } from '../data.js';
 import { REPRINTS } from '../cards-ic27.js';
 import { test, table as table0, go, uid, play, attack, ans, dmg } from '../test-kit.js';

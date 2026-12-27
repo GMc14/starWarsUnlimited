@@ -1,8 +1,9 @@
 /** ash/part-4.js — Ashes of the Empire cards ASH_201–264 (cards-ash-4.js; see ../ash-test.js). */
 import assert from 'node:assert/strict';
-import { enter, card, P, units, power, hasKw, baseDmg, CARDS, REG, nameOf, isUnit } from '../../core.js';
+import { CARDS, REG } from '../../core.js';
+import { enter, card, P, units, power, hasKw, baseDmg, nameOf, isUnit } from '../../test-st.js';
 import { implemented } from '../../data.js';
-import { playCost } from '../../rules.js';
+import { playCost } from '../../test-st.js';
 import { test, table, go, uid, play, attack, ans } from '../../test-kit.js';
 
 const ansIf = (st, which) => (st.g.ask ? ans(st, which) : st);
