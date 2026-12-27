@@ -27,7 +27,7 @@ adds a resource and readies everything. Destroy the opponent's base to win. Boar
 |---|---|
 | `index.html`, `starWarsUnlimited.js`, `starWarsUnlimited.css` | the page: board, hand, questions, deck import |
 | `rules.js` | setup, the action and regroup phases, costs, combat, leaders, the rules object the table drives |
-| `core.js` | card instances, zones, power/HP/keywords, damage, defeat, triggers, decisions (a move is replayed with its answers) |
+| `core.js` | card instances, zones, power/HP/keywords, damage, defeat, triggers, decisions (a move is run again with its answers), on the shared LCG library (`../common/cards/lcg/`: `decide.js`, `windows.js`, `effects.js`, `secrets.js`) |
 | `cards.js` | every Spark of Rebellion card's abilities |
 | `data.js` | decks, SWU-DB import, deck checks, GUESSES |
 | `bot.js` | the bots (rules of thumb, no search) |

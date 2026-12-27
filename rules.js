@@ -5,18 +5,20 @@
  * abilities of every card.
  *
  * A move is a top-level action { t: 'play' | 'attack' | 'ability' | 'init' | 'pass' | … } or an answer { t: 'ans', v }
- * to the question g.ask (see core.js: a move is replayed with its answers).
+ * to the question g.ask (see core.js: a move is run again with its answers).
  */
 import {
-  CARDS, REG, enter, G, Need, card, data, nameOf, ctrlOf, other, P, say, isLeader, isUnit, units, allUnits, hasTrait, aspectsOf, calc, power, remaining,
-  kwOf, hasKw, baseLeft, baseHp, resources, readyRes, hasInitiative, askRaw, resetAnswers, ask1, pickUnit, yn, newCard, moveTo, shuffleDeck, draw,
+  CARDS, REG, enter, G, LCG, runMove, card, data, nameOf, ctrlOf, other, P, say, isLeader, isUnit, units, allUnits, hasTrait, aspectsOf, calc, power, remaining,
+  kwOf, hasKw, baseLeft, baseHp, resources, readyRes, hasInitiative, ask1, pickUnit, yn, newCard, moveTo, shuffleDeck, draw,
   discardFromHand, addResource, expireFx, addFx, damage, damageBase, healBase, giveShield, giveExp, exhaust, ready, sweep, defeat, defeatAll, emit, fireSelf, selfItems, abilOf, abilLost,
   sources, rnd, choose, topCards, arenaOf, ph, End, checkOver, seatName, asActor, cantReady, bounce, detach,
-  isToken, pickMany, holdTriggers, emitItems, as, costOfCard, printedKw, forceWith, useForce, playedAgain,
+  isToken, pickMany, holdTriggers, as, costOfCard, printedKw, forceWith, useForce, playedAgain,
   canPilot, upgradeDefeated, traitsOf, enteredPlay, printedPlot, num, capture, isUnique, usableCredits, defeatCredits,
   players, opponents, clockwise, isOut, zeros, leaderCards, leadersHome, putOnBottom, eliminate,
   supportAbil, advAttackEnds, defeatUpgrade,
 } from './core.js';
+import { answers, isLegalAnswer } from '../common/cards/lcg/decide.js?v=20261227';
+import { makeSecrets } from '../common/cards/lcg/secrets.js?v=20261226';
 import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS, TS_TILES, TS_SAMPLE_KEYS } from './data.js';
 import './cards.js';
@@ -807,49 +809,23 @@ function setup(st, rng) {
   const zs = () => Array(n).fill(0);
   st.g = {
     n: 1, c: {}, p: zs().map(() => ({ deck: [], hand: [], disc: [], res: [], ground: [], space: [] })), fx: [], ph: null, round: 0, phase: 'setup', step: 'first',
-    act: null, init: 0, passed: zs(), prevPass: 0, claimed: 0, pend: null, snap: null, ask: null, mull: 0, winner: -1, peek: zs().map(() => []), evRound: zs(), lastAttacker: -1, force: zs(),
+    act: null, init: 0, passed: zs(), prevPass: 0, claimed: 0, pend: null, ask: null, mull: 0, winner: -1, peek: zs().map(() => []), evRound: zs(), lastAttacker: -1, force: zs(),
   };
   const g = st.g;
   // Twin Suns (CR 12): three or four players, two leaders each, the blast and plan counters beside the initiative
   if (n > 2) { g.streak = []; if (options.format === 'twinSuns') { g.ts = 1; g.blast = -1; g.plan = -1; } }
-  enter(st, rng);
+  enter(st);
   g.ph = newPh();
   // Twin Suns decks come from their own lobby rows (ts0…ts3); 'random' is one of the format's sample decks
   const tsPick = v => (v === 'random' ? TS_SAMPLE_KEYS[Math.floor(rng() * TS_SAMPLE_KEYS.length)] : v);
   for (let p = 0; p < n; p++) makeDeck(p, g.ts && options[`ts${p}`] !== undefined ? tsPick(options[`ts${p}`]) : pick(options[`deck${p}`], p));
-  begin({ t: '_start' });
+  make({ t: '_start' });
 }
 
-const snapshot = () => { const { pend, snap, ask, ...rest } = G(); return JSON.stringify({ g: rest, rng: currentSt().rng, log: currentSt().log.length }); };
-const currentSt = () => curSt;
-let curSt = null;
-function begin(a) {
-  const g = G();
-  g.snap = snapshot();
-  g.pend = { a, ans: [] };
-  run();
-}
-function restore() {
-  const st = curSt, { pend, snap } = st.g;
-  const o = JSON.parse(snap);
-  st.g = { ...o.g, pend, snap, ask: null };
-  st.rng = o.rng; st.log.length = o.log;
-}
-function run() {
-  const st = curSt;
-  resetAnswers();
-  const g = G();
-  g.ask = null;
-  try {
-    exec(g.pend.a);
-    settle();
-    G().pend = null; G().snap = null;
-  } catch (e) {
-    if (e instanceof Need) { G().ask = e.q; return; }
-    if (e instanceof End) { G().pend = null; G().snap = null; finishGame(); return; }
-    throw e;
-  }
-}
+/** Make a move, or answer its question: core.js runMove. */
+const make = a => runMove(a, root => {
+  try { exec(root); settle(); } catch (e) { if (!(e instanceof End)) throw e; finishGame(); }
+});
 function finishGame() {
   const g = G();
   if (g.p.length > 2) {
@@ -1141,7 +1117,7 @@ function legalActions(st, seat) {
   const mv = toMove(st);
   const who = Array.isArray(mv) ? mv : mv == null ? [] : [mv];
   if (!who.includes(seat)) return [];
-  if (g.ask) return g.ask.opts.map(o => ({ t: 'ans', seat, v: o.v }));
+  if (g.ask) return answers(g.ask, { limit: Infinity }).map(v => ({ t: 'ans', seat, v }));
   const out = [];
   if (g.step === 'mull') return noMulligan(seat) ? [{ t: 'mull', seat, yes: false }] : [{ t: 'mull', seat, yes: false }, { t: 'mull', seat, yes: true }];
   if (g.step === 'res') return P(seat).hand.map(u => ({ t: 'res', seat, card: u }));
@@ -1188,6 +1164,7 @@ function isLegal(st, a) {
   const g = st.g;
   if (g.ask && a.t !== 'ans') return 'Answer the question first';
   if (!g.ask && a.t === 'ans') return 'Nothing to answer';
+  if (g.ask) { enter(st); return isLegalAnswer(LCG, a); }
   const legal = legalActions(st, a.seat);
   const k = key(a);
   return legal.some(x => key(x) === k) || 'Not a legal move';
@@ -1206,17 +1183,9 @@ function apply(st, a, rng) {
   st.showed = before === null || hiddenSig(st.g, a.seat) !== before;
 }
 function applyMove(st, a, rng) {
-  curSt = st;
-  enter(st, rng);
-  const g = st.g;
-  if (g.ask && a.t === 'ans') {
-    g.pend.ans.push(a.v);
-    restore();
-    enter(st, rng);
-    run();
-  } else {
-    begin(a);
-  }
+  enter(st);
+  // the numbers come from st.rng (core.js rnd): one call of the engine's rng tells it that this move drew
+  if (make(a)) { const at = st.rng; rng(); st.rng = at; }
 }
 const rules = {
   id: 'starWarsUnlimited',
@@ -1233,7 +1202,7 @@ const rules = {
     ...[0, 1, 2, 3].map(n => ({ key: `ts${n}`, hint: `Seat ${n + 1}'s Twin Suns sample deck: its two leaders, base and cards`, default: n % 2 ? 'tsVillains' : 'tsHeroes', players: n > 2 ? [4] : [3, 4], when: o => o.format === 'twinSuns', choices: [...TS_TILES.map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random Twin Suns sample deck`, detail: 'One of the Twin Suns sample decks, drawn when the game starts.', icon: '🎲', hint: 'A Twin Suns sample deck chosen at random.' }] })),
   ],
   speed: { penalties: {}, actions: { ans: 'Answer', play: 'Play a card', attack: 'Attack', ability: 'Use an ability', init: 'Take the initiative', pass: 'Pass', res: 'Resource a card', mull: 'Mulligan' }, maxTurns: 400, note: 'Every choice is one move.' },
-  setup: (st, rng) => { curSt = st; setup(st, rng); },
+  setup,
   toMove,
   legalActions,
   isLegal,
@@ -1257,13 +1226,11 @@ const rules = {
     return { winners: [w], ranking: [w, other(w)], title: `${st.seats[w].name} wins`, detail: g.wonBy ? `${st.seats[w].name} won at the start of the regroup phase (${g.wonBy})` : g.lost !== undefined ? `${st.seats[other(w)].name} lost at the start of the regroup phase (Final Showdown)` : `${st.seats[other(w)].name}'s base was destroyed in round ${g.round}` };
   },
 };
-export const secrets = (st, seat) => {
-  const g = st.g; if (!g || !g.p || !g.p[seat]) return null; enter(st);
-  const peek = (g.peek[seat] || []).filter(u => g.c[u]).map(u => nameOf(u));
+const seen = makeSecrets({ name: (st, u) => nameOf(u), extras: {
+  'You looked at': (st, seat) => (st.g.peek[seat] || []).filter(u => st.g.c[u]),
   // "You may look at the top card of your deck at any time" (Hondo Ohnaka: abilOf(u).seeTop)
-  const top = g.p[seat].deck[g.p[seat].deck.length - 1];
-  const seeTop = top !== undefined && units(seat).some(u => !abilLost(u) && abilOf(u).seeTop);
-  return { Hand: g.p[seat].hand.map(u => nameOf(u)), ...(peek.length ? { 'You looked at': peek } : {}), ...(seeTop ? { 'Top of your deck': [nameOf(top)] } : {}) };
-};
+  'Top of your deck': (st, seat) => (units(seat).some(u => !abilLost(u) && abilOf(u).seeTop) ? P(seat).deck.slice(-1) : []),
+} });
+export const secrets = (st, seat) => { enter(st); return seen(LCG, seat); };
 export { toMove as moverOf, legalActions as legalOf, isLegal as legalCheck, CARDS, enter };
 export default rules;

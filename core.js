@@ -3,11 +3,12 @@
  * defeat, triggers, and the way a decision stops the game and resumes it.
  *
  * ONE ACTION AT A TIME, REPLAYED WITH ITS ANSWERS. A move (a played card, an attack, an ability) runs as plain
- * imperative code. When that code needs a decision (a target, "you may…", an order) it calls ask(); if the player
- * has not answered yet it throws Need, the question is kept in g.ask, and the match waits. The player's answer is
- * appended to g.pend.ans, the state is put back to how it was when the move began (g.snap) and the whole move runs
- * again from the start, this time answering from the list, until it needs the next decision or finishes. Card
- * abilities therefore never keep state between questions, and the game stays plain JSON.
+ * imperative code. When that code needs a decision (a target, "you may…", an order) it asks (ask1, yn, num, …); if the
+ * player has not answered yet the question is kept in g.ask and the match waits. With the player's answer the state is
+ * put back to how it was when the move began and the whole move runs again from the start, this time with one more
+ * answer, until it needs the next decision or finishes. Card abilities therefore never keep state between questions,
+ * and the game stays plain JSON. That is ../common/cards/lcg/decide.js (runMove below; the transaction is g.pend);
+ * triggers run on its windows.js, lasting effects on effects.js.
  *
  * State (st = the table's match state): everything of the game is st.g (the table's own fields — seats, log, rng,
  * options — stay outside it).
@@ -21,20 +22,34 @@
  *   g.ph       per-phase facts the cards ask about (what was defeated, played, attacked, …)
  *   g.force    [p0, p1]: 1 while the Force is with that player (their Force token, Legends of the Force)
  *   g.cr       [p0, p1]: how many Credit tokens each player has (A Lawless Time)
- * Module state: S (the match state) and R (its rng) are set by enter(); every function here reads them.
+ * Module state: S (the match state) is set by enter(); every function here reads it. Random numbers come from S.rng.
  */
 import { CARDS } from './cards-data.js';
 import { orderTriggers } from '../common/lib/triggers.js?v=20261208';
+import { move, pick, rand } from '../common/cards/lcg/decide.js?v=20261227';
+import { windows } from '../common/cards/lcg/windows.js?v=20261227';
+import { addFx as addLasting, expireFx as expireLasting } from '../common/cards/lcg/effects.js?v=20261226';
 import { see } from '../common/lib/known.js?v=20261208';
 export { CARDS };
 
 /** Ability registry filled by cards.js: REG.abil[cardId] (see cards.js for the shape); REG.delayed[name](f) runs a delayed "at the start of the regroup phase" effect. */
 export const REG = { abil: {}, delayed: {} };
-let S = null, R = null, AI = 0;
-export const enter = (st, rng) => { S = st; R = rng || null; return st.g; };
+let S = null;
+export const enter = st => { S = st; return st.g; };
 export const G = () => S.g;
-export const rnd = () => R();
-export class Need { constructor(q) { this.q = q; } }
+export const rnd = () => rand(S);
+/**
+ * The match in the shape the LCG library (../common/cards/lcg/) reads. What it lists is what a move's snapshot holds: the
+ * game, the random numbers and the question; txn (the move under way) and log are the library's to handle. cs and P are
+ * other names for parts of g, so not listed.
+ */
+export const LCG = Object.defineProperties({
+  get g() { return S.g; }, set g(v) { S.g = v; },
+  get rng() { return S.rng; }, set rng(v) { S.rng = v; },
+  get ask() { return S.g.ask; }, set ask(v) { S.g.ask = v; },
+  get txn() { return S.g.pend; }, set txn(v) { S.g.pend = v; },
+  get log() { return S.log; },
+}, { cs: { get: () => S.g.c }, P: { get: () => S.g && S.g.p } });
 /** Thrown when a base has no HP left: the move stops and the game is over. */
 export class End { }
 /**
@@ -391,13 +406,23 @@ const byEnemy = u => { const a = actor(); return a.p !== undefined && a.p !== S.
 // ---------------------------------------------------------------------------------------------
 // Decisions
 // ---------------------------------------------------------------------------------------------
-/** Ask seat q.seat; returns the recorded answer, or stops the move until there is one. */
-export function askRaw(q) {
-  const ans = S.g.pend.ans;
-  if (AI < ans.length) return ans[AI++];
-  throw new Need(q);
+/** Ask seat one of q.opts [{ v, label, … }] (k: how the page shows it, 'pick' or 'yn'); returns its v, or stops the move until there is an answer. */
+function question(seat, q) {
+  const t = S.g.pend;
+  if (t && !t.snap) t.cur ??= 0;   // a list of answers with no move under way (the tests call an effect directly)
+  return pick(LCG, seat, { ...q, kind: 'option', cands: q.opts.map(o => o.v) });
 }
-export const resetAnswers = () => { AI = 0; LATER = []; };
+/** Make the move a: a new one, or the answer { t: 'ans', v } to g.ask. run(action) is the whole move, run again for each answer. Returns whether it has drawn a random number. */
+export function runMove(a, run) {
+  const g = S.g;
+  if (g.pend && g.pend.a) {   // a question asked before December 2026's change to decide.js: g.pend { a, ans } and g.snap (JSON)
+    const o = JSON.parse(g.snap);
+    g.pend = { snap: { keys: { g: { ...o.g, ask: null, pend: null }, rng: o.rng, ask: null }, logLen: o.log }, ans: [g.pend.a, ...g.pend.ans] };
+  }
+  const from = g.pend ? g.pend.snap.keys.rng : S.rng;   // when the move began
+  move(LCG, { v: a.t === 'ans' ? a.v : a }, (st, root) => { LATER = []; run(root); });
+  return S.rng !== from;
+}
 /**
  * "Can't be captured, damaged, or defeated by enemy card abilities" (Lurking TIE Phantom: abilOf(u).enemyProof): is the
  * ability resolving now (actor(), see as()) an enemy's? Combat damage and having no HP left are not abilities.
@@ -410,7 +435,7 @@ export function ask1(p, prompt, opts, o = {}) {
   if (!opts.length) return null;
   if (opts.length === 1 && !o.may) return opts[0].v;
   const all = o.may ? [...opts, { v: 'none', label: o.mayLabel || 'None' }] : opts;
-  const a = askRaw({ seat: p, k: 'pick', prompt, opts: all, hint: o.hint || 'any', src: o.src });
+  const a = question(p, { k: 'pick', prompt, opts: all, hint: o.hint || 'any', src: o.src });
   return a === 'none' ? null : a;
 }
 /** Choose a unit (or any card uid) from cands; returns the uid, or null. */
@@ -430,12 +455,12 @@ export function pickMany(p, prompt, cands, max, o = {}) {
   }
   return out;
 }
-export function yn(p, prompt, o = {}) { return askRaw({ seat: p, k: 'yn', prompt, opts: [{ v: 'y', label: o.yes || 'Yes' }, { v: 'n', label: o.no || 'No' }], src: o.src }) === 'y'; }
+export function yn(p, prompt, o = {}) { return question(p, { k: 'yn', prompt, opts: [{ v: 'y', label: o.yes || 'Yes' }, { v: 'n', label: o.no || 'No' }], src: o.src }) === 'y'; }
 export function choose(p, prompt, options, o = {}) { return ask1(p, prompt, options.map(([v, l]) => ({ v: `s${v}`, label: l })), o); }
 export function num(p, prompt, min, max, o = {}) {
   const opts = []; for (let k = min; k <= max; k++) opts.push({ v: `n${k}`, label: String(k) });
   if (opts.length === 1) return min;
-  return Number(askRaw({ seat: p, k: 'pick', prompt, opts, hint: 'num', src: o.src }).slice(1));
+  return Number(question(p, { k: 'pick', prompt, opts, hint: 'num', src: o.src }).slice(1));
 }
 /** A player (seat) among the two. */
 export function pickPlayer(p, prompt, o = {}) {
@@ -488,7 +513,7 @@ export function moveTo(u, zone, p) {
   c.z = zone;
   S.g.p[c.own][zone].push(u);
 }
-export const shuffleDeck = p => { const d = S.g.p[p].deck; for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } };
+export const shuffleDeck = p => { const d = S.g.p[p].deck; for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } };
 export function draw(p, n = 1) {
   const out = [];
   for (let k = 0; k < n; k++) {
@@ -600,8 +625,8 @@ export function addResource(p, u, o = {}) { moveTo(u, 'res', p); S.g.c[u].x = o.
 // ---------------------------------------------------------------------------------------------
 // Lasting effects
 // ---------------------------------------------------------------------------------------------
-export const addFx = f => { S.g.fx.push(f); };
-export function expireFx(until) { S.g.fx = S.g.fx.filter(f => !(f.until === until || (until === 'phase' && f.until === 'attack'))); }
+export const addFx = f => { addLasting(S.g, f); };
+export function expireFx(until) { for (const w of until === 'phase' ? ['phase', 'attack'] : [until]) expireLasting(S.g, w); }
 export const fxFor = (k, u) => S.g.fx.filter(f => f.k === k && f.u === u);
 
 // ---------------------------------------------------------------------------------------------
@@ -765,7 +790,7 @@ export function indirect(by, q, n, o = {}) {
     if (!us.length) v = 'base';
     else {
       const opts = [...us.map(u => ({ v: `c${u}`, u, label: `${nameOf(u)} (${remaining(u) - (put.get(u) || 0)} HP left)` })), { v: `b${q}`, label: q === chooser ? 'Your base' : `${S.seats[q].name}'s base`, base: q }];
-      const a = askRaw({ seat: chooser, k: 'pick', prompt: `Assign ${left} indirect damage${byAssigns ? ` dealt to ${S.seats[q].name}` : ''}: where does the next go?`, opts, hint: chooser === q ? 'sac' : 'foe' });
+      const a = question(chooser, { k: 'pick', prompt: `Assign ${left} indirect damage${byAssigns ? ` dealt to ${S.seats[q].name}` : ''}: where does the next go?`, opts, hint: chooser === q ? 'sac' : 'foe' });
       v = a[0] === 'b' ? 'base' : Number(a.slice(1));
     }
     const k = !us.length || left === 1 ? left : num(chooser, `How much of the ${left} goes there?`, 1, left);
@@ -1255,25 +1280,52 @@ export function holdTriggers(fn) {
   const was = HOLD; HOLD = [];
   try { fn(); return HOLD; } finally { HOLD = was; }
 }
+/** A card's `when` entry { ev, if?, may?, run } as a windows.js ability. */
+const TRIGGER = new WeakMap();
+const trigger = w => {
+  if (!TRIGGER.has(w)) TRIGGER.set(w, { on: w.ev, kind: 'forced', w, when: (st, ev, u) => !w.if || w.if({ me: u, p: ctrlOf(u), ev: ev.d }), run: (st, ev, u) => w.run({ me: u, p: ctrlOf(u), ev: ev.d }) });
+  return TRIGGER.get(w);
+};
 /**
- * The `when` triggers of every source for ev. When several trigger together the players choose the order
- * (CR 7.6.10, ../common/lib/triggers.js): the active player chooses whose resolve first if both players have
- * some, then each player picks which of theirs resolves next. Two triggers of the same ability on the same
- * card are never asked about between themselves.
+ * The trigger windows (../common/cards/lcg/windows.js). When several abilities trigger together the players choose the
+ * order (CR 7.6.10, ../common/lib/triggers.js): the active player chooses whose resolve first if both players have some,
+ * then each player picks which of theirs resolves next. Two triggers of the same ability on the same card are never
+ * asked about between themselves.
  */
+const WINDOWS = windows({
+  book: { cname: (st, u) => nameOf(u) },
+  cards: () => sources().filter(s => !(isUnit(s) && abilLost(s))),
+  abilities: (st, u) => (abilOf(u).when || []).map(trigger),
+  order(st, list) {
+    if (list.length === 1) return list;
+    const first = S.g.act ?? 0;
+    return orderTriggers(list, {
+      n: S.g.p.length, first, chooser: first, names: S.seats.map(x => x.name),
+      pick: (seat, q) => question(seat, { k: 'pick', prompt: q.prompt, opts: q.opts.map(o => ({ v: o.v, label: o.label })), hint: 'order' }),
+    }).map(x => list[x.i]);
+  },
+  perform(st, t, ev, run) {
+    if (isOut(t.seat)) return;   // an eliminated player's triggers still waiting are ignored (CR 11.3.1)
+    if (t.w) {
+      const p = ctrlOf(t.u);
+      if (t.w.may && !yn(p, `${nameOf(t.u)}: ${t.w.may}?`, { src: t.u })) return;
+      as(t.u, p, run);
+    } else as(t.src, t.seat, run);
+    if (ev.sweep) sweep();
+  },
+});
 /**
  * One trigger window (CR 7.6.9–10, as Forceteki's TriggerWindowBase): every ability that triggers on this event — the
- * unit's own (When Played, On Attack, When Attacked, Ambush: `own`, from selfItems) and other cards' reactions — is put
- * together; the active player chooses whose resolve first and each player orders their own (common/lib/triggers.js).
- * own: [{ seat, key, label, run }], listed first so the bots keep the printed order.
+ * unit's own (When Played, On Attack, When Attacked, Ambush: `own`, from selfItems) and other cards' `when` reactions — is
+ * put together and resolved in the order chosen. own: [{ seat, key, label, run }], listed first so the bots keep the
+ * printed order; with some, defeats are checked for after each.
  */
 export function emit(ev, d, own = []) {
-  const list = own.slice();
-  if (!(S.g.emitting > 6)) for (const s of sources()) {
-    if (abilLost(s) && isUnit(s)) continue;
-    const ws = abilOf(s).when;
-    if (!ws) continue;
-    ws.forEach((w, wi) => { if (w.ev === ev && (!w.if || w.if({ me: s, p: ctrlOf(s), ev: d }))) list.push({ s, w, d, seat: ctrlOf(s), key: `${s}:${wi}`, label: w.may ? `${nameOf(s)}: ${w.may}` : nameOf(s) }); });
+  const list = own.slice(), e = { type: ev, d, sweep: own.length > 0 };
+  // each trigger keeps its own event: a held one resolves in a later event's window
+  if (!(S.g.emitting > 6)) for (const t of WINDOWS.eligible(LCG, e, 'reaction', { forced: true })) {
+    const w = t.ab.w;
+    list.push({ ...t, w, label: w.may ? `${t.label}: ${w.may}` : t.label, run: () => t.ab.run(LCG, e, t.u) });
   }
   // delayed effects: { k: 'delayed', ev, p, name } lasting effects run DELAYED[name] once, on the next such event
   for (const f of S.g.fx) {
@@ -1282,30 +1334,10 @@ export function emit(ev, d, own = []) {
   }
   if (!list.length) return;
   if (HOLD) { HOLD.push(...list); return; }
-  emitItems(list, d, own.length > 0);
-}
-/** Resolve trigger-window items (emit's, and held ones added to a later window); sweep: check for defeats after each. */
-export function emitItems(list, d, sweepEach = true) {
-  const own = sweepEach ? [1] : [];
   // Ambush is a triggered ability like the rest, but list it last so that the bots' default keeps it after the others
   list.sort((a, b) => (a.last ? 1 : 0) - (b.last ? 1 : 0));
-  const first = S.g.act ?? 0;
-  const ordered = list.length === 1 ? list : orderTriggers(list, {
-    n: S.g.p.length, first, chooser: first, names: S.seats.map(x => x.name),
-    pick: (seat, q) => askRaw({ seat, k: 'pick', prompt: q.prompt, opts: q.opts.map(o => ({ v: o.v, label: o.label })), hint: 'order' }),
-  });
   S.g.emitting = (S.g.emitting || 0) + 1;
-  try {
-    for (const it of ordered) {
-      if (isOut(it.seat)) continue;   // an eliminated player's triggers still waiting are ignored (CR 11.3.1)
-      if (it.run) { as(it.src, it.seat, it.run); if (own.length) sweep(); continue; }
-      const { s, w } = it;
-      const p = ctrlOf(s);
-      if (w.may && !yn(p, `${nameOf(s)}: ${w.may}?`, { src: s })) continue;
-      as(s, p, () => w.run({ me: s, p, ev: it.d || d }));
-      if (own.length) sweep();
-    }
-  } finally { S.g.emitting--; }
+  try { WINDOWS.settle(LCG, e, list.map(it => ({ ...it, ab: { run: it.run } }))); } finally { S.g.emitting--; }
 }
 const SUPPORT_KEYS = ['attack', 'combat', 'completes', 'defeats'];
 const SELF_NAMES = { played: 'When Played', attack: 'On Attack', defend: 'When Attacked', combat: 'When it deals combat damage', completes: 'When it completes an attack', defeats: 'When it attacks and defeats a unit' };
