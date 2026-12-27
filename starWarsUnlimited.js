@@ -14,6 +14,7 @@ import { GUESSES, deckProblems, decodeDeck, encodeDeck, parseSwuDb } from './dat
 import { REAL_ART } from './art-list.js';
 import { cardNames, createPlayback } from '../common/cards/playback.js?v=20261208';
 import { knownAt } from '../common/lib/known.js?v=20261208';
+import { savedDecks } from '../common/cards/lcg/saved-decks.js?v=20261227';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ASPECT = { Vigilance: ['#3f7fd0', 'V'], Command: ['#3d9a4e', 'C'], Aggression: ['#c8413a', 'A'], Cunning: ['#d8b43a', 'Cu'], Heroism: ['#e8e4d8', 'H'], Villainy: ['#2a2a2a', 'Vi'] };
@@ -383,10 +384,9 @@ function status(st, ctx) {
 }
 const PHASES = { setup: 'Setup', action: 'Action phase', regroup: 'Regroup phase', over: 'Game over' };
 
-// ---------- saved decks: SWU-DB JSON import ----------
-const DECKS_KEY = 'gmc14.starWarsUnlimited.decks', MAX_SAVED = 12;
-export function loadDecks() { try { const a = JSON.parse(localStorage.getItem(DECKS_KEY) || '[]'); return Array.isArray(a) ? a.filter(v => decodeDeck(v)).slice(0, MAX_SAVED) : []; } catch { return []; } }
-function storeDecks(list) { try { localStorage.setItem(DECKS_KEY, JSON.stringify(list.slice(0, MAX_SAVED))); return true; } catch { return false; } }
+// ---------- saved decks: SWU-DB JSON import (on the account: common/cards/lcg/saved-decks.js) ----------
+const decks = savedDecks('starWarsUnlimited', { valid: v => !!decodeDeck(v), max: 12 });
+export const loadDecks = () => decks.list();
 /** Saved decks that can be played become lobby tiles for each seat, before "random": Premier decks on the deck rows, Twin Suns decks (two leaders) on the ts rows. */
 export function addSavedDecks(game = rules) {
   const saved = loadDecks();
@@ -410,7 +410,7 @@ function importBox() {
   if (!box) return;
   const ta = box.querySelector('textarea'), out = box.querySelector('.sw-import-out'), list = box.querySelector('.sw-saved');
   const show = () => { list.innerHTML = loadDecks().map((v, i) => { const d = decodeDeck(v); return `<li>${esc(d.name)} — ${esc(CARDS[d.leader] ? CARDS[d.leader].n : d.leader)} <button type="button" data-del="${i}">Remove</button></li>`; }).join(''); };
-  list.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; const l = loadDecks(); l.splice(+b.dataset.del, 1); storeDecks(l); show(); });
+  list.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; decks.remove(loadDecks()[+b.dataset.del]); show(); });
   box.querySelector('button.sw-import-go').addEventListener('click', async () => {
     // every other printing (promos, Hyperspace, Showcase) is 140 KB, so it loads only when a deck is imported
     let printings = {};
@@ -422,8 +422,7 @@ function importBox() {
     const probs = deckProblems(d, ts ? { format: 'twinSuns' } : {});
     if (probs.length) { out.innerHTML = `Not playable here yet${ts ? ' as a Twin Suns deck' : ''}:<ul>${probs.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`; return; }
     const v = encodeDeck(d);
-    const l = loadDecks().filter(x => x !== v); l.unshift(v);
-    out.textContent = storeDecks(l) ? `Saved "${d.name}": reload the page and it is a deck tile for each seat in the lobby${ts ? ' (Twin Suns, three or four players)' : ''}.` : 'This browser would not save it (storage is full or blocked).';
+    out.textContent = decks.add(v) ? `Saved "${d.name}": reload the page and it is a deck tile for each seat in the lobby${ts ? ' (Twin Suns, three or four players)' : ''}. Signed in, it is on your account on every device.` : 'This browser would not save it (storage is full or blocked).';
     ta.value = ''; show();
   });
   show();
