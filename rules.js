@@ -17,7 +17,7 @@ import {
   players, opponents, clockwise, isOut, zeros, leaderCards, leadersHome, putOnBottom, eliminate,
   supportAbil, advAttackEnds, defeatUpgrade, idOf, zoneOf, ownerOf, setDown, shift, hang, capturedBy, rescue, fxOn, fxFor, fxAll, hasFx, dropFx,
 } from './core.js';
-import * as S from '../common/cards/lcg/state.js?v=20261228';
+import * as S from '../common/cards/lcg/state.js?v=20261228b';
 import { answers, isLegalAnswer } from '../common/cards/lcg/decide.js?v=20261227';
 import { makeSecrets } from '../common/cards/lcg/secrets.js?v=20261226';
 import { refresh } from '../common/lib/known.js?v=20261208';

@@ -36,7 +36,7 @@ import { move, pick, rand } from '../common/cards/lcg/decide.js?v=20261227';
 import { windows } from '../common/cards/lcg/windows.js?v=20261227';
 import * as FX from '../common/cards/lcg/effects.js?v=20261228b';
 import { cardValues, addKw } from '../common/cards/lcg/values.js?v=20261228';
-import * as S from '../common/cards/lcg/state.js?v=20261228';
+import * as S from '../common/cards/lcg/state.js?v=20261228b';
 import { see } from '../common/lib/known.js?v=20261208';
 export { CARDS };
 
@@ -527,7 +527,7 @@ export function moveTo(st, u, zone, p, rec) {
   if (g.cs[u]) S.leavePlay(g, u, null, { attDest: 'disc' }); else S.take(g, u);
   if (arena) enteredPlay(st, u, p ?? own);
   if (arena || zone === 'res') setDown(st, u, p ?? own, zone, rec);
-  else if (zone === 'deckBottom') g.P[own].deck.unshift(u);
+  else if (zone === 'deckBottom') S.toDeck(g, u);
   else if (zone !== 'out') g.P[own][zone].push(u);
 }
 export const shuffleDeck = (st, p) => { const d = st.g.P[p].deck; for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(rnd(st) * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } };
