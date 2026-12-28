@@ -8,7 +8,7 @@ import { newMatch, apply, check } from '../common/board/engine.js';
 import { renderEveryPosition } from '../common/cards/lcg/tools/render-test.mjs';
 import { config, addSavedDecks } from './starWarsUnlimited.js';
 import { encodeDeck, STARTERS, SAMPLE_KEYS, deckFor } from './data.js';
-import { enter, nameOf } from './test-st.js';
+import { enter, nameOf, idOf } from './test-st.js';
 import { see } from '../common/lib/known.js?v=20261208';
 
 let failed = 0, positions = 0, taps = 0;
@@ -47,8 +47,8 @@ const drawn = renderEveryPosition({
     if (!html.includes('sw-side')) fail(`no board drawn (ply ${s.ply})`);
     enter(s);
     // a seat sees its own hand by name, never the others'
-    if (seat >= 0 && s.g.p.some((z, q) => q !== seat && !(s.g.out && s.g.out[q]) && z.hand.length) && !html.includes('sw-hand sw-hidden')) fail('the opponent\'s hand shows');
-    if (seat >= 0 && n > 2) for (let q = 0; q < n; q++) if (q !== seat && !(s.g.out && s.g.out[q]) && !html.includes(`data-seat="${q}"`)) fail(`seat ${q} is not drawn for seat ${seat}`);
+    if (seat >= 0 && s.g.P.some((z, q) => q !== seat && !s.g.P[q].elim && z.hand.length) && !html.includes('sw-hand sw-hidden')) fail('the opponent\'s hand shows');
+    if (seat >= 0 && n > 2) for (let q = 0; q < n; q++) if (q !== seat && !s.g.P[q].elim && !html.includes(`data-seat="${q}"`)) fail(`seat ${q} is not drawn for seat ${seat}`);
     if (s.g.ts && s.g.phase === 'action' && !html.includes('sw-counters')) fail('the Twin Suns counters are not shown');
     // every lit card sends a legal action (or chooses a card first, which lights legal ones)
     const lit = [...html.matchAll(/data-a="(\d+)"/g)].length;
@@ -68,15 +68,15 @@ positions += drawn.positions;
   const s = newMatch(game, { seats: [{ name: 'A' }, { name: 'B' }], seed: 9, options: { deck0: 'luke', deck1: 'vader' } });
   apply(game, s, { t: 'ans', seat: s.g.ask.seat, v: 'sme' });
   enter(s);
-  const u = s.g.p[1].hand[0], name = nameOf(u);
+  const u = s.g.P[1].hand[0], name = nameOf(u);
   see(s.g, 0, u, 'hand:1');
   const draw = seat => { const el = { innerHTML: '', onclick: null, contains: () => true }; config.render(s, { el, seat, canAct: false, legal: [], send: () => {}, redraw: () => {}, name: x => `B${x}`, color: () => '#888', flash: () => {} }); return el.innerHTML; };
   const handRow = html => { const a = html.indexOf('sw-hand sw-hidden'); return a < 0 ? '' : html.slice(a, html.indexOf('sw-row sw-command', a)); };
-  const shown = seat => handRow(draw(seat)).includes(`data-card="${s.g.c[u].id}"`);
+  const shown = seat => handRow(draw(seat)).includes(`data-card="${idOf(u)}"`);
   if (!shown(0)) fail('a peeked card does not show in the opponent\'s hand');
   else if (shown(-1)) fail('a spectator sees a card only seat 0 peeked at');
   else console.log(`✓ a card seen in the opponent's hand (${name}) shows face up to the seat that saw it, until it leaves`);
-  s.g.p[1].hand.shift(); s.g.p[1].disc.push(u); s.g.c[u].z = 'disc';
+  s.g.P[1].hand.shift(); s.g.P[1].disc.push(u);
   if (shown(0)) fail('a peeked card that left the hand still shows there');
 }
 // Hand secrets: each seat's secret panel lists its own hand only
@@ -85,7 +85,7 @@ positions += drawn.positions;
   const s = newMatch(game, { seats: [{ name: 'A' }, { name: 'B' }], seed: 9, options: { deck0: 'luke', deck1: 'vader' } });
   apply(game, s, { t: 'ans', seat: s.g.ask.seat, v: 'sme' });
   enter(s);
-  const mine = secrets(s, 0).Hand, theirs = s.g.p[1].hand.map(nameOf);
+  const mine = secrets(s, 0).Hand, theirs = s.g.P[1].hand.map(nameOf);
   if (mine.length !== 6 || JSON.stringify(mine) === JSON.stringify(theirs) && theirs.length) fail('secrets: a seat sees its own hand');
 }
 console.log(`${failed ? '✗' : '✓'} ${positions} positions drawn for every seat and a spectator (${multi} games of 3 or 4 players), ${taps} lit-card taps checked, ${SAMPLE_KEYS.length} decks`);

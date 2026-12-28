@@ -9,7 +9,7 @@
  * (a target, "you may…") lights the cards that answer it, or gives buttons. Every card explains itself on hover or tap.
  */
 import rules, { legalCheck, secrets, newPh, listAbilities } from './rules.js';
-import { card, data, power, maxHp, kwOf, baseLeft, baseHp, readyRes, isUnit, nameOf, CARDS, bountiesOf, capturedBy } from './core.js';
+import { card, data, power, maxHp, kwOf, baseLeft, baseHp, readyRes, isUnit, nameOf, CARDS, bountiesOf, capturedBy, idOf, zoneOf, ownerOf, ctrlOf, isOut } from './core.js';
 import { GUESSES, deckProblems, decodeDeck, encodeDeck, parseSwuDb } from './data.js';
 import { REAL_ART } from './art-list.js';
 import { cardNames, createPlayback } from '../common/cards/playback.js?v=20261208';
@@ -85,14 +85,14 @@ function cardInfo(st, id, u = -1) {
   if (d.text) h += `<br>${esc(d.text)}`;
   if (d.epic) h += `<br><b>Epic action:</b> ${esc(d.epic)}`;
   if (d.back) h += `<br><b>${d.t === 'leader' && !d.epic ? 'Other side' : 'Deployed as a unit'}:</b> ${esc(d.back)}`;
-  if (u >= 0 && card(st, u) && card(st, u).flip) h += `<hr>Flipped: ${esc(nameOf(st, u))} is face up (the other side's text above).`;
-  if (u >= 0 && card(st, u) && card(st, u).orig) h += `<hr>A Clone: a copy of this unit, with the Clone trait, not unique.`;
-  if (u >= 0 && card(st, u) && isUnit(st, u)) {
+  if (u >= 0 && card(st, u).flip) h += `<hr>Flipped: ${esc(nameOf(st, u))} is face up (the other side's text above).`;
+  if (u >= 0 && card(st, u).copy) h += `<hr>A Clone: a copy of this unit, with the Clone trait, not unique.`;
+  if (u >= 0 && isUnit(st, u)) {
     const c = card(st, u), kw = kwOf(st, u);
     h += `<hr>Now: ⚔ ${power(st, u)} · ♥ ${maxHp(st, u) - c.d} of ${maxHp(st, u)}${c.sh ? ` · 🛡 ${c.sh}` : ''}${c.ex ? ` · ✦ ${c.ex} Experience` : ''}${c.adv ? ` · ▲ ${c.adv} Advantage` : ''}${c.wk ? ` · ▼ ${c.wk} Weakness` : ''}${c.x ? ' · exhausted' : ' · ready'}`;
     const ks = Object.entries(kw).filter(([k]) => KW_HELP[k]).map(([k, v]) => KW_HELP[k].replace(' N', typeof v === 'number' ? ` ${v}` : ''));
     if (ks.length) h += `<br>${ks.map(esc).join('<br>')}`;
-    if (c.ups.length) h += `<br>Upgrades: ${c.ups.map(x => esc(nameOf(st, x))).join(', ')}`;
+    if (c.att.length) h += `<br>Upgrades: ${c.att.map(x => esc(nameOf(st, x))).join(', ')}`;
     const bs = bountiesOf(st, u);
     if (bs.length) h += `<br>${bs.map(b => `Bounty: ${esc(b.label)}`).join('<br>')} (when it is defeated or captured, its opponent may collect it)`;
     const cap = capturedBy(st, u);
@@ -103,7 +103,7 @@ function cardInfo(st, id, u = -1) {
 const artUrl = id => (REAL_ART.has(id) ? `art/${id}.webp` : '');
 /** One card: o = { u, id, cls, attrs, small }. */
 function cardHtml(st, o) {
-  const id = o.id || card(st, o.u).id, d = CARDS[id];
+  const id = o.id || idOf(st, o.u), d = CARDS[id];
   const u = o.u ?? -1, c = u >= 0 ? card(st, u) : null;
   const inPlay = c && isUnit(st, u);
   const art = artUrl(id);
@@ -111,7 +111,7 @@ function cardHtml(st, o) {
   const stats = inPlay ? `<span class="sw-pw">${power(st, u)}</span><span class="sw-hp">${maxHp(st, u) - c.d}</span>` : d.t === 'unit' || (d.t === 'leader' && c && c.dep) ? `<span class="sw-pw">${d.p}</span><span class="sw-hp">${d.hp}</span>` : d.t === 'base' ? `<span class="sw-hp">${c ? d.hp - c.d : d.hp}</span>` : d.t === 'upgrade' && (d.p || d.hp) ? `<span class="sw-pw">+${d.p || 0}</span><span class="sw-hp">+${d.hp || 0}</span>` : '';
   const toks = c && inPlay ? `${c.sh ? `<span class="sw-tok sw-sh" title="Shield tokens">🛡${c.sh > 1 ? c.sh : ''}</span>` : ''}${c.ex ? `<span class="sw-tok sw-xp" title="Experience tokens">✦${c.ex}</span>` : ''}${c.adv ? `<span class="sw-tok sw-xp sw-adv" title="Advantage tokens (+1/+0 each, defeated when its attack or defense ends)">▲${c.adv}</span>` : ''}${c.wk ? `<span class="sw-tok sw-xp sw-wk" title="Weakness tokens (-1/-1 each)">▼${c.wk}</span>` : ''}${c.d ? `<span class="sw-tok sw-dmg" title="Damage">${c.d}</span>` : ''}` : '';
   const capt = c && inPlay ? capturedBy(st, u) : [];
-  const ups = (c && c.ups && c.ups.length) || capt.length ? `<div class="sw-ups">${c.ups.map(x => `<span class="sw-up" ${helpData(cardInfo(st, card(st, x).id))}>${esc(nameOf(st, x))}</span>`).join('')}${capt.map(x => `<span class="sw-up sw-cap" ${helpData(`Captured, guarded by ${esc(nameOf(st, u))}: rescued when it leaves play.<hr>${cardInfo(st, card(st, x).id)}`)}>⛓ ${esc(nameOf(st, x))}</span>`).join('')}</div>` : '';
+  const ups = (c && c.att && c.att.length) || capt.length ? `<div class="sw-ups">${c.att.map(x => `<span class="sw-up" ${helpData(cardInfo(st, idOf(st, x)))}>${esc(nameOf(st, x))}</span>`).join('')}${capt.map(x => `<span class="sw-up sw-cap" ${helpData(`Captured, guarded by ${esc(nameOf(st, u))}: rescued when it leaves play.<hr>${cardInfo(st, idOf(st, x))}`)}>⛓ ${esc(nameOf(st, x))}</span>`).join('')}</div>` : '';
   const cost = d.t !== 'base' && d.t !== 'leader' && d.cost !== undefined ? `<span class="sw-cost">${d.cost}</span>` : '';
   const kw = inPlay ? Object.keys(kwOf(st, u)).filter(k => KW_HELP[k]).map(k => k[0].toUpperCase() + k.slice(1, 4)).join(' ') : '';
   return `<div class="sw-card sw-t-${d.t}${wide ? ' sw-wide' : ''}${c && c.x ? ' sw-ex' : ''} ${o.cls || ''}" ${o.attrs || ''} data-card="${esc(id)}" ${helpData(cardInfo(st, id, u))}>`
@@ -212,7 +212,7 @@ function litMap(st, ctx) {
     sel = -1; lit.clear();
   }
   for (const a of legal) {
-    if (a.t === 'play' && a.alt === undefined && !a.smug && card(st, a.card).z === 'hand') {
+    if (a.t === 'play' && a.alt === undefined && !a.smug && zoneOf(st, a.card) === 'hand') {
       const pilot = data(st, a.card).t === 'unit' && legal.some(x => x.t === 'play' && x.card === a.card && x.pilot);   // Piloting: as a unit, or a Pilot on a Vehicle
       if (a.to !== undefined || pilot) lit.set(a.card, { cls: 'sw-can', tip: pilot ? `Play ${nameOf(st, a.card)}: as a unit (button) or as a Pilot (then choose the Vehicle)` : `Play ${nameOf(st, a.card)}: then choose the unit it attaches to`, fn: () => { sel = a.card; ctx.redraw(); } });
       else lit.set(a.card, { cls: 'sw-can', tip: `Play ${nameOf(st, a.card)}`, fn: send(a) });
@@ -232,10 +232,10 @@ function oppHand(st, g, ctx, p, z, lit) {
   return `<div class="sw-row sw-hand sw-hidden">${seen.map(u => zoneCard(st, u, lit)).join('')}${backs}</div>`;
 }
 function side(st, ctx, p, lit, me) {
-  const g = st.g, z = g.p[p];
+  const g = st.g, z = g.P[p];
   const name = esc(ctx.name(p));
   const base = z.base, bl = lit.get(`b${p}`);
-  if (g.out && g.out[p]) return `<section class="sw-side sw-opp sw-out" data-seat="${p}" style="--seat:${ctx.color(p)}"><div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} <span class="sw-chip" ${helpData('This player\'s base was destroyed: they are out of the game, and their cards left play.')}>eliminated</span></div></div></section>`;
+  if (isOut(st, p)) return `<section class="sw-side sw-opp sw-out" data-seat="${p}" style="--seat:${ctx.color(p)}"><div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} <span class="sw-chip" ${helpData('This player\'s base was destroyed: they are out of the game, and their cards left play.')}>eliminated</span></div></div></section>`;
   const init = g.init === p ? `<span class="sw-init" ${helpData('The initiative counter: this player acts first in the action phase and chooses first in the regroup phase. Taking it is an action: you then pass for the rest of the phase.')}>◆ Initiative</span>` : '';
   // Twin Suns (CR 12.5): who took the blast and plan counters this round
   const blast = g.ts && g.blast === p ? `<span class="sw-init sw-ctr" ${helpData(COUNTER_HELP.blast)}>✸ Blast</span>` : '';
@@ -246,10 +246,10 @@ function side(st, ctx, p, lit, me) {
   const cr = g.cr && g.cr[p] ? `<span class="sw-chip sw-credit" ${helpData('Credit tokens: while paying resources, this player may defeat one to pay 1 less.')}>¢ ${g.cr[p]} Credit${g.cr[p] === 1 ? '' : 's'}</span>` : '';
   const counts = `<span class="sw-chip" ${helpData('Cards in hand')}>✋ ${z.hand.length}</span><span class="sw-chip" ${helpData('Cards left in the deck: drawing from an empty deck deals 3 damage to your base instead.')}>🂠 ${z.deck.length}</span><span class="sw-chip" ${helpData(`Discard pile: ${z.disc.map(u => esc(nameOf(st, u))).join(', ') || 'empty'}`)}>🗑 ${z.disc.length}</span>`;
   // one leader, or two in Twin Suns (CR 12.3): each in the base zone, or a note that it is deployed
-  const leadOf = (home, ldr) => (home !== undefined ? zoneCard(st, home, lit) : `<div class="sw-card sw-wide sw-gone" ${helpData(cardInfo(st, card(st, ldr).id, ldr))}><div class="sw-name">${esc(nameOf(st, ldr))}</div><div class="sw-muted">deployed</div></div>`);
+  const leadOf = (home, ldr) => (home !== undefined ? zoneCard(st, home, lit) : `<div class="sw-card sw-wide sw-gone" ${helpData(cardInfo(st, idOf(st, ldr), ldr))}><div class="sw-name">${esc(nameOf(st, ldr))}</div><div class="sw-muted">deployed</div></div>`);
   const lead = leadOf(z.lead, z.ldr) + (z.ldr2 !== undefined ? leadOf(z.lead2, z.ldr2) : '');
   const baseCard = cardHtml(st, { u: base, cls: `sw-base ${bl ? bl.cls : ''}`, attrs: bl ? `${on(bl.fn)} data-tip="${esc(bl.tip)}"` : '' });
-  const row = `<div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} ${init} ${blast} ${plan} ${force} ${passed}<div class="sw-chips">${res}${cr}${counts}</div><div class="sw-baseleft" ${helpData(g.p.length > 2 ? 'The base\'s HP left: at 0 its player is eliminated, and the game ends with that phase.' : 'The base\'s HP left: at 0 its player loses.')}>♥ ${baseLeft(st, p)} / ${baseHp(st, p)}</div></div>${lead}${baseCard}</div>`;
+  const row = `<div class="sw-row sw-command"><div class="sw-who" style="--seat:${ctx.color(p)}">${name} ${init} ${blast} ${plan} ${force} ${passed}<div class="sw-chips">${res}${cr}${counts}</div><div class="sw-baseleft" ${helpData(g.P.length > 2 ? 'The base\'s HP left: at 0 its player is eliminated, and the game ends with that phase.' : 'The base\'s HP left: at 0 its player loses.')}>♥ ${baseLeft(st, p)} / ${baseHp(st, p)}</div></div>${lead}${baseCard}</div>`;
   const arena = k => `<div class="sw-arena sw-${k}"><div class="sw-arena-label">${k === 'space' ? 'Space' : 'Ground'}</div>${z[k].map(u => zoneCard(st, u, lit)).join('') || '<div class="sw-empty"></div>'}</div>`;
   const arenas = `<div class="sw-row sw-arenas">${arena('space')}${arena('ground')}</div>`;
   const hand = me ? `<div class="sw-row sw-hand">${z.hand.map(u => zoneCard(st, u, lit)).join('') || '<span class="sw-muted">No cards in hand</span>'}</div>`
@@ -261,10 +261,10 @@ function offBoard(st, ctx, lit) {
   const q = st.g.ask;
   if (!q || !ctx.canAct || q.seat !== ctx.seat) return '';
   const g = st.g;
-  const onBoard = u => { const c = g.c[u]; return c && (isUnit(st, u) || (c.z === 'hand' && c.own === ctx.seat) || c.z === 'lead' || c.z === 'base'); };
+  const onBoard = u => isUnit(st, u) || ['lead', 'base'].includes(zoneOf(st, u)) || g.P[ctx.seat].hand.includes(u);
   const cs = q.opts.map(o => /^c(\d+)$/.exec(o.v)).filter(Boolean).map(m => Number(m[1])).filter(u => !onBoard(u));
   if (!cs.length) return '';
-  return `<div class="sw-row sw-picks">${cs.map(u => cardHtml(st, { u: -1, id: g.c[u].id, cls: 'sw-can', attrs: `${on(lit.get(u).fn)} data-tip="${esc(lit.get(u).tip)}"` })).join('')}</div>`;
+  return `<div class="sw-row sw-picks">${cs.map(u => cardHtml(st, { u: -1, id: idOf(st, u), cls: 'sw-can', attrs: `${on(lit.get(u).fn)} data-tip="${esc(lit.get(u).tip)}"` })).join('')}</div>`;
 }
 function lastHtml(st) {
   // What happened since the last time you could act: the latest lines of the log, on the table
@@ -275,7 +275,7 @@ function lastHtml(st) {
 function render(st, ctx) {
   acts = [];
   const g = st.g;
-  if (!g || !g.p) { ctx.el.innerHTML = '<div class="sw"></div>'; return; }
+  if (!g || !g.P) { ctx.el.innerHTML = '<div class="sw"></div>'; return; }
   lastCtx = ctx;
   playback.feed(st, ctx, () => ctx.redraw());
   const me = ctx.seat >= 0 ? ctx.seat : 0;
@@ -285,12 +285,12 @@ function render(st, ctx) {
   const mine = q && ctx.canAct && q.seat === ctx.seat && !playback.playing();
   // the other players, clockwise from you (the next player nearest your side), then the middle, then you
   const others = [];
-  for (let k = g.p.length - 1; k >= 1; k--) others.push((me + k) % g.p.length);
+  for (let k = g.P.length - 1; k >= 1; k--) others.push((me + k) % g.P.length);
   let h = others.map(p => side(st, ctx, p, lit, false)).join('');
   h += `<div class="sw-mid">${countersHtml(g)}${lastHtml(st)}</div>`;
   h += side(st, ctx, me, lit, ctx.seat >= 0);
   if (mine) h += `<div class="sw-prompt">${esc(q.prompt || 'Your decision')}</div>${offBoard(st, ctx, lit)}`;
-  else if (ctx.canAct && g.step === 'act' && !playback.playing()) h += `<div class="sw-prompt">${sel >= 0 ? (data(st, sel).t === 'upgrade' ? `Choose the unit ${esc(nameOf(st, sel))} attaches to` : g.c[sel].z === 'hand' ? `Choose the Vehicle ${esc(nameOf(st, sel))} pilots, or play it as a unit` : `Choose what ${esc(nameOf(st, sel))} attacks`) : 'Your action: play a lit card, attack with a lit unit, or use a button'}</div>`;
+  else if (ctx.canAct && g.step === 'act' && !playback.playing()) h += `<div class="sw-prompt">${sel >= 0 ? (data(st, sel).t === 'upgrade' ? `Choose the unit ${esc(nameOf(st, sel))} attaches to` : zoneOf(st, sel) === 'hand' ? `Choose the Vehicle ${esc(nameOf(st, sel))} pilots, or play it as a unit` : `Choose what ${esc(nameOf(st, sel))} attacks`) : 'Your action: play a lit card, attack with a lit unit, or use a button'}</div>`;
   ctx.el.innerHTML = `<div class="sw">${h}</div>`;
   ctx.el.onclick = e => {
     const el = e.target.closest('[data-a]');
@@ -325,7 +325,7 @@ function controls(st, ctx) {
   }
   for (const a of legal.filter(x => x.t === 'play' && x.alt !== undefined)) out.push({ label: `Play ${nameOf(st, a.card)} by discarding ${nameOf(st, a.alt)}`, action: a });
   // Smuggle (a resource played for its smuggle cost) and cards played from the discard pile: buttons, one per host for an upgrade
-  for (const a of legal.filter(x => x.t === 'play' && (x.smug || card(st, x.card).z !== 'hand'))) out.push({ label: `${a.smug ? 'Smuggle' : card(st, a.card).own === a.seat ? 'Play from your discard pile:' : 'Play from their discard pile:'} ${nameOf(st, a.card)}${a.to !== undefined ? ` onto ${nameOf(st, a.to)}` : ''}${a.smug > 1 ? ' (its gained Smuggle)' : ''}`, action: a, cls: 'sw-btn-act' });
+  for (const a of legal.filter(x => x.t === 'play' && (x.smug || zoneOf(st, x.card) !== 'hand'))) out.push({ label: `${a.smug ? 'Smuggle' : ownerOf(st, a.card) === a.seat ? 'Play from your discard pile:' : 'Play from their discard pile:'} ${nameOf(st, a.card)}${a.to !== undefined ? ` onto ${nameOf(st, a.to)}` : ''}${a.smug > 1 ? ' (its gained Smuggle)' : ''}`, action: a, cls: 'sw-btn-act' });
   const abil = legal.filter(a => a.t === 'ability');
   if (abil.length) {
     const named = listAbilities(st, ctx.seat);
@@ -371,7 +371,7 @@ function panel() {
 <li><b>Twin Suns</b> (the Format option): each deck has <b>two leaders</b> (not Heroism and Villainy together; both give their aspects; each deploys on its own) and 80 different cards. Instead of taking the initiative, take one of three <b>counters</b>, once a round: the <b>initiative</b>, the <b>blast</b> (1 damage to each opponent's base) or the <b>plan</b> (draw 1, then put 1 card from your hand on the bottom of your deck). After taking one you pass for the rest of the phase, and you may pass only when no counter is left. Blast and plan go back to the middle at the start of each regroup phase. Eliminating a player heals 5 damage from your base.</li></ul>
 <h3>Keywords</h3><ul class="sw-rules">${Object.values(KW_HELP).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`);
 }
-const seatInfo = (st, p) => { const g = st.g; if (!g || !g.p || !g.p[p]) return ''; if (g.out && g.out[p]) return 'eliminated'; return `♥ <b>${baseLeft(st, p)}</b> · ⬢ ${readyRes(st, p).length}/${g.p[p].res.length}${g.cr && g.cr[p] ? ` · ¢ ${g.cr[p]}` : ''} · ✋ ${g.p[p].hand.length}${g.init === p ? ' · ◆' : ''}${g.ts && g.blast === p ? ' · ✸' : ''}${g.ts && g.plan === p ? ' · ✎' : ''}`; };
+const seatInfo = (st, p) => { const g = st.g; if (!g || !g.P || !g.P[p]) return ''; if (isOut(st, p)) return 'eliminated'; return `♥ <b>${baseLeft(st, p)}</b> · ⬢ ${readyRes(st, p).length}/${g.P[p].res.length}${g.cr && g.cr[p] ? ` · ¢ ${g.cr[p]}` : ''} · ✋ ${g.P[p].hand.length}${g.init === p ? ' · ◆' : ''}${g.ts && g.blast === p ? ' · ✸' : ''}${g.ts && g.plan === p ? ' · ✎' : ''}`; };
 function status(st, ctx) {
   const g = st.g;
   if (!g || g.phase === 'over') return '';

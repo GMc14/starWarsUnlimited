@@ -1,6 +1,6 @@
 /** ash/engine.js — Ashes of the Empire: Advantage tokens, Support, Mandalorian tokens (see ../ash-test.js). */
 import assert from 'node:assert/strict';
-import { listAbilities } from '../../test-st.js';
+import { listAbilities, idOf } from '../../test-st.js';
 import { REG, MANDALORIAN } from '../../core.js';
 import { enter, card, power, maxHp, baseDmg, G, giveAdv, giveExp, giveShield, mandalorians, upgradesOn, isUpgraded, defeatUpgrade, hasKw, units } from '../../test-st.js';
 import { implemented } from '../../data.js';
@@ -63,7 +63,7 @@ test('ASH engine: advStay keeps Advantage tokens on its controller\'s units only
 test('ASH engine: a Mandalorian token is a 2/2 with a Shield token', () => {
   const st = table({ 0: {}, 1: {} });
   const [u] = mandalorians(0, 1);
-  assert.equal(card(u).id, MANDALORIAN);
+  assert.equal(idOf(u), MANDALORIAN);
   assert.equal(power(u), 2); assert.equal(maxHp(u), 2);
   assert.equal(card(u).sh, 1);
   assert.ok(logHas(st, /Ann creates a Mandalorian token/) && logHas(st, /Mandalorian gets a Shield token/));

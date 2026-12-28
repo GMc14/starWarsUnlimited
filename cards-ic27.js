@@ -26,9 +26,9 @@
  */
 import {
   G, card, data, nameOf, ctrlOf, ownerOf, other, P, say, isLeader, isUnit, units, hasTrait, hasAspect, costOfCard, power, remaining,
-  isDamaged, hasKw, pickUnit, pickMany, yn, choose, pickPlayer, moveTo, draw, topCards, discardTop, discardFromHand, addResource, addFx,
+  isDamaged, hasKw, pickUnit, pickMany, yn, choose, pickPlayer, moveTo, toDeck, draw, topCards, discardTop, discardFromHand, addResource, addFx,
   damage, damageBase, healBase, heal, giveExp, giveShield, exhaust, ready, defeat, bounce, sweep, arenaOf, ph, rnd, seatName, baseLeft,
-  leavePlay, emit, reveal, shuffleDeck, isUpgraded, CARDS, players,
+  leavePlay, emit, reveal, shuffleDeck, isUpgraded, CARDS, players, zoneOf,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, canPayN, pay } from './rules.js';
 import { A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, bottomRandom, playFromHand, rearrangeTop, opps, pickOpp } from './cards.js';
@@ -62,16 +62,6 @@ function drawThenStack(st, c) {
   const v = choose(st, c.p, `Put ${nameOf(st, t)} on`, [['top', 'The top of your deck'], ['bottom', 'The bottom of your deck']]);
   moveTo(st, t, v === 'sbottom' ? 'deckBottom' : 'deck');
   say(st, `${seatName(st, c.p)} puts a card from their hand on the ${v === 'sbottom' ? 'bottom' : 'top'} of their deck`);
-}
-/** Put a unit in play on the bottom of its owner's deck (a leader is defeated). */
-function toDeckBottom(st, u) {
-  if (!isUnit(st, u)) return false;
-  if (isLeader(st, u)) return defeat(st, u);
-  const lki = leavePlay(st, u, 'deckBottom');
-  say(st, `${lki.n} goes to the bottom of ${seatName(st, lki.own)}'s deck`);
-  ph(st).left.push({ u, ctrl: lki.ctrl });
-  emit(st, 'leavesPlay', { u, ...lki });
-  return true;
 }
 /** Up to n units (cands) whose combined cost is at most max, chosen one at a time (o.same: all in one arena). */
 function upToCost(st, c, prompt, cands, n, max, o = {}) {
@@ -173,7 +163,7 @@ A.IC27_006 = {
     const t = pick(st, c, 'You may discard a card from your hand (Luke Skywalker gets +2/+0 for this attack)', P(st, c.p).hand, { may: true, hint: 'worst' });
     if (t === null) return;
     discardFromHand(st, c.p, t);
-    addFx(st, { k: 'st', u: c.me, p: 2, h: 0, until: 'attack' }); say(st, `${nameOf(st, c.me)} gets +2/+0 for this attack`);
+    addFx(st, { k: 'mod', u: c.me, v: { p: 2, h: 0 }, until: 'attack' }); say(st, `${nameOf(st, c.me)} gets +2/+0 for this attack`);
   } },
 };
 // Asajj Ventress, Bald and Beautiful
@@ -205,7 +195,7 @@ A.IC27_014 = { attack: (st, c) => {
 A.IC27_019 = { played: (st, c) => {
   const t = pick(st, c, 'Choose an enemy ground unit: it gets -3/-0 while Soulless One is in play', foes(st, c).filter(x => ground(st, x)), { hint: 'foe' });
   if (t === null) return;
-  addFx(st, { k: 'st', u: t, p: -3, h: 0, src: c.me }); say(st, `${nameOf(st, t)} gets -3/-0 while Soulless One is in play`);
+  addFx(st, { k: 'mod', u: t, v: { p: -3, h: 0 }, src: c.me }); say(st, `${nameOf(st, t)} gets -3/-0 while Soulless One is in play`);
 } };
 // General Grievous, Four-Armed Menace: each choice once a phase (ph.grievous[uid])
 A.IC27_021 = { when: [{ ev: 'played', if: (st, c) => c.ev.p === c.p && c.ev.t === 'upgrade' && c.ev.host === c.me, run: (st, c) => {
@@ -228,11 +218,11 @@ A.IC27_026 = { when: [{ ev: 'baseHealed', if: (st, c) => c.ev.p === c.p && c.ev.
   const t = pick(st, c, `Deal ${c.ev.n} damage to an enemy unit`, foes(st, c), { hint: 'foe' }); if (t !== null) damage(st, t, c.ev.n);
 } }] };
 // Chimaera, Grand Admiral's Might (Shielded: its Shield token is already on it as When Played resolves)
-const upgradesCount = (st, u) => card(st, u).ups.length + card(st, u).ex + card(st, u).sh;
+const upgradesCount = (st, u) => card(st, u).att.length + card(st, u).ex + card(st, u).sh;
 A.IC27_029 = { played: (st, c) => {
   for (const u of mine(st, c)) { const n = upgradesCount(st, u); if (n) giveExp(st, u, n); }
   // friendly upgrades: the tokens on friendly units and every upgrade card c.p controls
-  const n = mine(st, c).reduce((s, u) => s + card(st, u).ex + card(st, u).sh, 0) + all(st).reduce((s, u) => s + card(st, u).ups.filter(x => ctrlOf(st, x) === c.p).length, 0);
+  const n = mine(st, c).reduce((s, u) => s + card(st, u).ex + card(st, u).sh, 0) + all(st).reduce((s, u) => s + card(st, u).att.filter(x => ctrlOf(st, x) === c.p).length, 0);
   healBase(st, c.p, n);
 } };
 // BB-8, Frazzled Friend
@@ -317,7 +307,7 @@ A.IC27_060 = { action: [{ label: 'Choose an enemy unit: for this phase, while it
 A.IC27_062 = { attack: (st, c) => { for (const u of others(st, c).filter(x => hasTrait(st, x, 'Imperial'))) giveExp(st, u); } };
 // Kylo's TIE Silencer, Follow My Lead: "When this unit is discarded from your hand" (onDiscard, A Lawless Time's hook)
 A.IC27_063 = { onDiscard: (st, c) => {
-  if (c.ev.from !== 'hand' || card(st, c.me).z !== 'disc') return;
+  if (c.ev.from !== 'hand' || zoneOf(st, c.me) !== 'disc') return;
   addFx(st, { k: 'playDisc', p: c.p, u: c.me, until: 'phase' }); say(st, `${seatName(st, c.p)} may play Kylo's TIE Silencer from their discard pile this phase`);
 } };
 // Mother Talzin, The Time Has Come
@@ -369,7 +359,7 @@ A.IC27_078 = {
     if (u !== null) { moveTo(st, u, 'hand'); say(st, `${seatName(st, c.p)} reveals and draws ${nameOf(st, u)}`); }
     shuffleDeck(st, c.p);
   },
-  discNoPenalty: (st, s, p, u) => card(st, s).own === p && nameOf(st, u) === 'Darth Vader',
+  discNoPenalty: (st, s, p, u) => ownerOf(st, s) === p && nameOf(st, u) === 'Darth Vader',
 };
 // Qui-Gon Jinn, Unwavering Belief
 A.IC27_079 = { played: (st, c) => { const t = pick(st, c, 'Give another friendly unit +2/+2 for this phase', others(st, c), { hint: 'ally' }); if (t !== null) stFx(st, t, 2, 2); } };
@@ -393,7 +383,7 @@ E('IC27_087', (st, c) => {
     if (unitCard(st, top)) { moveTo(st, top, 'hand'); say(st, `${seatName(st, c.p)} draws ${nameOf(st, top)}`); }
   }
   const t = pick(st, c, 'Give an Experience token to a friendly unit', mine(st, c), { hint: 'ally' }); if (t !== null) giveExp(st, t);
-  if (card(st, c.me).z === 'disc') { addResource(st, c.p, c.me); say(st, `${seatName(st, c.p)} resources Issue a Command`); }
+  if (zoneOf(st, c.me) === 'disc') { addResource(st, c.p, c.me); say(st, `${seatName(st, c.p)} resources Issue a Command`); }
 });
 // Maz Kanata, It Calls to You (Hidden: from the card data)
 A.IC27_089 = { when: [{ ev: 'resourced', if: (st, c) => c.ev.p === c.p, run: (st, c) => giveExp(st, c.me) }] };
@@ -557,7 +547,7 @@ A.IC27_155 = { played: (st, c) => {
   if (h.length) discardFromHand(st, c.p, h[Math.floor(rnd(st) * h.length)]);
 } };
 // The Mandalorian, From the Shadows (Shielded: from the card data)
-A.IC27_157 = { attack: (st, c) => { const t = c.ev.t; if (t !== 'base' && isUnit(st, t) && card(st, t).x) { addFx(st, { k: 'st', u: t, p: -4, h: 0, until: 'attack' }); say(st, `${nameOf(st, t)} gets -4/-0 for this attack`); } } };
+A.IC27_157 = { attack: (st, c) => { const t = c.ev.t; if (t !== 'base' && isUnit(st, t) && card(st, t).x) { addFx(st, { k: 'mod', u: t, v: { p: -4, h: 0 }, until: 'attack' }); say(st, `${nameOf(st, t)} gets -4/-0 for this attack`); } } };
 // Millennium Falcon, Ya-Hoo!: "When Attack Ends"
 const smallFriend = (st, c) => mine(st, c).filter(u => costOfCard(st, u) <= 3);
 A.IC27_158 = { completes: (st, c) => {
@@ -565,7 +555,7 @@ A.IC27_158 = { completes: (st, c) => {
   pay(st, c.p, 1);
   const t = pick(st, c, 'Return a friendly unit that costs 3 or less to its owner\'s hand', smallFriend(st, c), { hint: 'ally' });
   if (t === null || !bounce(st, t)) return;
-  if (card(st, t).z === 'hand' && ownerOf(st, t) === c.p && canPlay(st, c.p, t, { free: true }) && yn(st, c.p, `Play ${nameOf(st, t)} for free?`, { yes: 'Play it for free', no: 'Keep it in hand' })) playCard(st, c.p, t, { free: true });
+  if (zoneOf(st, t) === 'hand' && ownerOf(st, t) === c.p && canPlay(st, c.p, t, { free: true }) && yn(st, c.p, `Play ${nameOf(st, t)} for free?`, { yes: 'Play it for free', no: 'Keep it in hand' })) playCard(st, c.p, t, { free: true });
 } };
 // Princess Leia, Calculated Distraction
 A.IC27_159 = { played: leiaExhaust, attack: leiaExhaust };
@@ -580,7 +570,7 @@ A.IC27_165 = { played: (st, c) => {
   const t = pick(st, c, 'You may put an enemy non-leader unit on the bottom of its owner\'s deck (its owner draws 2 cards)', foes(st, c).filter(x => nonLeader(st, x)), { may: true, hint: 'foe' });
   if (t === null) return;
   const q = ownerOf(st, t);
-  if (toDeckBottom(st, t)) draw(st, q, 2);
+  if (toDeck(st, t)) draw(st, q, 2);
 } };
 // I've Got A Bad Feeling
 E('IC27_166', (st, c) => {
@@ -622,6 +612,6 @@ A.IC27_179 = { attack: (st, c) => {
 A.IC27_187 = { attack: (st, c) => {
   const [u] = discardTop(st, c.p, 1); if (u === undefined) return;
   say(st, `${seatName(st, c.p)} discards ${nameOf(st, u)} from their deck`);
-  if (costOfCard(st, u) >= 6) { addFx(st, { k: 'st', u: c.me, p: 4, h: 0, until: 'attack' }); say(st, `${nameOf(st, c.me)} gets +4/+0 for this attack`); }
+  if (costOfCard(st, u) >= 6) { addFx(st, { k: 'mod', u: c.me, v: { p: 4, h: 0 }, until: 'attack' }); say(st, `${nameOf(st, c.me)} gets +4/+0 for this attack`); }
 } };
 

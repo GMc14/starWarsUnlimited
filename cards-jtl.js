@@ -22,9 +22,9 @@ import {
   exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, CARDS, GRANTS, seatName,
   isVehicle, pilotsOn, pilotLimit, canPilot, isUpgraded, indirect, xWings, tieFighters, useWhenDefeated, selfItems, gainedDefeated,
   abilOf, abilLost, isToken, traitsOf, REG,
-  atHome, leadersHome, opponents, players,
+  atHome, leadersHome, opponents, players, idOf, zoneOf, moveArena,
 } from './core.js';
-import { attackWith, playCard, canPlay, upgradeHosts, attach, pilotToArena, deployPilot, extraAction, pilotingCost, canAttack, pay, canPay, removeLists } from './rules.js';
+import { attackWith, playCard, canPlay, upgradeHosts, attach, pilotToArena, deployPilot, extraAction, pilotingCost, canAttack, pay, canPay } from './rules.js';
 import {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, playFromHand,
   pickUpgrade, host, opps, pickOpp, defender,
@@ -43,9 +43,9 @@ const vehicleNoPilot = (st, h) => isUnit(st, h) && isVehicle(st, h) && pilotsOn(
 const onHost = (r, cond) => (st, s, u) => (host(st, s) === u && (!cond || cond(st, s, u)) ? (typeof r === 'function' ? r(st, s, u) : r) : null);
 /** Controls a card with this name as a unit, an upgrade or a leader ("If you control Boba Fett (as a unit, upgrade, or leader)"). */
 const controlsAny = (st, p, name) => units(st, p).some(u => nameOf(st, u) === name) || leadersHome(st, p).some(l => nameOf(st, l) === name)
-  || all(st).some(u => card(st, u).ups.some(up => ctrlOf(st, up) === p && nameOf(st, up) === name));
+  || all(st).some(u => card(st, u).att.some(up => ctrlOf(st, up) === p && nameOf(st, up) === name));
 /** The upgrade cards p controls in play. */
-const upsOf = (st, p) => all(st).flatMap(u => card(st, u).ups).filter(up => ctrlOf(st, up) === p);
+const upsOf = (st, p) => all(st).flatMap(u => card(st, u).att).filter(up => ctrlOf(st, up) === p);
 /** Friendly Pilot units and upgrades other than `except` (Nien Nunb, Red Leader). */
 const pilotCount = (st, p, except) => units(st, p).filter(u => u !== except && hasTrait(st, u, 'Pilot')).length + upsOf(st, p).filter(up => up !== except && hasTrait(st, up, 'Pilot')).length;
 /** "Deal n indirect damage to a player": the controller chooses the player. */
@@ -59,21 +59,13 @@ function mayAttack(st, c, prompt, o = {}) {
   if (!yn(st, c.p, `${prompt}?`)) return false;
   return attackWith(st, c.p, { ...o, prompt });
 }
-/** Move a unit to the other arena, keeping everything on it (Blue Leader). */
-function moveArena(st, u, arena) {
-  const c = card(st, u), was = c.z;
-  if (was === arena) return;
-  const z = P(st, c.ctrl)[was]; z.splice(z.indexOf(u), 1);
-  c.z = arena; P(st, c.ctrl)[arena].push(u);
-  say(st, `${nameOf(st, u)} moves to the ${arena} arena`);
-}
 /** Can upgrade it (from upgradesOn) go onto unit h for controller p (Hondo Ohnaka, U-Wing Lander, Shuttle ST-149)? */
 function canMoveTo(st, p, it, h) {
   if (h === it.u || !isUnit(st, h)) return false;
   if (it.k !== 'up') return true;
   const up = it.up;
-  if (hasTrait(st, up, 'Pilot') && (CARDS[card(st, up).id].t === 'unit' || CARDS[card(st, up).id].t === 'leader')) return isVehicle(st, h) && pilotsOn(st, h).filter(x => x !== up).length < pilotLimit(st, h);
-  if (CARDS[card(st, up).id].t !== 'upgrade') return false;
+  if (hasTrait(st, up, 'Pilot') && (CARDS[idOf(st, up)].t === 'unit' || CARDS[idOf(st, up)].t === 'leader')) return isVehicle(st, h) && pilotsOn(st, h).filter(x => x !== up).length < pilotLimit(st, h);
+  if (CARDS[idOf(st, up)].t !== 'upgrade') return false;
   return upgradeHosts(st, p, up).includes(h);
 }
 /** Move an upgrade (a card, or an Experience or Shield token) onto unit h under p's control. */
@@ -135,10 +127,10 @@ function playAny(st, p, o = {}) {
 }
 /** The When Defeated abilities a unit in play has now: printed and gained (Chimaera). */
 const wdOf = (st, u) => [...(abilOf(st, u).defeated && !abilLost(st, u) ? [abilOf(st, u).defeated] : []), ...gainedDefeated(st, u)];
-const lkiOf = (st, u) => ({ u, ctrl: ctrlOf(st, u), own: ownerOf(st, u), id: card(st, u).id, n: nameOf(st, u), p: power(st, u), tr: traitsOf(st, u), cost: costOfCard(st, u), arena: arenaOf(st, u) });
+const lkiOf = (st, u) => ({ u, ctrl: ctrlOf(st, u), own: ownerOf(st, u), id: idOf(st, u), n: nameOf(st, u), p: power(st, u), tr: traitsOf(st, u), cost: costOfCard(st, u), arena: arenaOf(st, u) });
 const playedPilot = (st, x) => (ph(st).pilots || []).includes(x);
 const playedUnits = (st, p) => ph(st).played[p].filter(x => data(st, x).t === 'unit' && !playedPilot(st, x));
-const hasWD = (st, u) => !!(REG.abil[card(st, u).id] || {}).defeated;
+const hasWD = (st, u) => !!(REG.abil[idOf(st, u)] || {}).defeated;
 const firstOf = (st, c, label, trait) => pick(st, c, label, all(st).filter(u => hasTrait(st, u, trait)), { hint: 'ally' });
 
 // ---------------------------------------------------------------------------------------------
@@ -184,7 +176,7 @@ A.JTL_006 = {
   unit: {},
   pilot: { deployed: (st, c) => tieFighters(st, c.p, 2) },
 };
-const resistanceish = (st, u) => hasTrait(st, u, 'Resistance') || card(st, u).ups.some(up => hasTrait(st, up, 'Resistance'));
+const resistanceish = (st, u) => hasTrait(st, u, 'Resistance') || card(st, u).att.some(up => hasTrait(st, up, 'Resistance'));
 A.JTL_007 = {
   lead: { action: [{ label: 'Give a Resistance unit (or one with a Resistance upgrade) +2/+2 for this phase', cost: { res: 1, exh: 1 }, run: (st, c) => { const t = pick(st, c, 'Give a Resistance unit or a unit with a Resistance upgrade +2/+2 for this phase', all(st).filter(x => resistanceish(st, x)), { hint: 'ally' }); if (t !== null) stFx(st, t, 2, 2); } }] },
   unit: { attack: (st, c) => { const t = pick(st, c, 'You may give another Resistance unit (or one with a Resistance upgrade) +2/+2 for this phase', all(st).filter(u => u !== c.me && resistanceish(st, u)), { may: true, hint: 'ally' }); if (t !== null) stFx(st, t, 2, 2); } },
@@ -304,10 +296,10 @@ A.JTL_036 = { pilot: { onAttach: (st, c) => { if (isUnit(st, c.ev.host)) giveShi
 A.JTL_037 = { attack: (st, c) => { const n = card(st, c.me).d; const t = pick(st, c, `You may deal ${n} damage to a unit`, all(st), { may: true, hint: 'foe' }); if (t !== null) damage(st, t, n); } };
 A.JTL_038 = { played: (st, c) => {
   if (!isUnit(st, c.me)) return;
-  const cands = [...mine(st, c).filter(u => u !== c.me && hasTrait(st, u, 'Pilot')), ...upsOf(st, c.p).filter(up => hasTrait(st, up, 'Pilot') && host(st, up) !== c.me)].filter(x => pilotsOn(st, c.me).length < pilotLimit(st, c.me) || (REG.abil[card(st, x).id] || {}).pilotAnyway);
+  const cands = [...mine(st, c).filter(u => u !== c.me && hasTrait(st, u, 'Pilot')), ...upsOf(st, c.p).filter(up => hasTrait(st, up, 'Pilot') && host(st, up) !== c.me)].filter(x => pilotsOn(st, c.me).length < pilotLimit(st, c.me) || (REG.abil[idOf(st, x)] || {}).pilotAnyway);
   const x = pick(st, c, 'You may attach a friendly Pilot unit or upgrade to Corvus', cands, { may: true, hint: 'ally' }); if (x === null) return;
   attach(st, x, c.me, c.p, { moved: true });
-  if (CARDS[card(st, x).id].t === 'leader') card(st, x).dep = 0;
+  if (CARDS[idOf(st, x)].t === 'leader') card(st, x).dep = 0;
 } };
 A.JTL_039 = {
   played: (st, c) => {
@@ -392,7 +384,7 @@ A.JTL_073 = { grant: { defeated: (st, c) => { const t = pick(st, c, 'You may exh
 E('JTL_074', (st, c) => { const b = pickUnitOrBase(st, c.p, 'Choose a base: the next damage to it this phase is prevented', [], { hint: 'heal' }); if (b === null) return; addFx(st, { k: 'baseShield', p: Number(b.slice(1)), until: 'phase' }); say(st, `The next damage to ${seatName(st, Number(b.slice(1)))}'s base this phase will be prevented`); });
 A.JTL_075 = A.SOR_074;   // Repair: a reprint
 E('JTL_076', (st, c) => { const [x] = xWings(st, c.p, 1); const t = pick(st, c, 'You may give a Shield token to another unit', all(st).filter(u => u !== x), { may: true, hint: 'ally' }); if (t !== null) giveShield(st, t); });
-E('JTL_077', st => { for (const u of all(st)) { kwFx(st, u, { sentinel: true }); addFx(st, { k: 'noKw', u, name: 'saboteur', until: 'phase' }); } say(st, 'Each unit gains Sentinel and loses Saboteur for this phase'); });
+E('JTL_077', st => { for (const u of all(st)) { kwFx(st, u, { sentinel: true }); addFx(st, { k: 'mod', u, v: { loseKw: ['saboteur'] }, until: 'phase' }); } say(st, 'Each unit gains Sentinel and loses Saboteur for this phase'); });
 E('JTL_078', (st, c) => { const t = pick(st, c, 'Defeat a non-leader Vehicle unit', all(st).filter(u => nonLeader(st, u) && isVehicle(st, u)), { hint: 'foe' }); if (t !== null) defeat(st, t); });
 E('JTL_079', (st, c) => { const t = pick(st, c, 'Give a unit -5/-5 for this phase', all(st), { hint: 'foe' }); if (t !== null) stFx(st, t, -5, -5); });
 E('JTL_080', st => defeatAll(st, all(st).filter(u => !isUpgraded(st, u))));
@@ -496,7 +488,7 @@ E('JTL_125', (st, c) => {
   const q = pickOpp(st, c, 'Air Superiority: which opponent (you control more space units than they do)?', { hint: 'foe', filter: x => fewer.includes(x) });
   const t = pick(st, c, 'Deal 4 damage to a ground unit that opponent controls', units(st, q).filter(x => ground(st, x)), { hint: 'foe' }); if (t !== null) damage(st, t, 4); });
 E('JTL_126', (st, c) => {
-  const ups = all(st).flatMap(u => card(st, u).ups).filter(up => hasTrait(st, up, 'Pilot') && ['unit', 'leader'].includes(CARDS[card(st, up).id].t));
+  const ups = all(st).flatMap(u => card(st, u).att).filter(up => hasTrait(st, up, 'Pilot') && ['unit', 'leader'].includes(CARDS[idOf(st, up)].t));
   const up = pick(st, c, 'Detach a Pilot upgrade: it moves to the ground arena as a unit, exhausted', ups, { hint: 'foe' });
   if (up !== null) pilotToArena(st, up, 'ground');
   draw(st, c.p, 1);
@@ -626,7 +618,7 @@ E('JTL_174', (st, c) => {
   if (isUnit(st, f) && canAttack(st, f)) attackWith(st, c.p, { filter: u => u === f, prompt: `Attack with ${nameOf(st, f)}` });
 });
 E('JTL_175', (st, c) => {
-  const items = all(st).flatMap(x => upgradesOn(st, x)).filter(it => it.k !== 'up' || CARDS[card(st, it.up).id].t !== 'leader');
+  const items = all(st).flatMap(x => upgradesOn(st, x)).filter(it => it.k !== 'up' || CARDS[idOf(st, it.up)].t !== 'leader');
   const v = ask1(st, c.p, 'Defeat a non-leader upgrade', items.map((it, i) => ({ v: `d${i}`, u: it.u, label: `${nameOf(st, it.u)}: ${it.label}` })), { hint: 'foe' });
   if (v === null) return;
   const it = items[Number(v.slice(1))];
@@ -684,7 +676,7 @@ E('JTL_195', (st, c) => {
   const f = pick(st, c, 'Ready a friendly unit in the same arena with power equal to or less than it', mine(st, c).filter(u => arenaOf(st, u) === arenaOf(st, t) && power(st, u) <= power(st, t)), { hint: 'ally' }); if (f !== null) ready(st, f);
 });
 A.JTL_196 = { pilot: {} };
-A.JTL_197 = { pilot: { when: [{ ev: 'attackEnds', if: (st, c) => c.ev.u === host(st, c.me) && isUnit(st, c.ev.u), may: 'return Anakin Skywalker to your hand', run: (st, c) => { if (host(st, c.me) !== undefined) { detach(st, c.me, 'hand'); say(st, 'Anakin Skywalker returns to hand'); } } }] } };
+A.JTL_197 = { pilot: { when: [{ ev: 'attackEnds', if: (st, c) => c.ev.u === host(st, c.me) && isUnit(st, c.ev.u), may: 'return Anakin Skywalker to your hand', run: (st, c) => { if (host(st, c.me) >= 0) { detach(st, c.me, 'hand'); say(st, 'Anakin Skywalker returns to hand'); } } }] } };
 A.JTL_198 = { when: [{ ev: 'regroupStart', run: (st, c) => damage(st, c.me, 1) }] };
 A.JTL_199 = { played: (st, c) => { if (foes(st, c).filter(u => card(st, u).x).length < 3) return; const t = pick(st, c, 'Give a Shield token to a unit', all(st), { hint: 'ally' }); if (t !== null) giveShield(st, t); } };
 A.JTL_200 = { attack: (st, c) => { const [d] = discardTop(st, c.p, 1); if (d === undefined) return; say(st, `${seatName(st, c.p)} discards ${nameOf(st, d)} from their deck`); if (!odd(costOfCard(st, d))) return; const t = pick(st, c, 'You may give an Experience token to another unit', all(st).filter(u => u !== c.me), { may: true, hint: 'ally' }); if (t !== null) giveExp(st, t); } };
@@ -726,7 +718,7 @@ const rafa = (st, c) => {
 };
 A.JTL_219 = { played: rafa, attack: rafa };
 A.JTL_220 = { defeated: (st, c) => { const t = pick(st, c, 'You may return a non-leader unit with 2 or less power to its owner\'s hand', all(st).filter(u => nonLeader(st, u) && power(st, u) <= 2), { may: true, hint: 'foe' }); if (t !== null) bounce(st, t); } };
-A.JTL_221 = { defeated: (st, c) => { if (card(st, c.me).z !== 'disc') return; const q = pickOpp(st, c, 'Stolen AT-Hauler: choose an opponent (they may play it from the discard pile for free this phase)'); addFx(st, { k: 'playFromDisc', p: q, u: c.me, free: true, until: 'phase' }); say(st, `${seatName(st, q)} may play Stolen AT-Hauler from the discard pile for free this phase`); } };
+A.JTL_221 = { defeated: (st, c) => { if (zoneOf(st, c.me) !== 'disc') return; const q = pickOpp(st, c, 'Stolen AT-Hauler: choose an opponent (they may play it from the discard pile for free this phase)'); addFx(st, { k: 'playFromDisc', p: q, u: c.me, free: true, until: 'phase' }); say(st, `${seatName(st, q)} may play Stolen AT-Hauler from the discard pile for free this phase`); } };
 A.JTL_222 = { played: (st, c) => { const r = indirectTo(st, c, 3); for (const u of r.units) if (isUnit(st, u)) exhaust(st, u); } };
 A.JTL_223 = { when: [{ ev: 'attached', if: (st, c) => c.ev.host === c.me && c.ev.pilot, may: 'return a non-leader unit (cost 2 or less, or exhausted and cost 4 or less) to its owner\'s hand', run: (st, c) => { const t = pick(st, c, 'Return a non-leader unit to its owner\'s hand', all(st).filter(u => nonLeader(st, u) && (costOfCard(st, u) <= 2 || (card(st, u).x && costOfCard(st, u) <= 4))), { hint: 'foe' }); if (t !== null) bounce(st, t); } }] };
 A.JTL_226 = {
@@ -747,7 +739,7 @@ E('JTL_230', (st, c) => { const t = pick(st, c, 'Deal 2 damage to a Droid or Veh
 E('JTL_231', (st, c) => { attackWith(st, c.p, { filter: x => isVehicle(st, x), p: 2, prompt: 'Attack with a Vehicle unit (+2/+0)' }); });
 E('JTL_232', (st, c) => {
   const t = pick(st, c, 'Return a friendly space unit to its owner\'s hand', spaceOf(st, c.p), { hint: 'ally' }); if (t === null) return;
-  const ups = card(st, t).ups.filter(up => CARDS[card(st, up).id].t !== 'leader');
+  const ups = card(st, t).att.filter(up => CARDS[idOf(st, up)].t !== 'leader');
   for (const up of pickMany(st, c.p, 'Also return an upgrade on it to its owner\'s hand', ups, 99, { hint: 'ally' })) { detach(st, up, 'hand'); say(st, `${nameOf(st, up)} returns to hand`); }
   const d = data(st, t);
   if (!bounce(st, t)) return;
@@ -771,7 +763,7 @@ E('JTL_235', (st, c) => {
 // ---------------------------------------------------------------------------------------------
 A.JTL_236 = { pilot: {} };
 A.JTL_237 = { attack: (st, c) => indirect(st, c.p, defender(st, c), 3) };
-A.JTL_238 = { attack: (st, c) => { const n = foes(st, c).filter(x => isDamaged(st, x)).length; if (n) { addFx(st, { k: 'st', u: c.me, p: n, h: 0, until: 'attack' }); say(st, `Sith Trooper gets +${n}/+0 for this attack`); } } };
+A.JTL_238 = { attack: (st, c) => { const n = foes(st, c).filter(x => isDamaged(st, x)).length; if (n) { addFx(st, { k: 'mod', u: c.me, v: { p: n, h: 0 }, until: 'attack' }); say(st, `Sith Trooper gets +${n}/+0 for this attack`); } } };
 A.JTL_239 = { played: (st, c) => { const t = pick(st, c, 'You may deal 2 damage to a damaged unit', all(st).filter(x => isDamaged(st, x)), { may: true, hint: 'foe' }); if (t !== null) damage(st, t, 2); } };
 const fettsFirespray = (st, c) => indirectTo(st, c, controlsAny(st, c.p, 'Boba Fett') ? 2 : 1);
 A.JTL_240 = { played: fettsFirespray, attack: fettsFirespray };
@@ -806,7 +798,7 @@ A.JTL_256 = { copies: 15, stat: (st, s, u) => (u === s ? { p: units(st, ctrlOf(s
 A.JTL_257 = { stat: (st, s, u) => (u === s && units(st, ctrlOf(st, s)).some(x => x !== s && hasTrait(st, x, 'Fighter')) ? { kw: { raid: 2 } } : null) };
 A.JTL_259 = { stat: (st, s, u) => { if (u !== s) return null; const a = atkNow(st); return { p: a && a.u === s && a.t !== 'base' && isUnit(st, a.t) && space(st, a.t) ? -1 : 0, kw: { spaceTargets: true } }; } };
 A.JTL_260 = {
-  when: [{ ev: 'attackBegins', if: (st, c) => host(st, c.me) !== undefined && (c.ev.t === host(st, c.me) || c.ev.t2 === host(st, c.me)) && ctrlOf(st, c.ev.u) !== ctrlOf(st, host(st, c.me)), run: (st, c) => {
+  when: [{ ev: 'attackBegins', if: (st, c) => host(st, c.me) >= 0 && (c.ev.t === host(st, c.me) || c.ev.t2 === host(st, c.me)) && ctrlOf(st, c.ev.u) !== ctrlOf(st, host(st, c.me)), run: (st, c) => {
     const q = ctrlOf(st, c.ev.u);
     const h = pickUnit(st, q, 'Death Star Plans: attach it to a unit you control', units(st, q), { hint: 'ally' });
     if (h !== null) attach(st, c.me, h, q, { moved: true });

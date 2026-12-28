@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import game from '../rules.js';
-import { listAbilities, playCost, aspectPenalty } from '../test-st.js';
+import { listAbilities, playCost, aspectPenalty, idOf, zoneOf } from '../test-st.js';
 import { newMatch, botAction } from '../../common/board/engine.js';
 import { CARDS, REG } from '../core.js';
 import { createToken, enter, card, P, units, power, maxHp, hasKw, baseLeft, baseDmg, nameOf, isUnit } from '../test-st.js';
@@ -74,7 +74,7 @@ test('Luke Skywalker, I Have to Face Him: 8 cards in the starting hand; deployed
   enter(st);
   if (st.g.ask) go(st, { t: 'ans', seat: st.g.ask.seat, v: st.g.ask.opts[0].v });   // the flip winner chooses the initiative
   enter(st);
-  assert.equal(st.g.p[0].hand.length, 8); assert.equal(st.g.p[1].hand.length, 6);
+  assert.equal(st.g.P[0].hand.length, 8); assert.equal(st.g.P[1].hand.length, 6);
   const t = table({ 0: { leader: 'IC27_006', hand: ['Underworld Thug'] }, 1: {} });
   useAb(t, /Deploy/); passTurn(t);
   attack(t, 'Luke Skywalker', 'base');
@@ -128,7 +128,7 @@ test('Kylo\'s TIE Silencer: discarded from the hand (Kylo Ren\'s cost), it can b
   useAb(st, /Experience token to a unit/);
   enter(st);
   const t = uid(st, 'Kylo\'s TIE Silencer', 0);
-  assert.equal(card(t).z, 'disc');
+  assert.equal(zoneOf(t), 'disc');
   passTurn(st);
   go(st, { t: 'play', seat: 0, card: t });
   assert.ok(isUnit(t));
@@ -295,7 +295,7 @@ test('Clone Commander Cody: another friendly Republic unit entering play gets an
 test('Clone Commander Cody: a created Republic token gets one too; Preparation exhausts the unit it is played on', () => {
   const st = table({ 0: { ground: ['Clone Commander Cody'], hand: ['Preparation'] }, 1: { ground: ['Wampa'] } });
   enter(st); createToken(0, 'TWI_T02');
-  const tok = U(st, 0).find(u => card(u).id === 'TWI_T02');
+  const tok = U(st, 0).find(u => idOf(u) === 'TWI_T02');
   assert.equal(card(tok).ex, 1);
   play(st, 'Preparation', { to: uid(st, 'Wampa', 1) });
   assert.equal(card(uid(st, 'Wampa', 1)).x, 1);

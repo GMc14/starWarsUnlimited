@@ -4,7 +4,7 @@
  * Armored Commando are keywords only.
  *
  * Engine pieces added for these cards:
- *   stat → { lose: [keyword] }   a constant ability that makes a unit lose a keyword (Marrok, Poe Dameron: core.js calc)
+ *   stat → { loseKw: [keyword] }   a constant ability that makes a unit lose a keyword (Marrok, Poe Dameron: core.js calc)
  *   playCard o.fromRes           play a card from your resources, paying with them like Plot (The Armorer: rules.js)
  *   upDefThisPhase(p)            "if a friendly upgrade was defeated this phase" (Baylan Skoll: core.js ph.upDef)
  *   ph.defeated[].combat         "if this unit wasn't defeated by combat damage" (Paz Vizsla: core.js defeat)
@@ -15,7 +15,7 @@ import {
   isUpgraded, hasKw, pickUnit, pickMany, yn, choose, num, pickPlayer, moveTo, topCards, discardTop, addResource, addFx, damage,
   damageBase, healBase, heal, giveShield, exhaust, ready, defeat, defeatAll, bounce, detach, upgradesOn, defeatUpgrade, arenaOf, ph,
   seatName, atHome, printedKw, enteredThisPhase, players, opponents, resources, hasInitiative, abilLost,
-  giveAdv, mandalorians, upDefThisPhase, draw,
+  giveAdv, mandalorians, upDefThisPhase, draw, idOf, zoneOf,
 } from './core.js';
 const drawOne = (st, p) => draw(st, p, 1);
 import { attackWith, playCard, canPlay, canPay, pay, deployLeader, upgradeHosts } from './rules.js';
@@ -129,7 +129,7 @@ A.ASH_008 = {
   unit: { stat: (st, s, u) => {
     if (u !== s) return null;
     const kw = {};
-    for (const x of P(st, ctrlOf(st, s)).disc) if (unitCard(st, x) && hasTrait(st, x, 'Imperial')) for (const k of Object.keys(printedKw(card(st, x).id))) if (GIDEON_KW.includes(k)) kw[k] = true;
+    for (const x of P(st, ctrlOf(st, s)).disc) if (unitCard(st, x) && hasTrait(st, x, 'Imperial')) for (const k of Object.keys(printedKw(idOf(st, x)))) if (GIDEON_KW.includes(k)) kw[k] = true;
     return Object.keys(kw).length ? { kw } : null;
   } },
 };
@@ -237,7 +237,7 @@ A.ASH_027 = { defeated: (st, c) => {
 // Paz Vizsla, For a Brighter Future
 A.ASH_028 = { defeated: (st, c) => { const e = [...ph(st).defeated].reverse().find(x => x.u === c.me); if (!e || !e.combat) mandalorians(st, c.p, 2); } };
 // Marrok, Mysterious Warrior
-A.ASH_030 = { stat: (st, s, u) => (u === s && isUpgraded(st, s) ? { kw: { saboteur: true }, lose: ['sentinel'] } : null) };
+A.ASH_030 = { stat: (st, s, u) => (u === s && isUpgraded(st, s) ? { kw: { saboteur: true }, loseKw: ['sentinel'] } : null) };
 // Hera Syndulla, Renegade General
 A.ASH_031 = { when: [{ ev: 'attackEnds', if: (st, c) => c.ev.u === c.me && c.ev.toBase > 0, run: (st, c) => healBase(st, c.p, c.ev.toBase) }] };
 // Rancor Keeper
@@ -275,7 +275,7 @@ const baylan = (st, c) => {
 };
 A.ASH_039 = { played: baylan, when: [{ ev: 'attackEnds', if: (st, c) => c.ev.u === c.me, run: baylan }] };
 // Poe Dameron, I'll Come Back For You
-A.ASH_040 = { stat: st => ({ lose: ['sentinel'] }) };
+A.ASH_040 = { stat: st => ({ loseKw: ['sentinel'] }) };
 // Outcast, Mercenary Starship: a friendly unit entering play (played, created, deployed), this one too
 const outcast = (st, c) => { if (isUnit(st, c.ev.u)) stFx(st, c.ev.u, 1, 0); };
 A.ASH_041 = { when: [
@@ -290,7 +290,7 @@ A.ASH_042 = { played: (st, c) => {
   const up = it.up;
   if (!detach(st, up, 'hand')) return;
   say(st, `${nameOf(st, up)} returns to ${seatName(st, ownerOf(st, up))}'s hand`);
-  if (ownerOf(st, up) === c.p && card(st, up).z === 'hand' && canPlay(st, c.p, up, { free: true }) && yn(st, c.p, `Play ${nameOf(st, up)} for free?`, { src: c.me })) playCard(st, c.p, up, { free: true });
+  if (ownerOf(st, up) === c.p && zoneOf(st, up) === 'hand' && canPlay(st, c.p, up, { free: true }) && yn(st, c.p, `Play ${nameOf(st, up)} for free?`, { src: c.me })) playCard(st, c.p, up, { free: true });
 } };
 // Corona Four, Justice for Alderaan
 A.ASH_043 = {
@@ -352,9 +352,8 @@ A.ASH_053 = { played: (st, c) => {
 A.ASH_054 = { stat: (st, s, u) => { const a = atkNow(st); return a && host(st, s) === u && a.u === u && a.t === 'base' ? { p: -3 } : null; } };
 // Blade of Talzin, A Gift of Shadows: the host it was on is read from its defeat record (or the unit, if still in play)
 A.ASH_055 = {
-  onAttach: (st, c) => { card(st, c.me).bladeOn = c.ev.host; },
   upDefeated: (st, c) => {
-    const h = card(st, c.me).bladeOn; if (h === undefined || card(st, c.me).z !== 'disc') return;
+    const h = c.ev.host; if (h === undefined || zoneOf(st, c.me) !== 'disc') return;
     const e = [...ph(st).defeated].reverse().find(x => x.u === h);
     const ok = e ? e.ctrl === c.p && (e.tr || []).some(t => /^night$/i.test(t)) : isUnit(st, h) && ctrlOf(st, h) === c.p && hasTrait(st, h, 'Night');
     if (ok) { moveTo(st, c.me, 'hand'); say(st, `${nameOf(st, c.me)} returns to ${seatName(st, c.p)}'s hand`); }

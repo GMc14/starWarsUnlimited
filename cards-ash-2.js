@@ -4,7 +4,7 @@
  * Survivors' Langskib, Defenders of the Forest, Fang Fighter Squadron) and the vanilla Dinosaur Turtle need no entry.
  *
  * Engine hooks these cards brought (each documented where it lives):
- *   loseKw(src, u)        core.js calc: "Enemy units lose Ambush and Support" (Domesticated Loth-Cat)
+ *   stat → { loseKw }      core.js: "Enemy units lose Ambush and Support" (Domesticated Loth-Cat)
  *   baseCap(src, p)       core.js damageBase: "prevent all but 4 of that damage" (At Attin Safety Droid)
  *   tokenDouble           core.js createToken: defeat it to create twice the tokens (Moff Jerjerrod)
  *   makesLeader           core.js isLeader: "Attached unit is a leader unit" (The Darksaber)
@@ -15,7 +15,7 @@
 import {
   REG, G, card, data, nameOf, ctrlOf, P, say, isLeader, isUnit, isToken, isUnique, units, hasTrait, hasAspect, costOfCard, power,
   remaining, isUpgraded, pickUnit, yn, choose, moveTo, draw, topCards, addResource, damage, healBase, heal, giveShield, exhaust,
-  defeat, defeatAll, defeatUpgrade, sweep, arenaOf, ph, seatName, hasInitiative, CARDS, GRANTS, mandalorians, opponents,
+  defeat, defeatAll, defeatUpgrade, sweep, arenaOf, ph, seatName, hasInitiative, CARDS, GRANTS, mandalorians, opponents, zoneOf, guard,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, canPay, pay, keywordsOf, upgradeHosts } from './rules.js';
 import {
@@ -35,7 +35,7 @@ const resourceTop = (st, p) => { const top = topCards(st, p, 1)[0]; if (top === 
 // Get Lost
 E('ASH_067', (st, c) => { const t = pick(st, c, 'Defeat an upgraded non-leader unit', all(st).filter(u => nonLeader(st, u) && isUpgraded(st, u)), { hint: 'foe' }); if (t !== null) defeat(st, t); });
 // Domesticated Loth-Cat
-A.ASH_068 = { loseKw: (st, s, u) => (ctrlOf(st, u) !== ctrlOf(st, s) ? ['ambush', 'support'] : null) };
+A.ASH_068 = { stat: (st, s, u) => (ctrlOf(st, u) !== ctrlOf(st, s) ? { loseKw: ['ambush', 'support'] } : null) };
 // At Attin Safety Droid
 A.ASH_070 = { baseCap: (st, s, p) => (ctrlOf(st, s) === p ? 4 : null) };
 // Battered Haulcraft
@@ -78,7 +78,7 @@ A.ASH_084 = { searchTwice: true };
 A.ASH_085 = { when: [{ ev: 'attackEnds', if: (st, c) => c.ev.u === host(st, c.me), run: (st, c) => {
   const h = host(st, c.me);
   damage(st, h, 4);
-  if (isUnit(st, h) && card(st, h).ups.includes(c.me)) defeatUpgrade(st, { k: 'up', u: h, up: c.me, v: `up${c.me}`, label: nameOf(st, c.me) });
+  if (isUnit(st, h) && card(st, h).att.includes(c.me)) defeatUpgrade(st, { k: 'up', u: h, up: c.me, v: `up${c.me}`, label: nameOf(st, c.me) });
 } }] };
 // Durasteel Plating
 A.ASH_086 = { played: (st, c) => giveShield(st, c.ev.host) };
@@ -225,13 +225,11 @@ A.ASH_125 = { stat: (st, s, u) => (u === s && hasInitiative(st, ctrlOf(st, s)) ?
 const twins = (st, c) => { const t = pick(st, c, 'You may give another friendly unit Sentinel for this phase', others(st, c), { may: true, hint: 'ally' }); if (t !== null) { kwFx(st, t, { sentinel: true }); say(st, `${nameOf(st, t)} gains Sentinel for this phase`); } };
 A.ASH_127 = { played: twins, attack: twins, when: [{ ev: 'unitDefeated', if: (st, c) => c.ev.ctrl === c.p && c.ev.u !== c.me, run: (st, c) => healBase(st, c.p, 1) }] };
 // Bothan-5: the defeated unit goes from the discard pile under Bothan-5 as a captured card (as core.js capture)
-A.ASH_128 = { when: [{ ev: 'unitDefeated', if: (st, c) => c.ev.ctrl === c.p && c.ev.u !== c.me && !(c.ev.tr || []).includes('Vehicle') && card(st, c.ev.u).z === 'disc' && card(st, c.me).b5 !== G(st).round, may: 'capture that unit from your discard pile', run: (st, c) => {
+A.ASH_128 = { when: [{ ev: 'unitDefeated', if: (st, c) => c.ev.ctrl === c.p && c.ev.u !== c.me && !(c.ev.tr || []).includes('Vehicle') && zoneOf(st, c.ev.u) === 'disc' && card(st, c.me).b5 !== G(st).round, may: 'capture that unit from your discard pile', run: (st, c) => {
   const t = c.ev.u;
-  if (card(st, t).z !== 'disc' || !isUnit(st, c.me) || !yn(st, c.p, `Bothan-5: capture ${nameOf(st, t)} from your discard pile?`)) return;
+  if (zoneOf(st, t) !== 'disc' || !isUnit(st, c.me) || !yn(st, c.p, `Bothan-5: capture ${nameOf(st, t)} from your discard pile?`)) return;
   card(st, c.me).b5 = G(st).round;
-  moveTo(st, t, 'out');
-  const x = card(st, t); x.z = 'cap'; x.guard = c.me;
-  (card(st, c.me).cap ||= []).push(t);
+  guard(st, c.me, t);
   say(st, `Bothan-5 captures ${nameOf(st, t)} from ${seatName(st, c.p)}'s discard pile`);
 } }] };
 // Queen Soruna

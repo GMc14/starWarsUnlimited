@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { listAbilities } from '../../test-st.js';
 import { CARDS } from '../../core.js';
-import { enter, card, P, units, power, maxHp, hasKw, nameOf, baseDmg, isUnit, baseUpgrades, giveShield } from '../../test-st.js';
+import { enter, card, P, units, power, maxHp, hasKw, nameOf, baseDmg, isUnit, baseUpgrades, giveShield, newCard, hang, capture, zoneOf, ctrlOf } from '../../test-st.js';
 import { implemented } from '../../data.js';
 import { test, table, go, uid, play, attack, ans, dmg } from '../../test-kit.js';
 
@@ -79,4 +79,20 @@ test('Seismic Detonation: at the start of the next regroup phase, 3 damage to ea
   play(st, 'Seismic Detonation'); ans(st, /ground/);
   go(st, { t: 'pass', seat: 1 }); go(st, { t: 'pass', seat: 0 });
   assert.equal(dmg(st, 'Wampa', 1), 3); assert.ok(isUnit(uid(st, 'TIE/ln Fighter', 1)));
+});
+test("Darth Sidious, There is no Mercy: damage dealt by his player's event counts as theirs", () => {
+  const st = table({ 0: { leader: 'HMW_011', hand: ['Open Fire'] }, 1: { ground: ['Wampa', 'Battlefield Marine'] } });
+  play(st, 'Open Fire'); ans(st, 'Wampa');
+  assert.match(st.g.ask.prompt, /Darth Sidious/);
+  ans(st, 'Yes'); ans(st, 'Battlefield Marine');
+  assert.equal(card(uid(st, 'Battlefield Marine', 1)).d, 1);
+});
+test('New Tactics: a unit put into its owner\'s deck leaves its upgrades in the discard pile and frees its captives', () => {
+  const st = table({ 0: { ground: ['Battlefield Marine'], hand: ['New Tactics'] }, 1: { ground: ['Wampa'] } });
+  const w = uid(st, 'Wampa', 1), m = uid(st, 'Battlefield Marine', 0), t = newCard(Object.values(CARDS).find(d => d.n === 'Academy Training').id, 1);
+  hang(t, w, 1); capture(w, m);
+  assert.equal(zoneOf(m), 'cap');
+  play(st, 'New Tactics'); if (/Choose/.test(st.g.ask.prompt)) ans(st, 'Wampa'); ans(st, /bottom/);
+  assert.equal(P(1).deck[0], w); assert.equal(zoneOf(t), 'disc');
+  assert.ok(isUnit(m), 'the captive is rescued'); assert.equal(ctrlOf(m), 0);
 });

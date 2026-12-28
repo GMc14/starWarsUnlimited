@@ -7,8 +7,8 @@
 import {
   G, card, data, nameOf, ctrlOf, P, say, isLeader, isUnit, units, hasTrait, hasAspect, costOfCard, power, remaining, isDamaged,
   kwOf, yn, choose, topCards, damage, damageBase, healBase, heal, giveShield, giveWeak, beasts, exhaust, ready, defeat, bounce,
-  arenaOf, ph, seatName, opponents, players, discardFromHand, draw, discardTop, reveal, sweep, traitsOf, pickUnit, moveTo, putOnBottom,
-  upgradesOn, defeatUpgrade, takeControl, resources, baseUpgrades, rnd, addFx, DELAYED, hasInitiative, leadersHome, baseDmg, detach,
+  arenaOf, ph, seatName, opponents, players, discardFromHand, draw, discardTop, reveal, sweep, traitsOf, pickUnit, moveTo, toDeck, putOnBottom,
+  upgradesOn, defeatUpgrade, takeControl, resources, baseUpgrades, rnd, addFx, DELAYED, hasInitiative, leadersHome, baseDmg, detach, zoneOf, ownerOf,
 } from './core.js';
 import { attackWith, playCard, canPlay, canPayN, pay } from './rules.js';
 import { A, E, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, host, pickOpp, canAttackU, opps, pickUpgrade, readyResOf } from './cards.js';
@@ -103,7 +103,7 @@ A.HMW_197 = { played: (st, c) => {
 // Geonosian Picador
 A.HMW_199 = { played: (st, c) => { beasts(st, c.p, 1); const t = pick(st, c, 'Give a Weakness token to a friendly unit', mine(st, c), { hint: 'sac' }); if (t !== null) giveWeak(st, t); } };
 // Rish Loo, Traitorous Minister (Hidden: from the card data): control goes back at the start of the next regroup phase
-DELAYED.hmw200 = { label: 'Rish Loo: its owner takes control of the unit again', run: (st, f) => { if (isUnit(st, f.u) && ctrlOf(st, f.u) !== card(st, f.u).own) takeControl(st, f.u, card(st, f.u).own); } };
+DELAYED.hmw200 = { label: 'Rish Loo: its owner takes control of the unit again', run: (st, f) => { if (isUnit(st, f.u) && ctrlOf(st, f.u) !== ownerOf(st, f.u)) takeControl(st, f.u, ownerOf(st, f.u)); } };
 A.HMW_200 = { played: (st, c) => {
   const t = pick(st, c, 'Take control of an enemy non-leader unit with a Weakness token on it', foes(st, c).filter(u => nonLeader(st, u) && card(st, u).wk > 0), { hint: 'foe' });
   if (t === null) return;
@@ -135,9 +135,9 @@ A.HMW_205 = {
     if (t !== null) { discardFromHand(st, q, t); draw(st, q, 1); }
   },
   when: [
-    { ev: 'phaseStart', if: (st, c) => host(st, c.me) !== undefined, run: agencyLook },
-    { ev: 'regroupStart', if: (st, c) => host(st, c.me) !== undefined, run: agencyLook },
-    { ev: 'drew', if: (st, c) => host(st, c.me) !== undefined && c.ev.p === c.p, run: agencyLook },
+    { ev: 'phaseStart', if: (st, c) => host(st, c.me) >= 0, run: agencyLook },
+    { ev: 'regroupStart', if: (st, c) => host(st, c.me) >= 0, run: agencyLook },
+    { ev: 'drew', if: (st, c) => host(st, c.me) >= 0 && c.ev.p === c.p, run: agencyLook },
   ],
 };
 // The Tarkin Doctrine (Fortify)
@@ -146,7 +146,7 @@ A.HMW_206 = {
     if (!units(st, c.p).concat(leadersHome(st, c.p)).some(u => nameOf(st, u) === 'Grand Moff Tarkin' || nameOf(st, u).startsWith('Grand Moff Tarkin'))) return;
     const t = pick(st, c, 'Give an enemy unit -3/-0 for this phase', foes(st, c), { hint: 'foe' }); if (t !== null) stFx(st, t, -3, 0);
   },
-  when: [{ ev: 'played', if: (st, c) => host(st, c.me) !== undefined && c.ev.p === c.p && c.ev.u !== c.me && hasTrait(st, c.ev.u, 'Fortification') && foes(st, c).length > 0, run: (st, c) => {
+  when: [{ ev: 'played', if: (st, c) => host(st, c.me) >= 0 && c.ev.p === c.p && c.ev.u !== c.me && hasTrait(st, c.ev.u, 'Fortification') && foes(st, c).length > 0, run: (st, c) => {
     const t = pick(st, c, 'Exhaust an enemy unit', foes(st, c), { hint: 'foe' }); if (t !== null) { exhaust(st, t); say(st, `${nameOf(st, t)} is exhausted`); }
   } }],
 };
@@ -181,23 +181,22 @@ A.HMW_214 = { when: [{ ev: 'leaderDeployed', if: (st, c) => ctrlOf(st, c.ev.u) !
   else { exhaust(st, c.ev.u); say(st, `${nameOf(st, c.ev.u)} is exhausted`); }
 } }] };
 // L3-37, We're Programmed to Learn: once each phase (ph.l337)
-A.HMW_215 = { when: [{ ev: 'played', if: (st, c) => c.ev.p === c.p && c.ev.t === 'event' && (c.ev.printed ?? costOfCard(st, c.ev.u)) <= 3 && !(ph(st).l337 || []).includes(c.me) && card(st, c.ev.u).z === 'disc' && canPlay(st, c.p, c.ev.u, { free: true }), may: 'play that event again from your discard pile for free', run: (st, c) => {
+A.HMW_215 = { when: [{ ev: 'played', if: (st, c) => c.ev.p === c.p && c.ev.t === 'event' && (c.ev.printed ?? costOfCard(st, c.ev.u)) <= 3 && !(ph(st).l337 || []).includes(c.me) && zoneOf(st, c.ev.u) === 'disc' && canPlay(st, c.p, c.ev.u, { free: true }), may: 'play that event again from your discard pile for free', run: (st, c) => {
   (ph(st).l337 ||= []).push(c.me);
   playCard(st, c.p, c.ev.u, { free: true });
 } }] };
 // Insurgent Camp (Fortify)
-A.HMW_216 = { when: [{ ev: 'played', if: (st, c) => host(st, c.me) !== undefined && c.ev.p === c.p && c.ev.t === 'unit' && isUnit(st, c.ev.u) && power(st, c.ev.u) <= 3, may: 'defeat Insurgent Camp to ready that unit', run: (st, c) => { defeatUpgrade(st, { k: 'up', u: host(st, c.me), up: c.me }); ready(st, c.ev.u); } }] };
+A.HMW_216 = { when: [{ ev: 'played', if: (st, c) => host(st, c.me) >= 0 && c.ev.p === c.p && c.ev.t === 'unit' && isUnit(st, c.ev.u) && power(st, c.ev.u) <= 3, may: 'defeat Insurgent Camp to ready that unit', run: (st, c) => { defeatUpgrade(st, { k: 'up', u: host(st, c.me), up: c.me }); ready(st, c.ev.u); } }] };
 // Don't Touch Anything
 E('HMW_217', (st, c) => { const fs = foes(st, c); if (!fs.length) return; const t = fs[Math.floor(rnd(st) * fs.length)]; say(st, `${nameOf(st, t)} is chosen at random`); damage(st, t, 3); });
 // New Tactics
 E('HMW_218', (st, c) => {
   const t = pick(st, c, 'Choose a non-leader unit (its owner puts it on the top or bottom of their deck)', all(st).filter(x => nonLeader(st, x)), { hint: 'foe' });
   if (t === null) return;
-  const own = card(st, t).own;
+  const own = ownerOf(st, t);
   const v = choose(st, own, `Put ${nameOf(st, t)} on`, [['top', 'The top of your deck'], ['bottom', 'The bottom of your deck']]).slice(1);
   if (isToken(st, t)) { defeat(st, t); return; }
-  moveTo(st, t, v === 'bottom' ? 'deckBottom' : 'deck'); say(st, `${nameOf(st, t)} goes to the ${v} of ${seatName(st, own)}'s deck`);
-  ph(st).left.push({ u: t, ctrl: ctrlOf(st, t) });
+  toDeck(st, t, v === 'top');
 });
 const isToken = (st, u) => data(st, u).t === 'tokenUnit';
 // Teeka, You're in Luck
@@ -206,7 +205,7 @@ A.HMW_221 = { played: (st, c) => {
   const t = pick(st, c, v === 'give' ? 'Give a unit Sentinel for this phase' : 'A unit loses Sentinel for this phase', all(st), { hint: v === 'give' ? 'ally' : 'foe' });
   if (t === null) return;
   if (v === 'give') { kwFx(st, t, { sentinel: true }); say(st, `${nameOf(st, t)} gains Sentinel for this phase`); }
-  else { addFx(st, { k: 'loseKw', u: t, kw: ['sentinel'], until: 'phase' }); say(st, `${nameOf(st, t)} loses Sentinel for this phase`); }
+  else { addFx(st, { k: 'mod', u: t, v: { loseKw: ['sentinel'] }, until: 'phase' }); say(st, `${nameOf(st, t)} loses Sentinel for this phase`); }
 } };
 // Sandcrawler Sales Team (Saboteur: from the card data)
 A.HMW_222 = { played: (st, c) => {

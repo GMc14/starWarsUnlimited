@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import game from '../rules.js';
-import { listAbilities, upgradeHosts, playCost } from '../test-st.js';
+import { listAbilities, upgradeHosts, playCost, idOf, ctrlOf } from '../test-st.js';
 import { newMatch, botAction } from '../../common/board/engine.js';
 import { CARDS } from '../core.js';
 import { enter, card, P, units, power, maxHp, kwOf, hasKw, hasTrait, baseLeft, baseDmg, nameOf, capturedBy, isUnit } from '../test-st.js';
@@ -198,9 +198,9 @@ test('Mother Talzin, Stealing the Spirit: discard from the other hand, they draw
   const tie = uid(st, 'TIE/ln Fighter', 1);
   const a = legal(st).find(x => x.t === 'play' && x.card === tie);
   assert.ok(a, 'Ann may play it from Ben\'s discard pile');
-  enter(st); assert.equal(playCost(0, tie, { noPenalty: true }), CARDS[card(tie).id].cost);
+  enter(st); assert.equal(playCost(0, tie, { noPenalty: true }), CARDS[idOf(tie)].cost);
   go(st, a);
-  assert.ok(isUnit(tie)); assert.equal(card(tie).ctrl, 0);
+  assert.ok(isUnit(tie)); assert.equal(ctrlOf(tie), 0);
 });
 test('Fortune and Glory: captures a non-leader unit; its Bounty lets a friendly unit capture one', () => {
   const st = table({ 0: { hand: ['TS26_027'] }, 1: { ground: ['Battlefield Marine'], space: ['TIE/ln Fighter'] } });

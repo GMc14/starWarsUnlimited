@@ -81,7 +81,7 @@ test('Clone enters play as a copy: the printed stats and name, plus the Clone tr
   assert.match(ask(st), /copy/);
   ans(st, 'Darth Maul');
   enter(st);
-  const c = P(0).ground.find(u => card(u).orig);
+  const c = P(0).ground.find(u => card(u).copy);
   assert.equal(nameOf(c), 'Darth Maul'); assert.equal(power(c), 5);
   assert.ok(traitsOf(c).includes('Clone')); assert.ok(!isUnique(c));
 });
@@ -196,7 +196,7 @@ test('Osi Sobeck captures an enemy ground unit that costs no more than the resou
   ans(st, 'Wampa');
   enter(st);
   assert.deepEqual(units(1).map(nameOf).sort(), ['Battlefield Marine', 'Darth Maul']);
-  assert.equal(st.g.c[uid(st, 'Osi Sobeck', 0)].cap.length, 1);
+  assert.equal(st.g.cs[uid(st, 'Osi Sobeck', 0)].cap.length, 1);
 });
 
 test('Cad Bane captures up to 3 units with 8 or less remaining HP; on attack the defender may rescue one and draw 2', () => {
@@ -207,7 +207,7 @@ test('Cad Bane captures up to 3 units with 8 or less remaining HP; on attack the
   ans(st, 'Wampa');   // 3 + 5: nothing more fits, so no third question
   enter(st);
   assert.deepEqual(units(1).map(nameOf), ['Darth Maul']);
-  const cad = uid(st, 'Cad Bane', 0); st.g.c[cad].x = 0; st.g.act = 0;
+  const cad = uid(st, 'Cad Bane', 0); st.g.cs[cad].x = 0; st.g.act = 0;
   attack(st, 'Cad Bane', 'base');
   assert.match(ask(st), /rescue/); ans(st, 'Wampa');
   enter(st);

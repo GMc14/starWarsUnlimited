@@ -5,7 +5,7 @@
  *
  * Engine hooks these cards brought (core.js / rules.js):
  *   moreDamage(src, u, n)  "it takes twice as much damage instead" (Deadly Vulnerability: core.js damage)
- *   loseKw(src, u)         keywords a constant ability takes away (Deadly Vulnerability: the attacker loses Overwhelm)
+ *   stat → { loseKw }       keywords a constant ability takes away (Deadly Vulnerability: the attacker loses Overwhelm)
  *   unprevBy(src, dealer)  damage that dealer deals is unpreventable (Gorian Shard's Corsair: core.js damage)
  *   ph.damaged             the units dealt damage this phase (Galvanized Leap)
  *   'attackEnds' ev.q      the defending player (Whistling Birds, Rash Action)
@@ -41,7 +41,7 @@ const discardOne = (st, q) => {
   return u;
 };
 /** A friendly upgrade: an upgrade card you control, or a token on a unit you control. */
-const friendlyUp = (st, p) => it => (it.k === 'up' ? card(st, it.up).ctrl === p : ctrlOf(st, it.u) === p);
+const friendlyUp = (st, p) => it => (it.k === 'up' ? ctrlOf(st, it.up) === p : ctrlOf(st, it.u) === p);
 /** The host of an upgrade, while it still has its abilities. */
 const liveHost = (st, s) => { const h = host(st, s); return h !== undefined && isUnit(st, h) && !abilLost(st, h) ? h : undefined; };
 
@@ -77,7 +77,7 @@ A.ASH_149 = { advStay: true, played: eviscerate, attack: eviscerate };
 // Deadly Vulnerability
 A.ASH_150 = {
   moreDamage: (st, s, u, n) => (host(st, s) === u ? 2 * n : n),
-  loseKw: (st, s, u) => { const a = G(st).atk; return a && a.u === u && host(st, s) !== undefined && (a.t === host(st, s) || a.t2 === host(st, s)) ? ['overwhelm'] : null; },
+  stat: (st, s, u) => { const a = G(st).atk; return a && a.u === u && host(st, s) >= 0 && (a.t === host(st, s) || a.t2 === host(st, s)) ? { loseKw: ['overwhelm'] } : null; },
 };
 // Operation Cinder
 E('ASH_151', (st, c) => { damageBase(st, c.p, 5, { by: c.p }); for (const u of all(st)) damage(st, u, 5, { defer: true }); sweep(st); });
@@ -107,10 +107,10 @@ const zebHit = (st, c) => { const t = pickUnitOrBase(st, c.p, 'Deal 1 damage to 
 A.ASH_161 = {
   played: (st, c) => { advTo(st, c, 3, all(st).filter(u => u !== c.me), false, 'Give 3 Advantage tokens to another unit'); },
   when: [
-    { ev: 'upgradeDefeated', if: (st, c) => card(st, c.ev.up).ctrl === c.p, run: zebHit },
+    { ev: 'upgradeDefeated', if: (st, c) => ctrlOf(st, c.ev.up) === c.p, run: zebHit },
     { ev: 'tokenUpgradeDefeated', if: (st, c) => c.ev.ctrl === c.p, run: (st, c) => { for (let i = 0; i < (c.ev.n || 1); i++) zebHit(st, c); } },
-    { ev: 'unitDefeated', if: (st, c) => c.ev.u !== c.me && (c.ev.ups.some(up => card(st, up).ctrl === c.p) || (c.ev.ctrl === c.p && (c.ev.ex + c.ev.sh + (c.ev.adv || 0)) > 0)), run: (st, c) => {
-      const n = c.ev.ups.filter(up => card(st, up).ctrl === c.p).length + (c.ev.ctrl === c.p ? c.ev.ex + c.ev.sh + (c.ev.adv || 0) : 0);
+    { ev: 'unitDefeated', if: (st, c) => c.ev.u !== c.me && (c.ev.att.some(up => ctrlOf(st, up) === c.p) || (c.ev.ctrl === c.p && (c.ev.ex + c.ev.sh + (c.ev.adv || 0)) > 0)), run: (st, c) => {
+      const n = c.ev.att.filter(up => ctrlOf(st, up) === c.p).length + (c.ev.ctrl === c.p ? c.ev.ex + c.ev.sh + (c.ev.adv || 0) : 0);
       for (let i = 0; i < n; i++) zebHit(st, c);
     } },
   ],
@@ -248,7 +248,7 @@ A.ASH_195 = { defeated: (st, c) => {
 } };
 // Gorian Shard's Corsair, Pirate Warship
 const corsair = (st, c) => { mayHit(st, c, 2, all(st)); };
-A.ASH_196 = { unprevBy: (st, s, d) => card(st, d).ctrl === ctrlOf(st, s) && hasTrait(st, d, 'Underworld'), played: corsair, attack: corsair };
+A.ASH_196 = { unprevBy: (st, s, d) => ctrlOf(st, d) === ctrlOf(st, s) && hasTrait(st, d, 'Underworld'), played: corsair, attack: corsair };
 // Executor, Final Destruction of the Alliance: upgrades include token upgrades (Forceteki: a unit's upgrades)
 A.ASH_197 = {
   stat: (st, s, u) => (u === s ? { p: units(st, ctrlOf(st, s)).filter(x => x !== s).reduce((n, x) => n + upgradesOn(st, x).length, 0) } : null),
@@ -259,7 +259,7 @@ A.ASH_198 = { stat: (st, s, u) => (host(st, s) === u ? { kw: { sentinel: true } 
 // There Is No Conflict
 A.ASH_199 = { played: (st, c) => {
   const h = c.ev.host; if (h === undefined || !isUnit(st, h)) return;
-  const ups = card(st, h).ups.filter(x => x !== c.me);
+  const ups = card(st, h).att.filter(x => x !== c.me);
   for (const up of pickMany(st, c.p, 'Return an upgrade to its owner\'s hand', ups, ups.length, { hint: 'foe' })) if (card(st, up).on === h && detach(st, up, 'hand')) say(st, `${nameOf(st, up)} returns to ${seatName(st, ownerOf(st, up))}'s hand`);
 } };
 // Rehabilitation

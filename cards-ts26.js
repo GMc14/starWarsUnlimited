@@ -17,13 +17,13 @@ import {
   isDamaged, readyRes, resources, pickUnit, pickMany, yn, choose, num, moveTo, draw, topCards, discardTop, discardFromHand,
   addResource, addFx, damage, damageBase, healBase, heal, giveExp, giveShield, exhaust, ready, cantReady, bounce, takeControl,
   sweep, arenaOf, ph, seatName, abilOf, abilLost, bountiesOf, capture, battleDroids, cloneTroopers, baseDmg, REG, CARDS,
-  leaderCards, players, opponents, clockwise, ask1,
+  leaderCards, players, opponents, clockwise, ask1, idOf,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, pay, canPay, keywordsOf, printedSmuggle, pilotingCost } from './rules.js';
 import { A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, peek, pickUnitOrBase, hitAny, bottomRandom, playFromHand, searchTop, host, opps, pickOpp, defender } from './cards.js';
 /** "Choose 2 players": both with two; with more, the card's player picks two different players. */
 function twoPlayers(st, c) {
-  if (G(st).p.length === 2) return [c.p, opp(st, c)];
+  if (G(st).P.length === 2) return [c.p, opp(st, c)];
   const out = [];
   for (let k = 0; k < 2; k++) out.push(Number(ask1(st, c.p, `Choose a player (${k + 1} of 2)`, players(st).filter(q => !out.includes(q)).map(q => ({ v: `p${q}`, label: q === c.p ? 'You' : seatName(st, q) })), { hint: 'me' }).slice(1)));
   return out;
@@ -42,7 +42,7 @@ function kwSet(st, u) {
   const d = data(st, u), txt = (d.t === 'leader' ? (card(st, u).dep ? d.back : d.text) : d.text) || '';
   if (bountiesOf(st, u).length) out.add('bounty');
   if (abilOf(st, u).coord || /\bCoordinate\b/.test(txt)) out.add('coordinate');
-  if (printedSmuggle(card(st, u).id)) out.add('smuggle');
+  if (printedSmuggle(idOf(st, u))) out.add('smuggle');
   if (pilotingCost(st, u) !== null) out.add('piloting');
   if (/(^|\s)Plot(?= \(When you deploy|\s*$)/.test(txt)) out.add('plot');
   return out;
@@ -262,24 +262,23 @@ A.TS26_030 = { played: (st, c) => attackWith(st, c.p, { filter: u => u !== c.me,
 A.TS26_034 = {
   // Fives, I Have Proof!: the When Played abilities of another unit in play, chosen as he enters (Forceteki: a pre-enter-play ability)
   preEnter: (st, c) => {
-    card(st, c.me).wp = undefined;
     const t = pick(st, c, 'Fives may enter play with the "When Played" abilities of another unit in play', all(st).filter(u => !abilLost(st, u) && wpOf(st, u)), { may: true, hint: 'best' });
-    if (t === null) return;
-    card(st, c.me).wp = wpOf(st, t);
+    if (t === null) return null;
     say(st, `Fives enters play with the "When Played" abilities of ${nameOf(st, t)}`);
+    return { wp: wpOf(st, t) };
   },
   played: (st, c) => { const id = card(st, c.me).wp, a = id && REG.abil[id]; if (a && a.played) a.played(st, c); },
 };
 /** The card id whose When Played abilities unit u has (a Fives: the ones he copied). */
 function wpOf(st, u) {
-  const id = card(st, u).id;
+  const id = idOf(st, u);
   if (id === 'TS26_034') return card(st, u).wp;
   const a = REG.abil[id];
   return a && CARDS[id].t === 'unit' && a.played ? id : undefined;
 }
 A.TS26_036 = {
   costSelf: (st, u, p) => -2 * ph(st).played[p].filter(x => x !== u).length,
-  played: (st, c) => { for (const u of all(st).filter(x => x !== c.me)) addFx(st, { k: 'st', u, p: -2, h: -2, until: 'phase' }); say(st, 'Each other unit gets -2/-2 for this phase'); sweep(st); },
+  played: (st, c) => { for (const u of all(st).filter(x => x !== c.me)) addFx(st, { k: 'mod', u, v: { p: -2, h: -2 }, until: 'phase' }); say(st, 'Each other unit gets -2/-2 for this phase'); sweep(st); },
 };
 const sailer = (st, c) => {
   if (!(ph(st).baseHealed || []).length) return;
@@ -366,7 +365,7 @@ const lightsabers = (st, c) => {
 };
 A.TS26_035 = { grant: { attack: lightsabers, defeated: lightsabers } };
 A.TS26_037 = {
-  traits: (st, s, u) => (host(st, s) === u ? { del: ['Jedi'] } : null),
+  traits: (st, s, u) => (host(st, s) === u ? { loseTraits: ['Jedi'] } : null),
   stat: (st, s, u) => (host(st, s) === u ? { kw: { restore: 1 } } : null),
   played: (st, c) => { const t = pick(st, c, 'You may return a non-leader unit to its owner\'s hand', all(st).filter(x => nonLeader(st, x)), { may: true, hint: 'foe' }); if (t !== null) bounce(st, t); },
 };
@@ -418,7 +417,7 @@ E('TS26_047', (st, c) => {
   if (d) heal(st, t, num(st, c.p, `Heal how much from ${nameOf(st, t)}?`, 1, d));
   giveShield(st, t);
 });
-E('TS26_048', (st, c) => { for (const u of foes(st, c).filter(x => ground(st, x))) addFx(st, { k: 'st', u, p: -2, h: -2, until: 'phase' }); say(st, 'Each enemy ground unit gets -2/-2 for this phase'); sweep(st); });
+E('TS26_048', (st, c) => { for (const u of foes(st, c).filter(x => ground(st, x))) addFx(st, { k: 'mod', u, v: { p: -2, h: -2 }, until: 'phase' }); say(st, 'Each enemy ground unit gets -2/-2 for this phase'); sweep(st); });
 // Galactic Escalation: each player (both) resources the top card of their deck, exhausted
 E('TS26_056', (st, c) => {
   for (const q of [c.p, ...opps(st, c)]) { const d = P(st, q).deck, top = d[d.length - 1]; if (top !== undefined) { addResource(st, q, top); say(st, `${seatName(st, q)} resources the top card of their deck`); } }

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test, table, go, uid, play, attack, ans, ask, dmg } from '../test-kit.js';
 import { CARDS, REG } from '../core.js';
-import { card, P, capture, capturedBy, bountiesOf, readyRes, isUnit, damage, defeat, asActor, enter, power, maxHp, hasKw, hasTrait, units, baseDmg, kwOf } from '../test-st.js';
+import { addFx, card, P, capture, capturedBy, bountiesOf, readyRes, isUnit, damage, defeat, asActor, enter, power, maxHp, hasKw, hasTrait, units, baseDmg, kwOf, idOf, zoneOf, ctrlOf } from '../test-st.js';
 import { legalOf } from '../rules.js';
 import { playCost, listAbilities } from '../test-st.js';
 import { implemented, deckProblems } from '../data.js';
@@ -16,7 +16,7 @@ import { implemented, deckProblems } from '../data.js';
 // Test cards
 // ---------------------------------------------------------------------------------------------
 const fake = (id, d, abil) => { CARDS[id] = { id, asp: [], text: '', rar: 'Common', ...d }; if (abil) REG.abil[id] = abil; };
-fake('TST_001', { n: 'Bounty Tester', t: 'unit', ar: ['ground'], cost: 2, p: 2, hp: 2, text: 'Bounty - Draw a card.' }, { bounty: { label: 'Draw a card', run: (_, c) => { P(c.p).hand.push(P(c.p).deck.pop()); card(P(c.p).hand.at(-1)).z = 'hand'; } } });
+fake('TST_001', { n: 'Bounty Tester', t: 'unit', ar: ['ground'], cost: 2, p: 2, hp: 2, text: 'Bounty - Draw a card.' }, { bounty: { label: 'Draw a card', run: (_, c) => { P(c.p).hand.push(P(c.p).deck.pop()); } } });
 fake('TST_002', { n: 'Smuggle Tester', t: 'unit', ar: ['ground'], cost: 2, p: 2, hp: 2, asp: ['Command'], text: 'Smuggle [C=3 Command] (If this card is a resource, you may play it for its smuggle cost.)' }, { played: (_, c) => { card(c.me).seenSmug = !!c.ev.o.smug; } });
 fake('TST_003', { n: 'Captor Tester', t: 'unit', ar: ['ground'], cost: 3, p: 3, hp: 4, text: 'When Played: This unit captures an enemy non-leader ground unit.' }, {});
 fake('TST_004', { n: 'Costly Smuggler', t: 'unit', ar: ['space'], cost: 5, p: 4, hp: 4, asp: ['Villainy'], text: 'Smuggle [C=5 Vigilance Villainy, deal 4 damage to a friendly unit]' }, {});
@@ -29,21 +29,21 @@ fake('TST_006', { n: 'Second Look', t: 'event', cost: 1, text: 'Test: play it ag
 test('Bounty: the opponent of the defeated unit\'s controller may collect it', () => {
   const st = table({ 0: { ground: ['Battlefield Marine'] }, 1: { ground: ['Bounty Tester'] } });
   assert.equal(bountiesOf(uid(st, 'Bounty Tester')).length, 1);
-  const before = st.g.p[0].hand.length;
+  const before = st.g.P[0].hand.length;
   attack(st, 'Battlefield Marine', 'Bounty Tester');
   assert.match(ask(st), /Collect the Bounty on Bounty Tester/);
   ans(st, 'Collect it');
-  assert.equal(st.g.p[0].hand.length, before + 1);
+  assert.equal(st.g.P[0].hand.length, before + 1);
   assert.ok(st.log.some(l => /collects the Bounty on Bounty Tester/.test(l)));
 });
 test('Bounty: declining it collects nothing; a unit that lost its abilities has no Bounty', () => {
   const st = table({ 0: { ground: ['Battlefield Marine'] }, 1: { ground: ['Bounty Tester'] } });
-  const before = st.g.p[0].hand.length;
+  const before = st.g.P[0].hand.length;
   attack(st, 'Battlefield Marine', 'Bounty Tester');
   ans(st, 'No');
-  assert.equal(st.g.p[0].hand.length, before);
+  assert.equal(st.g.P[0].hand.length, before);
   const st2 = table({ 1: { ground: ['Bounty Tester'] } });
-  st2.g.fx.push({ k: 'noAbil', u: uid(st2, 'Bounty Tester'), until: 'phase' });
+  addFx({ k: 'noAbil', u: uid(st2, 'Bounty Tester'), until: 'phase' });
   assert.equal(bountiesOf(uid(st2, 'Bounty Tester')).length, 0);
 });
 
@@ -54,26 +54,26 @@ test('Capture: the captured unit leaves play with its upgrades and tokens gone; 
   const st = table({ 0: { ground: ['Captor Tester'] }, 1: { ground: ['Bounty Tester'] } });
   const cap = uid(st, 'Captor Tester'), t = uid(st, 'Bounty Tester');
   card(t).d = 1; card(t).sh = 1;
-  const before = st.g.p[0].hand.length;
+  const before = st.g.P[0].hand.length;
   st.g.pend = { a: {}, ans: ['y'] };
   capture(cap, t);
-  assert.ok(!isUnit(t)); assert.equal(card(t).z, 'cap'); assert.deepEqual(capturedBy(cap), [t]);
+  assert.ok(!isUnit(t)); assert.equal(zoneOf(t), 'cap'); assert.deepEqual(capturedBy(cap), [t]);
   assert.equal(card(t).d, 0); assert.equal(card(t).sh, 0);
-  assert.equal(st.g.p[0].hand.length, before + 1, 'the captor\'s controller collected the Bounty');
+  assert.equal(st.g.P[0].hand.length, before + 1, 'the captor\'s controller collected the Bounty');
 });
 test('Rescue: when the guard leaves play, the captured card enters play exhausted under its owner\'s control', () => {
   const st = table({ 0: { ground: ['Captor Tester'] }, 1: { ground: ['Battlefield Marine', 'Death Star Stormtrooper'] } });
   const cap = uid(st, 'Captor Tester'), t = uid(st, 'Battlefield Marine', 1);
   capture(cap, t);
-  assert.ok(!st.g.p[1].ground.includes(t));
+  assert.ok(!st.g.P[1].ground.includes(t));
   defeat(cap);
-  assert.ok(st.g.p[1].ground.includes(t)); assert.equal(card(t).ctrl, 1); assert.equal(card(t).x, 1);
+  assert.ok(st.g.P[1].ground.includes(t)); assert.equal(ctrlOf(t), 1); assert.equal(card(t).x, 1);
   assert.deepEqual(capturedBy(cap), []);
 });
 test('Capture: a leader unit cannot be captured', () => {
   const st = table({ 0: { ground: ['Captor Tester'] }, 1: {} });
-  const l = st.g.p[1].lead;
-  st.g.p[1].lead = undefined; card(l).dep = 1; card(l).z = 'ground'; st.g.p[1].ground.push(l);
+  const l = st.g.P[1].lead;
+  st.g.P[1].lead = undefined; card(l).dep = 1; card(l).z = 'ground'; st.g.P[1].ground.push(l);
   assert.equal(capture(uid(st, 'Captor Tester'), l), false);
   assert.ok(isUnit(l));
 });
@@ -90,9 +90,9 @@ test('Smuggle: play a resource for its smuggle cost; the top card of the deck re
   assert.ok(!legalOf(st, 0).some(x => x.t === 'play' && x.card === u && !x.smug), 'a resource is not played for its printed cost');
   go(st, a);
   assert.ok(isUnit(u)); assert.equal(card(u).seenSmug, true, 'When Played knows it was smuggled');
-  assert.equal(st.g.p[0].res.length, 6, 'still 6 resources');
+  assert.equal(st.g.P[0].res.length, 6, 'still 6 resources');
   assert.equal(readyRes(0).length, 1, '6 ready, 5 paid (the smuggled card first)');
-  const top = st.g.p[0].res.find(x => card(x).id !== 'SOR_247');
+  const top = st.g.P[0].res.find(x => idOf(x) !== 'SOR_247');
   assert.ok(top !== undefined && card(top).x === 1, 'the new resource is exhausted');
 });
 test('Smuggle: the cost includes the aspect penalty of its own icons and any extra cost', () => {
@@ -138,11 +138,11 @@ test('A unit protected from enemy card abilities: not damaged, defeated or captu
 const L0 = { leader: 'Leia Organa', base: 'Echo Base' }, L1 = { leader: 'Darth Vader', base: 'Command Center' };
 const T = (a = {}, b = {}) => table({ 0: { ...L0, ...a }, 1: { ...L1, ...b } });
 /** Deploy p's leader as a unit (ready). */
-const deploy = (st, p) => { enter(st); const l = st.g.p[p].lead; st.g.p[p].lead = undefined; Object.assign(card(l), { dep: 1, z: 'ground', x: 0 }); st.g.p[p].ground.push(l); return l; };
+const deploy = (st, p) => { enter(st); const l = st.g.P[p].lead; st.g.P[p].lead = undefined; Object.assign(card(l), { dep: 1, z: 'ground', x: 0 }); st.g.P[p].ground.push(l); return l; };
 /** Use an action ability of p's whose label matches. */
 const useAb = (st, re, p = st.g.act) => { enter(st); const a = listAbilities(p).find(x => re.test(x.label)); assert.ok(a, `no ability ${re}: ${listAbilities(p).map(x => x.label).join(' / ')}`); return go(st, { t: 'ability', seat: p, id: a.id }); };
 const toRegroup = st => { go(st, { t: 'pass', seat: st.g.act }); go(st, { t: 'pass', seat: st.g.act }); return st; };
-const hand = (st, p) => st.g.p[p].hand.length;
+const hand = (st, p) => st.g.P[p].hand.length;
 const answerAll = (st, re, max = 20) => { for (let k = 0; k < max && st.g.ask && re.test(st.g.ask.prompt); k++) ans(st, st.g.ask.opts[0].v); };
 
 test('every Shadows of the Galaxy card is written and a deck of them is accepted', () => {
@@ -186,7 +186,7 @@ test('Spare the Target: returns an enemy unit to hand and collects its Bounties'
   play(st, 'Spare the Target');
   ans(st, 'Wanted Insurgents');
   // its Bounty (2 damage to a unit) is collected at once: the only unit left is Battlefield Marine
-  assert.equal(card(uid(st, 'Wanted Insurgents', 1)).z, 'hand');
+  assert.equal(zoneOf(uid(st, 'Wanted Insurgents', 1)), 'hand');
   assert.equal(dmg(st, 'Battlefield Marine', 1), 2);
 });
 test('Lando Calrissian (leader): smuggle a card for 2 less, then defeat a resource you own', () => {
@@ -196,7 +196,7 @@ test('Lando Calrissian (leader): smuggle a card for 2 less, then defeat a resour
   assert.ok(isUnit(uid(st, 'Collections Starhopper', 0)));
   if (st.g.ask) ans(st, st.g.ask.opts[0].v);   // the resource to defeat
   enter(st);
-  assert.equal(st.g.p[0].res.length, 6, '7 resources, the smuggled one replaced, then one defeated');
+  assert.equal(st.g.P[0].res.length, 6, '7 resources, the smuggled one replaced, then one defeated');
 });
 test('Tech: each friendly resource gains Smuggle for its cost plus 2', () => {
   const st = T({ ground: ['Tech'], res: 8, resCards: ['Battlefield Marine'] });
@@ -212,14 +212,14 @@ test('Hondo Ohnaka (leader): playing a card with Smuggle lets you exhaust him to
   assert.match(ask(st), /Hondo/); ans(st, 'Yes');
   ans(st, 'Battlefield Marine');
   assert.equal(card(uid(st, 'Battlefield Marine')).ex, 1);
-  assert.equal(card(st.g.p[0].lead).x, 1);
+  assert.equal(card(st.g.P[0].lead).x, 1);
 });
 test('Privateer Crew and Cassian Andor: "When played using Smuggle" only then', () => {
   const st = T({ hand: ['Privateer Crew'], res: 8, resCards: ['Privateer Crew'] });
   play(st, 'Privateer Crew'); enter(st);
-  const inHand = st.g.p[0].ground[0]; assert.equal(card(inHand).ex, 0);
+  const inHand = st.g.P[0].ground[0]; assert.equal(card(inHand).ex, 0);
   st.g.act = 0;
-  const r = st.g.p[0].res.find(x => card(x).id === 'SHD_113');
+  const r = st.g.P[0].res.find(x => idOf(x) === 'SHD_113');
   go(st, legalOf(st, 0).find(x => x.t === 'play' && x.card === r));
   assert.equal(card(r).ex, 3);
   const st2 = T({ res: 8, resCards: ['SHD_148'] });
@@ -231,16 +231,16 @@ test('DJ: smuggled, he takes an enemy resource until he leaves play', () => {
   const st = T({ res: 12, resCards: ['DJ'] }, { res: 4 });
   const dj = uid(st, 'DJ', 0);
   go(st, legalOf(st, 0).find(x => x.t === 'play' && x.card === dj));
-  assert.equal(st.g.p[1].res.length, 3); assert.equal(st.g.p[0].res.length, 14);
+  assert.equal(st.g.P[1].res.length, 3); assert.equal(st.g.P[0].res.length, 14);
   enter(st); defeat(dj);
-  assert.equal(st.g.p[1].res.length, 4);
+  assert.equal(st.g.P[1].res.length, 4);
 });
 test('Scanning Officer: revealed enemy resources with Smuggle are defeated and replaced', () => {
   const st = T({ hand: ['Scanning Officer'] }, { res: 0, resCards: ['Collections Starhopper', 'Battlefield Marine'] });
   play(st, 'Scanning Officer');
-  assert.equal(card(uid(st, 'Collections Starhopper', 1)).z, 'disc');
-  assert.equal(st.g.p[1].res.length, 2);
-  assert.ok(st.g.p[1].res.includes(uid(st, 'Battlefield Marine', 1)));
+  assert.equal(zoneOf(uid(st, 'Collections Starhopper', 1)), 'disc');
+  assert.equal(st.g.P[1].res.length, 2);
+  assert.ok(st.g.P[1].res.includes(uid(st, 'Battlefield Marine', 1)));
 });
 
 // Capture
@@ -248,15 +248,15 @@ test('Discerning Veteran captures an enemy ground unit; it is rescued when the V
   const st = T({ hand: ['Discerning Veteran'] }, { ground: ['Battlefield Marine'], space: ['TIE/ln Fighter'] });
   const m = uid(st, 'Battlefield Marine', 1);
   play(st, 'Discerning Veteran');
-  assert.equal(card(m).z, 'cap');
+  assert.equal(zoneOf(m), 'cap');
   enter(st); defeat(uid(st, 'Discerning Veteran', 0));
-  assert.ok(isUnit(m)); assert.equal(card(m).ctrl, 1);
+  assert.ok(isUnit(m)); assert.equal(ctrlOf(m), 1);
 });
 test('IG-11: if he would be captured he is defeated instead and deals 3 damage to each enemy ground unit', () => {
   const st = T({ hand: ['Discerning Veteran'], ground: ['Wampa'] }, { ground: ['IG-11'] });
   const ig = uid(st, 'IG-11', 1);
   play(st, 'Discerning Veteran');
-  assert.equal(card(ig).z, 'disc');
+  assert.equal(zoneOf(ig), 'disc');
   assert.equal(dmg(st, 'Discerning Veteran', 0), 3); assert.equal(dmg(st, 'Wampa', 0), 3);
 });
 test('Lurking TIE Phantom: an enemy event cannot defeat it', () => {
@@ -269,21 +269,21 @@ test('Finalizer: each chosen friendly unit captures an enemy non-leader unit in 
   const m = uid(st, 'Battlefield Marine', 1), f = uid(st, 'TIE/ln Fighter', 1);
   play(st, 'Finalizer');
   ans(st, 'Wampa'); ans(st, 'Finalizer');
-  assert.equal(card(m).z, 'cap'); assert.equal(card(f).z, 'cap');
+  assert.equal(zoneOf(m), 'cap'); assert.equal(zoneOf(f), 'cap');
 });
 test('Rule with Respect: a friendly unit captures each enemy unit that attacked your base this phase', () => {
   const st = T({ hand: ['Rule with Respect'], ground: ['Wampa'] }, { ground: ['Battlefield Marine', 'Death Star Stormtrooper'] });
   const m = uid(st, 'Battlefield Marine', 1);
   st.g.act = 1; attack(st, 'Battlefield Marine', 'base');
   st.g.act = 0; play(st, 'Rule with Respect');
-  assert.equal(card(m).z, 'cap');
+  assert.equal(zoneOf(m), 'cap');
   assert.ok(isUnit(uid(st, 'Death Star Stormtrooper', 1)));
 });
 test('Dryden Vos: you may play a card your unit guards, for free, under your control', () => {
   const st = T({ hand: ['Dryden Vos'], ground: ['Discerning Veteran'], res: 20 }, { ground: ['Battlefield Marine'] });
   const m = uid(st, 'Battlefield Marine', 1); enter(st); capture(uid(st, 'Discerning Veteran', 0), m);
   play(st, 'Dryden Vos'); ans(st, 'Battlefield Marine');
-  assert.ok(isUnit(m)); assert.equal(card(m).ctrl, 0);
+  assert.ok(isUnit(m)); assert.equal(ctrlOf(m), 0);
 });
 test('L3-37: rescue a captured card, or else she gets a Shield token', () => {
   const st = T({ hand: ['L3-37'] }, { ground: ['Discerning Veteran'] });
@@ -299,7 +299,7 @@ test('Detention Block Rescue: 6 damage to a unit that guards a captured card', (
   const st = T({ hand: ['Detention Block Rescue'], ground: ['Battlefield Marine'] }, { ground: ['Pirate Battle Tank'] });
   enter(st); capture(uid(st, 'Pirate Battle Tank', 1), uid(st, 'Battlefield Marine', 0));
   play(st, 'Detention Block Rescue');
-  assert.equal(card(uid(st, 'Pirate Battle Tank', 1)).z, 'disc', '6 damage defeats the 4/6 tank');
+  assert.equal(zoneOf(uid(st, 'Pirate Battle Tank', 1)), 'disc', '6 damage defeats the 4/6 tank');
   assert.ok(isUnit(uid(st, 'Battlefield Marine', 0)), 'and its captive is rescued');
 });
 
@@ -313,12 +313,12 @@ test('Gar Saxon (unit): friendly upgraded units get +1/+0 and may return an upgr
   assert.equal(power(m), 3 + 1 + 1); assert.equal(power(uid(st, 'Wampa', 0)), 4);
   st.g.act = 0; attack(st, 'Battlefield Marine', 'Wampa');
   ans(st, 'Foundling');
-  assert.equal(card(uid(st, 'Foundling', 0)).z, 'hand');
+  assert.equal(zoneOf(uid(st, 'Foundling', 0)), 'hand');
 });
 test('Qi\'ra (deployed): heal every unit, then deal half its HP to each, rounded down', () => {
   const st = T({ leader: 'SHD_002' }, { ground: ['Wampa'] });
   card(uid(st, 'Wampa', 1)).d = 3;
-  enter(st); st.g.c[st.g.p[0].lead].x = 0;
+  enter(st); st.g.cs[st.g.P[0].lead].x = 0;
   useAb(st, /Deploy/);
   assert.equal(dmg(st, 'Wampa', 1), 2);
   assert.equal(card(units(0)[0]).d, 4, 'Qi\'ra herself: 8 HP');
@@ -337,7 +337,7 @@ test('Kylo Ren (unit): -1/-0 for each card in your hand', () => {
 test('Doctor Aphra (leader): discards the top card of her deck as the regroup phase starts', () => {
   const st = T({ leader: 'SHD_015' });
   toRegroup(st);
-  assert.equal(st.g.p[0].disc.length, 1);
+  assert.equal(st.g.P[0].disc.length, 1);
 });
 test('Moff Gideon (unit): a friendly unit that costs 3 or less gets +1/+0 and Overwhelm attacking a unit', () => {
   const st = T({ leader: 'SHD_007', ground: ['Battlefield Marine'] }, { ground: ['Death Star Stormtrooper'] });
@@ -353,14 +353,14 @@ test('Maul: the damage dealt to him in his attack goes to another friendly Under
   attack(st, 'Maul', 'Wampa');
   ans(st, 'Pyke Sentinel');
   assert.equal(dmg(st, 'Maul', 0), 0);
-  assert.equal(card(uid(st, 'Pyke Sentinel', 0)).z, 'disc');
+  assert.equal(zoneOf(uid(st, 'Pyke Sentinel', 0)), 'disc');
 });
 test('Jango Fett: +3/+0 attacking a unit with a Bounty; draws when he attacks and defeats a unit', () => {
   const st = T({ ground: ['SHD_138'] }, { ground: ['Hylobon Enforcer'] });
   const t = uid(st, 'Hylobon Enforcer', 1), h = hand(st, 0), b = baseDmg(1);
   attack(st, 'Jango Fett', 'Hylobon Enforcer');
   if (st.g.ask) ans(st, /Bounty|Collect/);
-  assert.equal(card(t).z, 'disc');
+  assert.equal(zoneOf(t), 'disc');
   assert.equal(hand(st, 0), h + 2, 'the Bounty and Jango each draw a card');
   enter(st); assert.equal(baseDmg(1), b + 2, '6 power (Overwhelm) on 4 HP');
 });
@@ -368,7 +368,7 @@ test('Arquitens Assault Cruiser: a non-leader unit it attacks and defeats become
   const st = T({ space: ['Arquitens Assault Cruiser'] }, { space: ['TIE/ln Fighter'] });
   const f = uid(st, 'TIE/ln Fighter', 1);
   attack(st, 'Arquitens Assault Cruiser', 'TIE/ln Fighter');
-  assert.ok(st.g.p[0].res.includes(f));
+  assert.ok(st.g.P[0].res.includes(f));
 });
 test('Ruthlessness: the attached unit attacks and defeats a unit: 2 damage to the defending player\'s base', () => {
   const st = T({ ground: ['Wampa'], hand: ['Ruthlessness'] }, { ground: ['Battlefield Marine'] });
@@ -384,7 +384,7 @@ test('Heroic Resolve: pay 2 and defeat it to attack with +4/+0 and Overwhelm', (
   useAb(st, /Attack with this unit/);
   if (st.g.ask) ans(st, 'Death Star Stormtrooper');
   enter(st); assert.equal(baseDmg(1), h + 7 - 1, 'the upgrade is defeated as the cost: 3+4 power, 1 HP stormtrooper');
-  assert.equal(card(uid(st, 'Heroic Resolve', 0)).z, 'disc');
+  assert.equal(zoneOf(uid(st, 'Heroic Resolve', 0)), 'disc');
 });
 test('Jetpack: its Shield token is used first and defeated at the start of the regroup phase', () => {
   const st = T({ ground: ['Battlefield Marine'], hand: ['Jetpack'] });
@@ -434,7 +434,7 @@ test('Brutal Traditions and Kylo\'s TIE Silencer: played from the discard pile w
   const st2 = T({ hand: ['Kylo\'s TIE Silencer', 'Pillage'], res: 20 });
   const k = uid(st2, 'Kylo\'s TIE Silencer', 0);
   play(st2, 'Pillage'); ans(st2, 'You');
-  assert.equal(card(k).z, 'disc');
+  assert.equal(zoneOf(k), 'disc');
   st2.g.act = 0;
   assert.ok(legalOf(st2, 0).some(x => x.t === 'play' && x.card === k));
 });
@@ -442,21 +442,21 @@ test('Unrefusable Offer: the collector plays the unit for free, ready; it is def
   const st = T({ ground: ['Wampa'], hand: ['Unrefusable Offer'] }, { ground: ['Battlefield Marine'] });
   const m = uid(st, 'Battlefield Marine', 1);
   play(st, 'Unrefusable Offer', { to: m });
-  st.g.act = 1; st.g.c[uid(st, 'Wampa', 0)].x = 0;
+  st.g.act = 1; st.g.cs[uid(st, 'Wampa', 0)].x = 0;
   st.g.act = 0; attack(st, 'Wampa', 'Battlefield Marine');
   if (st.g.ask) ans(st, /Bounty|Collect/);
-  assert.ok(isUnit(m)); assert.equal(card(m).ctrl, 0); assert.equal(card(m).x, 0);
+  assert.ok(isUnit(m)); assert.equal(ctrlOf(m), 0); assert.equal(card(m).x, 0);
   toRegroup(st);
-  assert.equal(card(m).z, 'disc');
+  assert.equal(zoneOf(m), 'disc');
 });
 test('Stolen Landspeeder: played from hand, the opponent takes it; its Bounty brings it back to its owner', () => {
   const st = T({ hand: ['Stolen Landspeeder'], ground: ['Wampa'] });
   play(st, 'Stolen Landspeeder');
   const s = uid(st, 'Stolen Landspeeder');
-  assert.equal(card(s).ctrl, 1);
+  assert.equal(ctrlOf(s), 1);
   st.g.act = 0; attack(st, 'Wampa', 'Stolen Landspeeder');
   ans(st, 'Collect it');
-  assert.ok(isUnit(s)); assert.equal(card(s).ctrl, 0); assert.equal(card(s).ex, 1);
+  assert.ok(isUnit(s)); assert.equal(ctrlOf(s), 0); assert.equal(card(s).ex, 1);
 });
 test('Give In to Your Anger: the opponent\'s next action must be an attack with that unit, on a unit if able', () => {
   const st = T({ hand: ['Give In to Your Anger'], ground: ['Battlefield Marine'] }, { ground: ['Wampa'] });
@@ -498,7 +498,7 @@ test('Qi\'ra, Playing Her Part: the named card costs 3 more for her opponents', 
 test('Mercenary Gunship: any player may pay 4 to take control of it', () => {
   const st = T({}, { space: ['Mercenary Gunship'] });
   useAb(st, /Take control/);
-  assert.equal(card(uid(st, 'Mercenary Gunship')).ctrl, 0);
+  assert.equal(ctrlOf(uid(st, 'Mercenary Gunship')), 0);
 });
 test('Zorii Bliss: draw on attack, discard a card at the start of the regroup phase', () => {
   const st = T({ ground: ['Zorii Bliss'] });
@@ -507,7 +507,7 @@ test('Zorii Bliss: draw on attack, discard a card at the start of the regroup ph
   assert.equal(hand(st, 0), h + 1);
   toRegroup(st);
   if (st.g.ask && /Zorii/.test(st.g.ask.prompt)) ans(st, st.g.ask.opts[0].v);
-  assert.equal(st.g.p[0].disc.length, 1);
+  assert.equal(st.g.P[0].disc.length, 1);
 });
 test('Enfys Nest: a defender attacked using Ambush gets -3/-0', () => {
   const st = T({ ground: ['SHD_219'], hand: ['Cloud-Rider'] }, { ground: ['Battlefield Marine'] });
@@ -554,7 +554,7 @@ test('Evidence of the Crime: take control of an upgrade that costs 3 or less and
   st.g.act = 0; play(st, 'Evidence of the Crime');
   if (st.g.ask && /Take control/.test(st.g.ask.prompt)) ans(st, /Foundling/);
   ans(st, 'Wampa');
-  assert.equal(card(f).ctrl, 0); assert.equal(card(f).on, uid(st, 'Wampa', 0));
+  assert.equal(ctrlOf(f), 0); assert.equal(card(f).on, uid(st, 'Wampa', 0));
 });
 test('Pre Vizsla: pay an upgrade\'s cost to take control of it and attach it to him', () => {
   const st = T({ hand: ['Pre Vizsla'], res: 20 }, { ground: ['Battlefield Marine'], hand: ['Foundling'] });
@@ -562,7 +562,7 @@ test('Pre Vizsla: pay an upgrade\'s cost to take control of it and attach it to 
   st.g.act = 1; play(st, 'Foundling', { to: uid(st, 'Battlefield Marine', 1) });
   st.g.act = 0; play(st, 'Pre Vizsla');
   ans(st, /Foundling/);
-  assert.equal(card(f).ctrl, 0); assert.equal(card(f).on, uid(st, 'Pre Vizsla', 0));
+  assert.equal(ctrlOf(f), 0); assert.equal(card(f).on, uid(st, 'Pre Vizsla', 0));
 });
 test('Bounty Hunter\'s Quarry: the collector searches 5 cards for a unit that costs 3 or less and plays it for free', () => {
   const st = T({ ground: ['Wampa'], deck: ['Battlefield Marine', 'Underworld Thug'] }, { ground: ['Death Star Stormtrooper'], hand: ['Bounty Hunter\'s Quarry'] });
@@ -579,7 +579,7 @@ test('Triple Dark Raid: a Vehicle from the top 7 is played for 5 less, ready, an
   play(st, 'Triple Dark Raid'); ans(st, 'TIE/ln Fighter');
   assert.ok(isUnit(f)); assert.equal(card(f).x, 0);
   toRegroup(st);
-  assert.equal(card(f).z, 'hand');
+  assert.equal(zoneOf(f), 'hand');
 });
 test('Endless Legions: each revealed unit resource is played for free', () => {
   const st = T({ hand: ['Endless Legions'], res: 20, resCards: ['Battlefield Marine', 'Wampa'] });
@@ -589,4 +589,12 @@ test('Endless Legions: each revealed unit resource is played for free', () => {
   if (st.g.ask && /Reveal/.test(st.g.ask.prompt)) ans(st, /None|Done/);
   answerAll(st, /Play a revealed/);
   assert.ok(isUnit(m)); assert.ok(isUnit(w));
+});
+test('The Mandalorian: playing an upgrade lets him exhaust to exhaust an enemy unit with 4 or less remaining HP', () => {
+  const st = T({ leader: 'SHD_018', ground: ['Battlefield Marine'], hand: ['Academy Training'] }, { ground: ['Wampa', 'Death Star Stormtrooper'] });
+  play(st, 'Academy Training', { to: uid(st, 'Battlefield Marine', 0) });
+  ans(st, 'Yes');
+  if (st.g.ask) ans(st, 'Death Star Stormtrooper');
+  assert.equal(card(P(0).lead).x, 1);
+  assert.equal(card(uid(st, 'Death Star Stormtrooper', 1)).x, 1);
 });

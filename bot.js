@@ -9,7 +9,7 @@ import { legalOf } from './rules.js';
 
 const pickR = (list, rng) => list[Math.floor(rng() * list.length)];
 const uidOf = v => (typeof v === 'string' && /^c\d+$/.test(v) ? Number(v.slice(1)) : typeof v === 'string' && /^up\d+$/.test(v) ? Number(v.slice(2)) : -1);
-const value = (st, u) => (u < 0 || !card(st, u) ? 0 : costOfCard(st, u) * 2 + (isUnit(st, u) ? power(st, u) + Math.max(0, remaining(st, u)) : 0) + (isLeader(st, u) ? 6 : 0));
+const value = (st, u) => (u < 0 ? 0 : costOfCard(st, u) * 2 + (isUnit(st, u) ? power(st, u) + Math.max(0, remaining(st, u)) : 0) + (isLeader(st, u) ? 6 : 0));
 
 /** The bot's answer to the question g.ask. */
 function answer(st, seat, rng, level) {

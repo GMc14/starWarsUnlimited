@@ -3,7 +3,7 @@
  * already tested. Run with `node set-tests.mjs ibh` (part of `npm test`).
  */
 import assert from 'node:assert/strict';
-import { listAbilities } from '../test-st.js';
+import { listAbilities, idOf } from '../test-st.js';
 import { REG, CARDS } from '../core.js';
 import { enter, card, P, power } from '../test-st.js';
 import { deckProblems, implemented, STARTERS } from '../data.js';
@@ -19,7 +19,7 @@ function useAb(st, re) {
 }
 const passTurn = st => go(st, { t: 'pass', seat: st.g.act });
 /** Put an IBH leader (by id) in seat p's leader zone: the table finds leaders by name, and Leia and Vader have several. */
-const leader = (st, p, id) => { enter(st); st.g.c[st.g.p[p].lead].id = id; return st; };
+const leader = (st, p, id) => { enter(st); st.g.code[st.g.P[p].lead] = id; return st; };
 const baseDmg = (st, p) => { enter(st); return card(P(p).base).d; };
 const setBase = (st, p, d) => { enter(st); card(P(p).base).d = d; return st; };
 const handN = (st, p) => { enter(st); return P(p).hand.length; };
@@ -154,7 +154,7 @@ test('Admiral Ozzel: when defeated, the opponent discards a card of their choice
   attack(st, 'Hoth Trooper', 'Admiral Ozzel');
   assert.equal(st.g.ask.seat, 0, 'the opponent of Ozzel\'s controller chooses');
   ans(st, 'Watch This');
-  enter(st); assert.deepEqual(P(0).hand.map(u => CARDS[card(u).id].n), ['Recovery']);
+  enter(st); assert.deepEqual(P(0).hand.map(u => CARDS[idOf(u)].n), ['Recovery']);
   const st2 = setBase(table({ 0: { ground: ['Tauntaun Mount'] }, 1: { ground: ['First Legion Trooper'] } }), 0, 4);
   attack(st2, 'Tauntaun Mount', 'First Legion Trooper');
   assert.equal(baseDmg(st2, 0), 2);
@@ -191,7 +191,7 @@ test('I\'ve Found Them: draw a unit of the top 3 and discard the others; with no
   play(st, 'I\'ve Found Them');
   ans(st, /Trench Defender/);
   enter(st);
-  assert.deepEqual(P(0).hand.map(u => CARDS[card(u).id].n), ['Trench Defender']);
+  assert.deepEqual(P(0).hand.map(u => CARDS[idOf(u)].n), ['Trench Defender']);
   assert.equal(P(0).disc.length, 3, 'two revealed cards and the event');
   const st2 = table({ 0: { hand: ['IBH_009'], deck: ['Recovery', 'Watch This', 'Recovery', 'Hoth Trooper'] }, 1: {} });
   play(st2, 'I\'ve Found Them');

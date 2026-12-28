@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import game, { legalOf, secrets } from './rules.js';
-import { newPh, aspectPenalty } from './test-st.js';
+import { newPh, idOf, aspectPenalty, zoneOf, ctrlOf, setDown } from './test-st.js';
 import { newMatch, apply, replay, botAction, canUndo, check } from '../common/board/engine.js';
 import { knownAt } from '../common/lib/known.js';
 import { CARDS } from './core.js';
@@ -25,15 +25,15 @@ test('setup: flip, initiative, six cards, one mulligan each, two resources, roun
   const w = g.ask.seat;
   go(st, { t: 'ans', seat: w, v: 'sopp' });
   assert.equal(st.g.init, 1 - w);
-  assert.equal(st.g.p[0].hand.length, 6); assert.equal(st.g.p[1].hand.length, 6);
+  assert.equal(st.g.P[0].hand.length, 6); assert.equal(st.g.P[1].hand.length, 6);
   assert.equal(st.g.step, 'mull'); assert.equal(game.toMove(st), st.g.init);
   go(st, { t: 'mull', seat: st.g.init, yes: true });
   go(st, { t: 'mull', seat: 1 - st.g.init, yes: false });
-  assert.equal(st.g.p[0].hand.length, 6);
-  for (const p of [0, 1]) for (let k = 0; k < 2; k++) go(st, { t: 'res', seat: p, card: st.g.p[p].hand[0] });
+  assert.equal(st.g.P[0].hand.length, 6);
+  for (const p of [0, 1]) for (let k = 0; k < 2; k++) go(st, { t: 'res', seat: p, card: st.g.P[p].hand[0] });
   assert.equal(st.g.round, 1); assert.equal(st.g.phase, 'action'); assert.equal(st.g.act, st.g.init);
-  assert.equal(st.g.p[0].res.length, 2); assert.ok(st.g.p[0].res.every(u => !st.g.c[u].x), 'starting resources are ready');
-  assert.equal(st.g.p[0].hand.length, 4);
+  assert.equal(st.g.P[0].res.length, 2); assert.ok(st.g.P[0].res.every(u => !st.g.cs[u].x), 'starting resources are ready');
+  assert.equal(st.g.P[0].hand.length, 4);
 });
 
 test('passing: two passes in a row end the action phase; regroup draws 2, resources 0 or 1, readies everything', () => {
@@ -43,13 +43,13 @@ test('passing: two passes in a row end the action phase; regroup draws 2, resour
   assert.equal(st.g.act, 1);
   go(st, { t: 'pass', seat: 1 });
   assert.equal(st.g.phase, 'regroup');
-  assert.equal(st.g.p[0].hand.length, 2); assert.equal(st.g.p[1].hand.length, 2);
+  assert.equal(st.g.P[0].hand.length, 2); assert.equal(st.g.P[1].hand.length, 2);
   assert.equal(game.toMove(st), 0);
-  go(st, { t: 'res', seat: 0, card: st.g.p[0].hand[0] });
+  go(st, { t: 'res', seat: 0, card: st.g.P[0].hand[0] });
   go(st, { t: 'res', seat: 1 });
-  assert.equal(st.g.p[0].res.length, 11); assert.equal(st.g.p[1].res.length, 10);
+  assert.equal(st.g.P[0].res.length, 11); assert.equal(st.g.P[1].res.length, 10);
   assert.equal(st.g.round, 2); assert.equal(card(uid(st, 'Battlefield Marine')).x, 0);
-  assert.ok(st.g.p[0].res.every(u => !st.g.c[u].x), 'the new resource readies too');
+  assert.ok(st.g.P[0].res.every(u => !st.g.cs[u].x), 'the new resource readies too');
 });
 
 test('a pass, then an action, then a pass does not end the phase', () => {
@@ -89,7 +89,7 @@ test('an empty deck: each card not drawn deals 3 damage to the base', () => {
   const b1 = baseLeft(1);
   go(st, { t: 'pass', seat: 0 }); go(st, { t: 'pass', seat: 1 });
   assert.equal(baseLeft(1), b1 - 6);
-  assert.equal(st.g.p[0].hand.length, 1);
+  assert.equal(st.g.P[0].hand.length, 1);
   assert.equal(baseLeft(0), 30 - 3);
 });
 
@@ -104,7 +104,7 @@ test('aspect penalty: 2 more for each aspect icon the leader and base do not cov
   assert.ok(!legal.includes('Saw Gerrera'), 'Saw Gerrera (4, Aggression ×2) costs 8');
   assert.ok(legal.includes('Bodhi Rook'), 'Bodhi Rook (3, Cunning ×2): the base covers one Cunning, so 5');
   play(st, 'Bodhi Rook');
-  assert.equal(st.g.p[0].res.filter(u => st.g.c[u].x).length, 5);
+  assert.equal(st.g.P[0].res.filter(u => st.g.cs[u].x).length, 5);
 });
 
 test('Del Meeko: events played by opponents cost 1 more', () => {
@@ -114,9 +114,9 @@ test('Del Meeko: events played by opponents cost 1 more', () => {
 
 test('Saw Gerrera: an opponent deals 2 damage to their own base to play an event', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', hand: ['Repair'], res: 3 }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['Saw Gerrera'] } });
-  card(st.g.p[0].base).d = 5;
+  card(st.g.P[0].base).d = 5;
   play(st, 'Repair'); ans(st, /Your base/);
-  assert.equal(card(st.g.p[0].base).d, 5 - 3 + 2);
+  assert.equal(card(st.g.P[0].base).d, 5 - 3 + 2);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -125,8 +125,8 @@ test('Saw Gerrera: an opponent deals 2 damage to their own base to play an event
 test('attack: both deal combat damage at once; a unit with no HP left is defeated; attacking exhausts', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['Battlefield Marine', 'Consular Security Force'] }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['Death Star Stormtrooper', 'Admiral Motti'] } });
   attack(st, 'Battlefield Marine', 'Death Star Stormtrooper');
-  assert.deepEqual(st.g.p[1].ground.map(nameOf), ['Admiral Motti']);
-  assert.deepEqual(st.g.p[0].ground.map(nameOf), ['Consular Security Force'], 'the 3/3 Marine and the 3/1 Stormtrooper defeat each other');
+  assert.deepEqual(st.g.P[1].ground.map(nameOf), ['Admiral Motti']);
+  assert.deepEqual(st.g.P[0].ground.map(nameOf), ['Consular Security Force'], 'the 3/3 Marine and the 3/1 Stormtrooper defeat each other');
   st.g.act = 0;
   attack(st, 'Consular Security Force', 'Admiral Motti');
   const m = uid(st, 'Consular Security Force');
@@ -187,9 +187,9 @@ test('Raid and Grit: power while attacking, power per damage', () => {
 
 test('Restore: heals the attacker\'s base as it attacks', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', space: ['Restored ARC-170'] }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
-  card(st.g.p[0].base).d = 4;
+  card(st.g.P[0].base).d = 4;
   attack(st, 'Restored ARC-170', 'base');
-  assert.equal(card(st.g.p[0].base).d, 3, 'Restore 1');
+  assert.equal(card(st.g.P[0].base).d, 3, 'Restore 1');
 });
 
 test('Ambush: played, it may ready and attack an enemy unit (never a base); with none it does nothing', () => {
@@ -209,7 +209,7 @@ test('Shielded: the unit enters play with a Shield token', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', hand: ['Wilderness Fighter', 'Consular Security Force'] }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
   const shielded = Object.values(CARDS).find(d => d.t === 'unit' && /^Shielded/i.test(d.text));
   const st2 = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', hand: [shielded.id] }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
-  go(st2, { t: 'play', seat: 0, card: st2.g.p[0].hand[0] });
+  go(st2, { t: 'play', seat: 0, card: st2.g.P[0].hand[0] });
   while (st2.g.ask) ans(st2, st2.g.ask.opts[st2.g.ask.opts.length - 1].v);
   assert.equal(card(units(0)[0]).sh, 1, `${shielded.n} comes in with a Shield`);
 });
@@ -230,7 +230,7 @@ test('upgrades: attach, add power and HP, go to the discard pile with the unit',
   assert.equal(power(motti), CARDS[id('Admiral Motti')].p + 2);
   st.g.act = 0;
   attack(st, 'Admiral Motti', 'AT-ST');
-  assert.equal(st.g.p[0].disc.map(nameOf).sort().join(), 'Academy Training,Admiral Motti');
+  assert.equal(st.g.P[0].disc.map(nameOf).sort().join(), 'Academy Training,Admiral Motti');
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -238,22 +238,22 @@ test('upgrades: attach, add power and HP, go to the discard pile with the unit',
 // ---------------------------------------------------------------------------------------------
 test('deploying a leader: an epic action at its resource count, once a game; defeated, it goes back exhausted', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', res: 5 }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['AT-ST'] } });
-  const luke = st.g.p[0].lead;
+  const luke = st.g.P[0].lead;
   assert.ok(!legalOf(st, 0).some(a => a.t === 'ability' && a.id === `${luke}:e`), 'Luke needs 6 resources');
-  st.g.p[0].res.push(newCard(FILLER, 0)); st.g.c[st.g.p[0].res[5]].z = 'res';
+  setDown(newCard(FILLER, 0), 0, 'res');
   go(st, { t: 'ability', seat: 0, id: `${luke}:e` });
   assert.ok(units(0).includes(luke)); assert.equal(card(luke).x, 0, 'deployed ready');
   st.g.act = 1;
   card(luke).d = remaining(luke) - 1; card(luke).sh = 0;
   attack(st, 'AT-ST', 'Luke Skywalker');
-  assert.equal(st.g.p[0].lead, luke); assert.equal(card(luke).x, 1);
+  assert.equal(st.g.P[0].lead, luke); assert.equal(card(luke).x, 1);
   assert.ok(!legalOf(st, 0).some(a => a.t === 'ability' && a.id === `${luke}:e`), 'a leader deploys only once');
 });
 
 test('Darth Vader (leader): after a Villainy card, 1 damage to a unit and 1 to a base', () => {
   const st = table({ 0: { leader: 'Darth Vader', base: 'Command Center', hand: ['Admiral Motti'], res: 4 }, 1: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['Battlefield Marine'] } });
   play(st, 'Admiral Motti'); st.g.act = 0;
-  const v = st.g.p[0].lead;
+  const v = st.g.P[0].lead;
   go(st, { t: 'ability', seat: 0, id: `${v}:0` });
   ans(st, 'Battlefield Marine'); ans(st, /Ben's base/);
   assert.equal(dmg(st, 'Battlefield Marine', 1), 1); assert.equal(baseLeft(1), CARDS[id('Administrator\'s Tower')].hp - 1);
@@ -263,13 +263,13 @@ test('Darth Vader (leader): after a Villainy card, 1 damage to a unit and 1 to a
 test('Luke Skywalker (leader): a Shield to a Heroism unit played this phase', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', hand: ['Battlefield Marine'] }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
   play(st, 'Battlefield Marine'); st.g.act = 0;
-  go(st, { t: 'ability', seat: 0, id: `${st.g.p[0].lead}:0` });
+  go(st, { t: 'ability', seat: 0, id: `${st.g.P[0].lead}:0` });
   assert.equal(card(uid(st, 'Battlefield Marine')).sh, 1);
 });
 
 test('base epic action: once a game (Jedha City gives -4/-0)', () => {
   const st = table({ 0: { leader: 'Boba Fett', base: 'Jedha City' }, 1: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['AT-ST'] } });
-  const b = st.g.p[0].base;
+  const b = st.g.P[0].base;
   go(st, { t: 'ability', seat: 0, id: `${b}:e` });
   assert.equal(power(uid(st, 'AT-ST')), CARDS[id('AT-ST')].p - 4);
   st.g.act = 0;
@@ -278,7 +278,7 @@ test('base epic action: once a game (Jedha City gives -4/-0)', () => {
 
 test('Chirrut Îmwe (unit side): not defeated for having no HP during the action phase, defeated in regroup', () => {
   const st = table({ 0: { leader: 'Chirrut Îmwe', base: 'Administrator\'s Tower', res: 5 }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['AT-ST'] } });
-  const c = st.g.p[0].lead;
+  const c = st.g.P[0].lead;
   go(st, { t: 'ability', seat: 0, id: `${c}:e` });
   card(c).sh = 0;
   attack(st, 'AT-ST', 'Chirrut Îmwe');
@@ -295,7 +295,7 @@ test('I Am Your Father: 7 damage, or the player who played it draws 3', () => {
   play(st, 'I Am Your Father');
   assert.equal(st.g.ask.seat, 1);
   ans(st, /"No"/);
-  assert.equal(st.g.p[0].hand.length, 3);
+  assert.equal(st.g.P[0].hand.length, 3);
   const st2 = table({ 0: { leader: 'Darth Vader', base: 'Command Center', hand: ['I Am Your Father'] }, 1: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['Consular Security Force'] } });
   play(st2, 'I Am Your Father'); ans(st2, /Take 7/);
   assert.equal(units(1).length, 0);
@@ -303,27 +303,27 @@ test('I Am Your Father: 7 damage, or the player who played it draws 3', () => {
 
 test('Relentless: the first event an opponent plays each round loses all abilities', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', hand: ['Repair', 'Repair'] }, 1: { leader: 'Darth Vader', base: 'Command Center', space: ['Relentless'] } });
-  card(st.g.p[0].base).d = 6;
+  card(st.g.P[0].base).d = 6;
   play(st, 'Repair');
-  assert.equal(st.g.ask, null); assert.equal(card(st.g.p[0].base).d, 6);
+  assert.equal(st.g.ask, null); assert.equal(card(st.g.P[0].base).d, 6);
   st.g.act = 0;
   play(st, 'Repair'); ans(st, /Your base/);
-  assert.equal(card(st.g.p[0].base).d, 3);
+  assert.equal(card(st.g.P[0].base).d, 3);
 });
 
 test('Change of Heart: control of the unit until the regroup phase', () => {
   const st = table({ 0: { leader: 'Han Solo', base: 'Administrator\'s Tower', hand: ['Change of Heart'] }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['AT-ST'] } });
   play(st, 'Change of Heart');
-  const at = uid(st, 'AT-ST'); assert.equal(card(at).ctrl, 0);
+  const at = uid(st, 'AT-ST'); assert.equal(ctrlOf(at), 0);
   go(st, { t: 'pass', seat: 1 }); go(st, { t: 'pass', seat: 0 });
-  assert.equal(card(at).ctrl, 1); assert.ok(units(1).includes(at));
+  assert.equal(ctrlOf(at), 1); assert.ok(units(1).includes(at));
 });
 
 test('Sneak Attack: the unit enters ready, costs 3 less, and is defeated at the start of the regroup phase', () => {
   const st = table({ 0: { leader: 'Han Solo', base: 'Administrator\'s Tower', hand: ['Sneak Attack', 'Bodhi Rook'], res: 4 }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
   play(st, 'Sneak Attack');
   const b = uid(st, 'Bodhi Rook', 0); assert.equal(card(b).x, 0);
-  assert.equal(st.g.p[0].res.filter(u => st.g.c[u].x).length, 2, 'Sneak Attack 2, Bodhi Rook 3 - 3');
+  assert.equal(st.g.P[0].res.filter(u => st.g.cs[u].x).length, 2, 'Sneak Attack 2, Bodhi Rook 3 - 3');
   go(st, { t: 'pass', seat: 1 }); go(st, { t: 'pass', seat: 0 });
   assert.ok(!units(0).includes(b));
 });
@@ -335,14 +335,14 @@ test('Millennium Falcon: enters ready; as cards ready in the regroup phase, pay 
   go(st, { t: 'pass', seat: 1 }); go(st, { t: 'pass', seat: 0 });
   go(st, { t: 'res', seat: 0 }); go(st, { t: 'res', seat: 1 });
   assert.equal(st.g.ask, null, 'no ready resource before the ready step: she goes back to hand');
-  assert.ok(st.g.p[0].hand.includes(f));
+  assert.ok(st.g.P[0].hand.includes(f));
   const st2 = table({ 0: { leader: 'Han Solo', base: 'Administrator\'s Tower', hand: ['Millennium Falcon'], res: 4 }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
   play(st2, 'Millennium Falcon');
   go(st2, { t: 'pass', seat: 1 }); go(st2, { t: 'pass', seat: 0 });
   go(st2, { t: 'res', seat: 0 }); go(st2, { t: 'res', seat: 1 });
   ans(st2, 'Pay 1');
   assert.ok(units(0).some(u => nameOf(u) === 'Millennium Falcon'));
-  assert.ok(st2.g.p[0].res.every(u => !st2.g.c[u].x), 'paid before the ready step: every resource readies');
+  assert.ok(st2.g.P[0].res.every(u => !st2.g.cs[u].x), 'paid before the ready step: every resource readies');
 });
 
 test('triggers of both players at once: the active player chooses whose resolve first (CR 7.6.10)', () => {
@@ -353,7 +353,7 @@ test('triggers of both players at once: the active player chooses whose resolve 
   assert.match(ask(st), /whose resolve first/);
   ans(st, /Ann's first/);
   assert.match(ask(st), /General Krell/, 'Ann\'s Krell resolves before Ben\'s Gideon Hask'); ans(st, 'Yes');
-  assert.equal(st.g.p[0].hand.length, 1);
+  assert.equal(st.g.P[0].hand.length, 1);
 });
 
 test('two of one player\'s triggers at once: they choose which resolves next', () => {
@@ -366,7 +366,7 @@ test('two of one player\'s triggers at once: they choose which resolves next', (
   ans(st, 'Agent Kallus');
   assert.match(ask(st), /Agent Kallus: draw/); ans(st, 'Yes');
   assert.match(ask(st), /General Krell/); ans(st, 'Yes');
-  assert.equal(st.g.p[0].hand.length, 2);
+  assert.equal(st.g.P[0].hand.length, 2);
 });
 
 test('General Krell: another friendly unit defeated, you may draw', () => {
@@ -374,7 +374,7 @@ test('General Krell: another friendly unit defeated, you may draw', () => {
   st.g.act = 1;
   attack(st, 'AT-ST', 'Battlefield Marine');
   assert.match(ask(st), /General Krell/); ans(st, 'Yes');
-  assert.equal(st.g.p[0].hand.length, 1);
+  assert.equal(st.g.P[0].hand.length, 1);
 });
 
 test('General Krell: units defeated at the same moment as Krell still draw (Forceteki: a gained When Defeated)', () => {
@@ -385,7 +385,7 @@ test('General Krell: units defeated at the same moment as Krell still draw (Forc
     if (/General Krell\): draw/.test(ask(st))) { draws++; ans(st, 'Yes'); } else ans(st, st.g.ask.opts[0].v);
   }
   assert.equal(draws, 2, 'the Marine and R2-D2 each draw; Krell himself does not');
-  assert.equal(st.g.p[1].hand.length, 2);
+  assert.equal(st.g.P[1].hand.length, 2);
 });
 
 test('General Krell: defeated alone, no draw', () => {
@@ -393,7 +393,7 @@ test('General Krell: defeated alone, no draw', () => {
   card(uid(st, 'General Krell', 1)).d = 3;
   attack(st, 'AT-ST', 'General Krell');
   assert.equal(st.g.ask, null);
-  assert.equal(st.g.p[1].hand.length, 0);
+  assert.equal(st.g.P[1].hand.length, 0);
 });
 
 test('Smoke and Cinders: both players choose, then both discard at once (Forceteki DiscardCardsFromHandSystem)', () => {
@@ -401,36 +401,36 @@ test('Smoke and Cinders: both players choose, then both discard at once (Forcete
   play(st, 'Smoke and Cinders');
   for (let k = 0; k < 6 && st.g.ask && st.g.ask.seat === 0; k++) ans(st, st.g.ask.opts[0].v);
   assert.equal(st.g.ask && st.g.ask.seat, 1, 'Ben chooses next');
-  assert.equal(st.g.p[0].hand.length, 4, 'Ann has not discarded yet');
+  assert.equal(st.g.P[0].hand.length, 4, 'Ann has not discarded yet');
   for (let k = 0; k < 6 && st.g.ask; k++) ans(st, st.g.ask.opts[0].v);
-  assert.equal(st.g.p[0].hand.length, 2); assert.equal(st.g.p[1].hand.length, 2);
+  assert.equal(st.g.P[0].hand.length, 2); assert.equal(st.g.P[1].hand.length, 2);
 });
 
 test('Superlaser Technician: defeated, it may go into play as a ready resource', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['AT-ST'] }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['Superlaser Technician'], res: 3 } });
   attack(st, 'AT-ST', 'Superlaser Technician');
   ans(st, 'Yes');
-  assert.equal(st.g.p[1].res.length, 4); assert.equal(card(st.g.p[1].res[3]).x, 0);
+  assert.equal(st.g.P[1].res.length, 4); assert.equal(card(st.g.P[1].res[3]).x, 0);
 });
 
 test('Traitorous: take control of a unit that costs 3 or less; it goes back when Traitorous leaves', () => {
   const st = table({ 0: { leader: 'Darth Vader', base: 'Command Center', hand: ['Traitorous', 'Confiscate'] }, 1: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['Battlefield Marine'] } });
   const m = uid(st, 'Battlefield Marine');
   go(st, { t: 'play', seat: 0, card: uid(st, 'Traitorous'), to: m });
-  assert.equal(card(m).ctrl, 0);
+  assert.equal(ctrlOf(m), 0);
   st.g.act = 0;
   play(st, 'Confiscate');
-  assert.equal(card(m).ctrl, 1); assert.ok(units(1).includes(m));
+  assert.equal(ctrlOf(m), 1); assert.ok(units(1).includes(m));
 });
 
 test('Han Solo (leader): resource a card from hand, ready; a resource is defeated at the start of the next action phase', () => {
   const st = table({ 0: { leader: 'Han Solo', base: 'Administrator\'s Tower', hand: ['R2-D2'], res: 2 }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
-  go(st, { t: 'ability', seat: 0, id: `${st.g.p[0].lead}:0` });
-  assert.equal(st.g.p[0].res.length, 3);
+  go(st, { t: 'ability', seat: 0, id: `${st.g.P[0].lead}:0` });
+  assert.equal(st.g.P[0].res.length, 3);
   go(st, { t: 'pass', seat: 1 }); go(st, { t: 'pass', seat: 0 });
   go(st, { t: 'res', seat: 0 }); go(st, { t: 'res', seat: 1 });
   if (st.g.ask) ans(st, st.g.ask.opts[0].v);
-  assert.equal(st.g.p[0].res.length, 2);
+  assert.equal(st.g.P[0].res.length, 2);
 });
 
 test('Avenger: the opponent chooses one of their non-leader units to defeat', () => {
@@ -446,12 +446,12 @@ test('Vanquish defeats a non-leader unit; Waylay returns one to hand', () => {
   play(st, 'Vanquish'); ans(st, 'AT-ST');
   st.g.act = 0;
   play(st, 'Waylay');
-  assert.ok(st.g.p[1].hand.some(u => nameOf(u) === 'Admiral Motti'));
+  assert.ok(st.g.P[1].hand.some(u => nameOf(u) === 'Admiral Motti'));
 });
 
 test('one trigger window: When Played, Ambush and other cards\' reactions are ordered by their player (Forceteki AmbushAbility)', () => {
   const st = table({ 0: { leader: 'Darth Vader', base: 'Command Center', ground: ['Colonel Yularen'], hand: ['Rogue Squadron Skirmisher'], disc: ['Admiral Motti'] }, 1: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['Battlefield Marine'] } });
-  card(st.g.p[0].base).d = 5;
+  card(st.g.P[0].base).d = 5;
   play(st, 'Rogue Squadron Skirmisher');
   const q = st.g.ask;
   assert.equal(q.seat, 0);
@@ -459,7 +459,7 @@ test('one trigger window: When Played, Ambush and other cards\' reactions are or
   ans(st, 'Rogue Squadron Skirmisher: Ambush');              // Ambush first, before the When Played
   ans(st, 'Colonel Yularen');
   assert.match(ask(st), /Ambush/, 'Ambush resolves first');
-  assert.ok(st.g.p[0].disc.some(u => nameOf(u) === 'Admiral Motti'), 'the When Played has not resolved yet');
+  assert.ok(st.g.P[0].disc.some(u => nameOf(u) === 'Admiral Motti'), 'the When Played has not resolved yet');
 });
 
 test('one trigger window: On Attack and the defender\'s When Attacked; the active player chooses whose resolve first', () => {
@@ -521,7 +521,7 @@ test('a unit returned to its owner\'s hand stays known to the other player until
 
 test('a base at 0 HP ends the game: the other player wins', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['AT-ST'] }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
-  card(st.g.p[1].base).d = CARDS[id('Command Center')].hp - 1;
+  card(st.g.P[1].base).d = CARDS[id('Command Center')].hp - 1;
   attack(st, 'AT-ST', 'base');
   assert.ok(st.over); assert.deepEqual(st.outcome.winners || game.outcome(st).winners, [0]);
 });
@@ -571,7 +571,7 @@ test('deck import: SWU-DB JSON, checks, and the lobby value round trip', () => {
   assert.ok(!/[.#$[\]/]/.test(v.replace(/\./g, '')) && !v.includes('/'));
   assert.deepEqual(decodeDeck(v), d);
   const st = newMatch(game, { seats, seed: 3, options: { deck0: v, deck1: 'vader' } });
-  assert.equal(nameOf(st.g.p[0].ldr), 'Luke Skywalker');
+  assert.equal(nameOf(st.g.P[0].ldr), 'Luke Skywalker');
   assert.match(parseSwuDb('nope').error, /JSON/);
   const bad = { ...d, deck: { ...d.deck, SOR_046: 4, NOPE_010: 1 } };
   const probs = deckProblems(bad).join(' ');
@@ -620,7 +620,7 @@ test('bot matches: every deck pairing finishes; replaying the moves gives the sa
       for (const [k, s] of [[a, 0], [b, 1]]) { rates[k] = rates[k] || [0, 0]; rates[k][1]++; if (w === s) rates[k][0]++; }
       if (seed === 3) {
         const again = replay(game, { seats: st.seats, seed: st.seed, options: st.options }, st.history.map(h => h.a));
-        assert.deepEqual(again.g.p, st.g.p); assert.deepEqual(again.log, st.log);
+        assert.deepEqual(again.g.P, st.g.P); assert.deepEqual(again.log, st.log);
       }
     }
   }
@@ -651,24 +651,24 @@ function tsGame(n, seed = 7, o = {}) {
   const st = newMatch(game, { seats: TS_NAMES.slice(0, n).map(name => ({ name })), seed, options });
   go(st, { t: 'ans', seat: st.g.ask.seat, v: 's0' });
   while (st.g.step === 'mull') go(st, { t: 'mull', seat: game.toMove(st), yes: false });
-  while (st.g.step === 'res') { const p = game.toMove(st)[0]; go(st, { t: 'res', seat: p, card: st.g.p[p].hand[0] }); }
+  while (st.g.step === 'res') { const p = game.toMove(st)[0]; go(st, { t: 'res', seat: p, card: st.g.P[p].hand[0] }); }
   return st;
 }
 /** Put a card into play for seat p in a real match (ready, as if it had been there since round 0). */
-function put(st, p, name, zone = 'ground') { enter(st); const u = newCard(id(name), p); st.g.c[u].z = zone; st.g.c[u].ent = 0; st.g.p[p][zone].push(u); return u; }
-const baseOf = (st, p) => st.g.c[st.g.p[p].base];
+function put(st, p, name, zone = 'ground') { enter(st); const u = newCard(id(name), p); setDown(u, p, zone, { ent: 0 }); return u; }
+const baseOf = (st, p) => st.g.cs[st.g.P[p].base];
 
 test('Twin Suns setup: three players, two leaders each below the base, six cards, mulligans and resources clockwise from the initiative', () => {
   const st = newMatch(game, { seats: TS_NAMES.slice(0, 3).map(name => ({ name })), seed: 4, options: { format: 'twinSuns', deck0: encodeDeck(tsDeck(true)), deck1: encodeDeck(tsDeck(false)), deck2: encodeDeck(tsDeck(true, 2)) } });
   assert.equal(st.g.ask.opts.length, 3, 'the chosen player picks any of the three to take the initiative');
   go(st, { t: 'ans', seat: st.g.ask.seat, v: 's1' });
   assert.equal(st.g.init, 1);
-  for (const p of [0, 1, 2]) { assert.equal(st.g.p[p].hand.length, 6); assert.equal(card(st.g.p[p].lead).z, 'lead'); assert.equal(card(st.g.p[p].lead2).z, 'lead'); }
-  assert.equal(nameOf(st.g.p[1].lead2), 'Grand Moff Tarkin');
+  for (const p of [0, 1, 2]) { assert.equal(st.g.P[p].hand.length, 6); assert.equal(zoneOf(st.g.P[p].lead), 'lead'); assert.equal(zoneOf(st.g.P[p].lead2), 'lead'); }
+  assert.equal(nameOf(st.g.P[1].lead2), 'Grand Moff Tarkin');
   const order = [];
   while (st.g.step === 'mull') { const p = game.toMove(st); order.push(p); go(st, { t: 'mull', seat: p, yes: false }); }
   assert.deepEqual(order, [1, 2, 0]);
-  while (st.g.step === 'res') { const p = game.toMove(st)[0]; go(st, { t: 'res', seat: p, card: st.g.p[p].hand[0] }); }
+  while (st.g.step === 'res') { const p = game.toMove(st)[0]; go(st, { t: 'res', seat: p, card: st.g.P[p].hand[0] }); }
   assert.equal(st.g.round, 1); assert.equal(st.g.act, 1);
   assert.deepEqual([st.g.blast, st.g.plan, st.g.claimed], [-1, -1, 0], 'all three counters are available');
 });
@@ -682,13 +682,13 @@ test('Twin Suns turn order and counters: no pass while a counter is left; blast,
   go(st, { t: 'counter', seat: 0, c: 'blast' });
   assert.deepEqual([0, 1, 2].map(p => baseOf(st, p).d), [0, 1, 1], 'the blast counter: 1 damage to each opponent\'s base');
   assert.equal(st.g.act, 1, 'clockwise: the next player acts');
-  const hand = st.g.p[1].hand.length, deck = st.g.p[1].deck.length;
+  const hand = st.g.P[1].hand.length, deck = st.g.P[1].deck.length;
   go(st, { t: 'counter', seat: 1, c: 'plan' });
   assert.match(ask(st), /bottom of your deck/);
-  const drawn = st.g.p[1].hand[st.g.p[1].hand.length - 1];
+  const drawn = st.g.P[1].hand[st.g.P[1].hand.length - 1];
   ans(st, `c${drawn}`);
-  assert.equal(st.g.p[1].hand.length, hand, 'plan: draw 1, then put 1 on the bottom (the card just drawn may go)');
-  assert.equal(st.g.p[1].deck[0], drawn); assert.equal(st.g.p[1].deck.length, deck);
+  assert.equal(st.g.P[1].hand.length, hand, 'plan: draw 1, then put 1 on the bottom (the card just drawn may go)');
+  assert.equal(st.g.P[1].deck[0], drawn); assert.equal(st.g.P[1].deck.length, deck);
   assert.equal(st.g.act, 2);
   assert.deepEqual(legalOf(st, 2).filter(a => a.t === 'counter').map(a => a.c), ['init']);
   go(st, { t: 'counter', seat: 2, c: 'init' });
@@ -747,11 +747,11 @@ test('Twin Suns game end: a destroyed base eliminates its player, the eliminator
   const u = put(st, 0, 'Battlefield Marine');
   put(st, 2, 'Battlefield Marine', 'ground');
   baseOf(st, 0).d = 12;
-  const hp2 = CARDS[baseOf(st, 2).id].hp;
+  const hp2 = CARDS[idOf(st.g.P[2].base)].hp;
   baseOf(st, 2).d = hp2 - 2;
   go(st, { t: 'attack', seat: 0, unit: u, target: 'b2' });
-  assert.equal(st.g.out[2], 1, 'seat 2 is eliminated');
-  assert.equal(st.g.p[2].ground.length, 0, 'their cards leave play');
+  assert.equal(st.g.P[2].elim, 1, 'seat 2 is eliminated');
+  assert.equal(st.g.P[2].ground.length, 0, 'their cards leave play');
   assert.equal(baseOf(st, 0).d, 7, 'the player who eliminated them heals 5');
   assert.ok(!st.over, 'the game goes on to the end of the phase');
   assert.equal(st.g.act, 1);
@@ -763,7 +763,7 @@ test('Twin Suns game end: a destroyed base eliminates its player, the eliminator
   go(st, { t: 'counter', seat: 0, c: 'plan' }); if (st.g.ask) ans(st, st.g.ask.opts[0].v);
   // both players left have taken a counter: the action phase ends, and the game with it
   assert.ok(st.over);
-  const left = p => CARDS[baseOf(st, p).id].hp - baseOf(st, p).d;
+  const left = p => CARDS[idOf(st.g.P[p].base)].hp - baseOf(st, p).d;
   const w = left(0) === left(1) ? [0, 1] : [left(0) > left(1) ? 0 : 1];
   assert.deepEqual(game.outcome(st).winners, w, 'the most HP left on their base wins');
 });
@@ -789,14 +789,14 @@ test('Twin Suns: both leaders give their aspects; each deploys on its own', () =
   const g = st.g;
   // Luke (Vigilance, Heroism) and Leia (Command, Heroism): a Command card has no aspect penalty
   const cmd = Object.values(CARDS).find(d => d.id.startsWith('SOR_') && d.t === 'unit' && (d.asp || []).length === 1 && d.asp[0] === 'Command');
-  const h = newCard(cmd.id, 0); g.c[h].z = 'hand'; g.p[0].hand.push(h);
+  const h = newCard(cmd.id, 0); g.P[0].hand.push(h);
   assert.equal(aspectPenalty(0, h), 0);
-  for (let k = 0; k < 6; k++) { const r = newCard(FILLER, 0); g.c[r].z = 'res'; g.p[0].res.push(r); }
+  for (let k = 0; k < 6; k++) { const r = newCard(FILLER, 0); setDown(r, 0, 'res'); }
   const deploys = legalOf(st, 0).filter(a => a.t === 'ability' && /:e$/.test(a.id));
   assert.equal(deploys.length, 2, 'two leaders, two epic actions');
-  go(st, deploys.find(a => Number(a.id.split(':')[0]) === g.p[0].lead2));
-  assert.equal(st.g.p[0].lead2, undefined); assert.equal(card(st.g.p[0].ldr2).dep, 1);
-  assert.notEqual(st.g.p[0].lead, undefined, 'the other leader stays in the base zone');
+  go(st, deploys.find(a => Number(a.id.split(':')[0]) === g.P[0].lead2));
+  assert.equal(st.g.P[0].lead2, undefined); assert.equal(card(st.g.P[0].ldr2).dep, 1);
+  assert.notEqual(st.g.P[0].lead, undefined, 'the other leader stays in the base zone');
 });
 
 /** A headless match between medium bots: n players, Twin Suns unless plain. */
@@ -822,7 +822,7 @@ test('Twin Suns: 3- and 4-player games between bots finish ("an opponent" is the
 
 // "An opponent" asks which; "each opponent" means each (GMC-4658)
 /** A card into seat p's hand in a real match, and n more ready resources for p. */
-function inHand(st, p, cardId, n = 8) { enter(st); const g = st.g; const u = newCard(cardId, p); g.c[u].z = 'hand'; g.p[p].hand.push(u); for (let k = 0; k < n; k++) { const r = newCard(FILLER, p); g.c[r].z = 'res'; g.p[p].res.push(r); } return u; }
+function inHand(st, p, cardId, n = 8) { enter(st); const g = st.g; const u = newCard(cardId, p); g.P[p].hand.push(u); for (let k = 0; k < n; k++) { const r = newCard(FILLER, p); setDown(r, p, 'res'); } return u; }
 test('three players: "look at an opponent\'s hand" asks which opponent (Viper Probe Droid)', () => {
   const st = tsGame(3);
   const u = inHand(st, 0, 'SOR_228');
@@ -831,16 +831,16 @@ test('three players: "look at an opponent\'s hand" asks which opponent (Viper Pr
   assert.deepEqual(st.g.ask.opts.map(o => o.label), ['Ben', 'Cat']);
   ans(st, 'Cat');
   assert.ok(st.log.some(l => /Ann looks at Cat's hand/.test(l)));
-  assert.deepEqual([...st.g.peek[0]].sort(), [...st.g.p[2].hand].sort());
+  assert.deepEqual([...st.g.peek[0]].sort(), [...st.g.P[2].hand].sort());
 });
 test('three players: "each opponent discards a card" asks both opponents (No Bargain); "each enemy base" hits both (Reckless Gunslinger)', () => {
   const st = tsGame(3);
   const e = inHand(st, 0, 'SHD_244');
-  const h1 = st.g.p[1].hand.length, h2 = st.g.p[2].hand.length;
+  const h1 = st.g.P[1].hand.length, h2 = st.g.P[2].hand.length;
   go(st, { t: 'play', seat: 0, card: e });
   assert.equal(st.g.ask.seat, 1); ans(st, st.g.ask.opts[0].v);
   assert.equal(st.g.ask.seat, 2); ans(st, st.g.ask.opts[0].v);
-  assert.deepEqual([st.g.p[1].hand.length, st.g.p[2].hand.length], [h1 - 1, h2 - 1]);
+  assert.deepEqual([st.g.P[1].hand.length, st.g.P[2].hand.length], [h1 - 1, h2 - 1]);
   const st2 = tsGame(3);
   const g = inHand(st2, 0, 'SHD_160');
   go(st2, { t: 'play', seat: 0, card: g });
@@ -849,29 +849,29 @@ test('three players: "each opponent discards a card" asks both opponents (No Bar
 test('three players: the defending player is the one attacked (Chopper discards from the defender\'s deck)', () => {
   const st = tsGame(3);
   const u = put(st, 0, 'Chopper');
-  const top1 = st.g.p[1].deck.length, top2 = st.g.p[2].deck.length;
+  const top1 = st.g.P[1].deck.length, top2 = st.g.P[2].deck.length;
   go(st, { t: 'attack', seat: 0, unit: u, target: 'b2' });
-  assert.deepEqual([st.g.p[1].deck.length, st.g.p[2].deck.length], [top1, top2 - 1]);
+  assert.deepEqual([st.g.P[1].deck.length, st.g.P[2].deck.length], [top1, top2 - 1]);
 });
 test('three players, Bounty (CR 7.5.13F–G): the opponent who defeated it collects; its controller defeating it chooses who does', () => {
   const st = tsGame(3);
   put(st, 1, 'Hylobon Enforcer');
   const v = inHand(st, 0, id('Vanquish'));
-  const h0 = st.g.p[0].hand.length - 1, h2 = st.g.p[2].hand.length;
+  const h0 = st.g.P[0].hand.length - 1, h2 = st.g.P[2].hand.length;
   go(st, { t: 'play', seat: 0, card: v });   // the only unit: no question
   assert.equal(st.g.ask.seat, 0); assert.match(ask(st), /Collect the Bounty on Hylobon Enforcer/);
   ans(st, 'Collect it');
-  assert.deepEqual([st.g.p[0].hand.length, st.g.p[2].hand.length], [h0 + 1, h2]);
+  assert.deepEqual([st.g.P[0].hand.length, st.g.P[2].hand.length], [h0 + 1, h2]);
   const st2 = tsGame(3);
   put(st2, 0, 'Hylobon Enforcer');
   const v2 = inHand(st2, 0, id('Vanquish'));
-  const g1 = st2.g.p[1].hand.length, g2 = st2.g.p[2].hand.length;
+  const g1 = st2.g.P[1].hand.length, g2 = st2.g.P[2].hand.length;
   go(st2, { t: 'play', seat: 0, card: v2 });
   assert.equal(st2.g.ask.seat, 0); assert.match(ask(st2), /choose the opponent who may collect it/);
   assert.deepEqual(st2.g.ask.opts.map(o => o.label), ['Ben', 'Cat']);
   ans(st2, 'Cat');
   assert.equal(st2.g.ask.seat, 2); ans(st2, 'Collect it');
-  assert.deepEqual([st2.g.p[1].hand.length, st2.g.p[2].hand.length], [g1, g2 + 1]);
+  assert.deepEqual([st2.g.P[1].hand.length, st2.g.P[2].hand.length], [g1, g2 + 1]);
 });
 
 /** Every written non-leader card once, dealt into 80-card singleton decks with two random leaders and a base each (Twin Suns rules). */

@@ -8,7 +8,7 @@ import game from './rules.js';
 import { newPh } from './test-st.js';
 import { newMatch, apply } from '../common/board/engine.js';
 import { CARDS } from './core.js';
-import { enter, card, newCard, nameOf } from './test-st.js';
+import { enter, card, newCard, nameOf, setDown } from './test-st.js';
 
 export const stats = { passed: 0, failed: 0 }; let lastSt = null;
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null;
@@ -35,23 +35,23 @@ function table(spec = {}) {
   const g = st.g;
   Object.assign(g, { ask: null, pend: null, snap: null, phase: 'action', step: 'act', round: 1, act: 0, init: 0, passed: [0, 0], prevPass: 0, claimed: 0, ph: newPh(), fx: [], mull: -1 });
   for (const p of [0, 1]) {
-    const s = spec[p] || {}, z = g.p[p];
+    const s = spec[p] || {}, z = g.P[p];
     for (const k of ['hand', 'ground', 'space', 'res', 'disc']) z[k] = [];
-    const mk = (nm, zone) => { const u = newCard(Array.isArray(nm) ? id(...nm) : /^[A-Z]+[0-9]*_[0-9T]/.test(nm) && CARDS[nm] ? nm : id(nm), p); g.c[u].z = zone; g.c[u].ent = 0; return u; };
+    const mk = (nm, zone) => { const u = newCard(Array.isArray(nm) ? id(...nm) : /^[A-Z]+[0-9]*_[0-9T]/.test(nm) && CARDS[nm] ? nm : id(nm), p); if (['lead', 'base', 'ground', 'space', 'res'].includes(zone)) setDown(u, p, zone, { ent: 0 }); return u; };
     if (s.leader) { const u = mk(CARDS[s.leader] ? s.leader : [s.leader, 'leader'], 'lead'); z.lead = u; z.ldr = u; }
     if (s.base) { const u = mk(CARDS[s.base] ? s.base : [s.base, 'base'], 'base'); z.base = u; }
-    for (const nm of s.ground || []) { const u = mk(nm, 'ground'); z.ground.push(u); }
-    for (const nm of s.space || []) { const u = mk(nm, 'space'); z.space.push(u); }
+    for (const nm of s.ground || []) mk(nm, 'ground');
+    for (const nm of s.space || []) mk(nm, 'space');
     for (const nm of s.hand || []) z.hand.push(mk(nm, 'hand'));
     for (const nm of s.disc || []) z.disc.push(mk(nm, 'disc'));
     z.deck = []; for (const nm of s.deck || Array(10).fill(FILLER)) z.deck.unshift(mk(nm, 'deck'));   // listed top first; 10 Underworld Thugs by default
-    for (let k = 0; k < (s.res ?? 10); k++) { const u = mk(FILLER, 'res'); z.res.push(u); }
-    for (const nm of s.resCards || []) z.res.push(mk(nm, 'res'));
+    for (let k = 0; k < (s.res ?? 10); k++) mk(FILLER, 'res');
+    for (const nm of s.resCards || []) mk(nm, 'res');
   }
   return st;
 }
 const go = (st, a) => { const r = apply(game, st, a); assert.ok(r.ok, `${JSON.stringify(a)}: ${r.error}`); enter(st); return st; };
-const uid = (st, name, p) => { enter(st); const g = st.g; const zs = p === undefined ? [0, 1] : [p]; for (const q of zs) for (const k of ['ground', 'space', 'hand', 'disc', 'res', 'deck']) { const u = g.p[q][k].find(x => nameOf(x) === name); if (u !== undefined) return u; } const l = zs.map(q => g.p[q].lead).find(x => x !== undefined && nameOf(x) === name); if (l !== undefined) return l; throw new Error(`${name} not found`); };
+const uid = (st, name, p) => { enter(st); const g = st.g; const zs = p === undefined ? [0, 1] : [p]; for (const q of zs) for (const k of ['ground', 'space', 'hand', 'disc', 'res', 'deck']) { const u = g.P[q][k].find(x => nameOf(x) === name); if (u !== undefined) return u; } const l = zs.map(q => g.P[q].lead).find(x => x !== undefined && nameOf(x) === name); if (l !== undefined) return l; throw new Error(`${name} not found`); };
 const play = (st, name, extra = {}) => go(st, { t: 'play', seat: st.g.act, card: uid(st, name, st.g.act), ...extra });
 const attack = (st, name, target) => go(st, { t: 'attack', seat: st.g.act, unit: uid(st, name, st.g.act), target: target === 'base' ? 'base' : String(uid(st, target, 1 - st.g.act)) });
 /** Answer the question: by an option's label (regex or string), or its value. */

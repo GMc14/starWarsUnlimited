@@ -24,7 +24,7 @@ test('cards with several decisions: each answer given twice gives the same state
   let most = 0;
   for (const name of ['Overwhelming Barrage', 'Vanquish', 'Mission Briefing', 'Viper Probe Droid', 'Emperor Palpatine', 'Change of Heart']) for (const nth of [0, 1]) {
     const st = table({ 0: { leader: 'Luke Skywalker', res: 20, ground: ['Battlefield Marine', 'Wampa'], hand: [name === 'Emperor Palpatine' ? [name, 'unit'] : name, 'Waylay'] }, 1: enemy });
-    const a = game.legalActions(st, 0).find(x => x.t === 'play' && x.card === st.g.p[0].hand[0]);
+    const a = game.legalActions(st, 0).find(x => x.t === 'play' && x.card === st.g.P[0].hand[0]);
     assert.ok(a, `${name} can be played`);
     most = Math.max(most, through(st, a, nth).asked);
   }

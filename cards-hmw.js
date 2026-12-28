@@ -24,8 +24,8 @@
  *   saveBaseUp         "if an upgrade on your base would be defeated, you may defeat this unit instead" (Rampart)
  *   ambushBases        friendly units can attack bases while using Ambush (Fett's Firespray: rules.js ambush)
  *   ignoreAsp          a play option: ignore the penalties of these aspects (Osha: ['Villainy'])
- *   ownTraits(u)       a card's own extra traits, in or out of play (Zam Wesell); fx { k: 'loseTrait', q, t }: the
- *                      cards q controls or owns lose a trait (The First Legion); fx { k: 'loseKw', u, kw } (Teeka)
+ *   ownTraits(u)       a card's own extra traits, in or out of play (Zam Wesell); fx { k: 'mod', q, v: { loseTraits } }: the
+ *                      cards q controls or owns lose a trait (The First Legion); fx { k: 'mod', u, v: { loseKw } } (Teeka)
  *   dmgPlus            "a friendly ability may deal that much damage plus 1 instead" (Ty Yorrick: core.js damage)
  *   unitsReady(s, p)   friendly units (tokens too) enter play ready (Ritual Dragon)
  */

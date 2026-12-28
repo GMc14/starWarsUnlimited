@@ -12,7 +12,7 @@
  *   Spy tokens  spies(p, n, o): 0/2 Official ground token units with Raid 2 (SEC_T01).
  *   and: reveal(p, cards) and the 'revealed' / 'handDiscards' events (Padmé Amidala), a base that captures (Arrest),
  *   units rescued ready (DJ), "name a card: … loses all abilities, including those not in play" (c.blankName, Galen
- *   Erso), losing every keyword ({ k: 'noKwAll' }), damage made larger (lessDamage returning more: Vigil), "can't be
+ *   Erso), losing every keyword ({ k: 'mod', v: { loseKw: KEYWORD_NAMES } }), damage made larger (lessDamage returning more: Vigil), "can't be
  *   defeated by enemy card abilities" (noEnemyDefeat), "isn't defeated by having no remaining HP" (noHpDefeatIf),
  *   upgrades a unit guards (guardsUpgrade: Willrow Hood), control returning when a unit leaves play ({ k: 'ownerBack' }),
  *   "your first action" and "their previous action" (ph.acts, ph.lastAct), winning at the start of the regroup phase
@@ -27,7 +27,7 @@ import {
   moveTo, draw, topCards, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal, giveExp, exhaust, ready,
   defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph, rnd, seatName, GRANTS, REG, isToken,
   actor, capture, rescue, capturedBy, disclose, reveal, spies, discardMany, printedPlot, abilLost,
-  leadersHome, players, opponents,
+  leadersHome, players, opponents, idOf, zoneOf, KEYWORD_NAMES,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, upgradeHosts, canPlot, playWithPlot, canPayN, pay, canPay } from './rules.js';
 import { A, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, playFromHand, pickUpgrade, nameACard, controls, opps, pickOpp, defender } from './cards.js';
@@ -88,7 +88,7 @@ const discardOwn = (st, q, prompt = 'Discard a card from your hand') => { if (!P
 // Leaders
 // ---------------------------------------------------------------------------------------------
 A.SEC_001 = {   // Chancellor Palpatine, How Liberty Dies
-  lead: { action: [{ label: 'Search the top 5 cards of your deck for a card with Plot and draw it', cost: { exh: 1, res: 1 }, run: (st, c) => searchTop(st, c.p, 5, u => printedPlot(card(st, u).id), 1) }] },
+  lead: { action: [{ label: 'Search the top 5 cards of your deck for a card with Plot and draw it', cost: { exh: 1, res: 1 }, run: (st, c) => searchTop(st, c.p, 5, u => printedPlot(idOf(st, u)), 1) }] },
   unit: { deployed: (st, c) => { addFx(st, { k: 'cost', p: c.p, n: -3, once: 1, req: { plot: true }, until: 'phase' }); say(st, 'The next card played using Plot this phase costs 3 less'); } },
 };
 A.SEC_002 = {   // Jabba the Hutt, Wonderful Human Being
@@ -133,7 +133,7 @@ A.SEC_006 = {   // Colonel Yularen, This is Why We Plan
   } }] },
   unit: { completes: (st, c) => mayAttack(st, c, u => u !== c.me && costOfCard(st, u) <= 4, { ask: 'Attack with another unit that costs 4 or less?' }) },
 };
-const drydenPlay = (st, c, max) => playFromHand(st, c.p, { filter: u => unitCard(st, u) && costOfCard(st, u) <= max, fx: [{ k: 'kw', kw: { ambush: true }, until: 'phase' }], prompt: 'Play a unit from your hand (it gains Ambush for this phase)' });
+const drydenPlay = (st, c, max) => playFromHand(st, c.p, { filter: u => unitCard(st, u) && costOfCard(st, u) <= max, fx: [{ k: 'mod', v: { kw: { ambush: true } }, until: 'phase' }], prompt: 'Play a unit from your hand (it gains Ambush for this phase)' });
 A.SEC_007 = {   // Dryden Vos, I Never Ask Twice
   lead: { action: [{ label: 'Discard a card that costs 6 or more: play a unit that costs 5 or less (it gains Ambush)', cost: { exh: 1 }, can: (st, c) => P(st, c.p).hand.some(u => costOfCard(st, u) >= 6), run: (st, c) => {
     const d = pick(st, c, 'Discard a card that costs 6 or more from your hand', P(st, c.p).hand.filter(u => costOfCard(st, u) >= 6), { hint: 'worst' }); if (d === null) return;
@@ -230,7 +230,7 @@ A.SEC_018 = {   // DJ, Need a Lift?
 // Vigilance
 // ---------------------------------------------------------------------------------------------
 A.SEC_027 = { defeated: (st, c) => { if (controls(st, c.p, 'Chancellor Palpatine')) exp1(st, c, 'You may give an Experience token to a unit', all(st), { may: true }); } };
-A.SEC_029 = { stat: (st, s, u) => (u === s && (card(st, s).ups.length || card(st, s).ex || card(st, s).sh) ? { kw: { grit: true } } : null) };
+A.SEC_029 = { stat: (st, s, u) => (u === s && (card(st, s).att.length || card(st, s).ex || card(st, s).sh) ? { kw: { grit: true } } : null) };
 A.SEC_030 = A.SOR_033;   // Death Trooper (reprint)
 const nute = (st, c) => sentinelPhase(st, c, 'You may give another friendly Official unit Sentinel for this phase', others(st, c).filter(x => official(st, x)), { may: true });
 A.SEC_031 = { played: nute, attack: nute };
@@ -239,7 +239,7 @@ A.SEC_033 = { played: (st, c) => { addFx(st, { k: 'atkBase', p: c.p, n: -2, unti
 A.SEC_034 = { played: (st, c) => { const t = pick(st, c, 'You may defeat a unit with 2 or less remaining HP', all(st).filter(u => remaining(st, u) <= 2), { may: true, hint: 'foe' }); if (t !== null) defeat(st, t); } };
 A.SEC_035 = {
   played: (st, c) => { const n = ph(st).defeated.filter(x => x.ctrl !== c.p && opps(st, c).includes(x.ctrl)).length; if (n) giveExp(st, c.me, n); },
-  defeated: (st, c) => { if (c.ev.lki && c.ev.lki.p >= 7 && card(st, c.me).z === 'disc') { moveTo(st, c.me, 'hand'); say(st, `${nameOf(st, c.me)} returns to his owner's hand`); } },
+  defeated: (st, c) => { if (c.ev.lki && c.ev.lki.p >= 7 && zoneOf(st, c.me) === 'disc') { moveTo(st, c.me, 'hand'); say(st, `${nameOf(st, c.me)} returns to his owner's hand`); } },
 };
 A.SEC_037 = { played: (st, c) => {
   if (!disc(st, c, ['Vigilance', 'Vigilance', 'Villainy'])) return;
@@ -273,13 +273,13 @@ A.SEC_050 = { lessDamage: (st, s, u, n, o) => {   // Vigil
   return isUnit(st, u) && ctrlOf(st, u) === ctrlOf(st, s) ? n - 1 : n;
 } };
 A.SEC_051 = {
-  played: (st, c) => { for (const u of foes(st, c)) addFx(st, { k: 'st', u, p: -3, h: -3, until: 'phase' }); say(st, 'Each enemy unit gets -3/-3 for this phase'); sweep(st); },
+  played: (st, c) => { for (const u of foes(st, c)) addFx(st, { k: 'mod', u, v: { p: -3, h: -3 }, until: 'phase' }); say(st, 'Each enemy unit gets -3/-3 for this phase'); sweep(st); },
   when: [{ ev: 'unitDefeated', if: (st, c) => c.ev.ctrl !== c.p, run: (st, c) => exp1(st, c, 'Give an Experience token to a friendly unit', mine(st, c)) }],
 };
 A.SEC_052 = { grant: { defend: (st, c) => { if (disc(st, c, ['Vigilance', 'Vigilance', 'Heroism', 'Heroism']) && isUnit(st, c.ev.by)) stFx(st, c.ev.by, -2, 0, 'attack'); } } };
 E2('SEC_053', (st, c) => { const n = readyRes(st, c.p).length; const t = pick(st, c, `Defeat a unit with power and remaining HP both ${n}`, all(st).filter(u => power(st, u) === n && remaining(st, u) === n), { hint: 'foe' }); if (t !== null) defeat(st, t); });
-A.SEC_053.playIf = (st, u) => card(st, u).z !== 'hand';   // "This card can't be played from your hand"
-A.SEC_054 = { blank: true, keepKw: { grit: true }, traits: (st, s, u) => (u === card(st, s).on ? { del: ['Force'] } : null) };   // Exiled from the Force
+A.SEC_053.playIf = (st, u) => zoneOf(st, u) !== 'hand';   // "This card can't be played from your hand"
+A.SEC_054 = { blank: true, keepKw: { grit: true }, traits: (st, s, u) => (u === card(st, s).on ? { loseTraits: ['Force'] } : null) };   // Exiled from the Force
 const dhani = (st, c) => healBase(st, c.p, 1);
 A.SEC_055 = { played: dhani, defeated: dhani };
 A.SEC_056 = { played: (st, c) => { const t = pick(st, c, 'You may have Escape Pod capture a friendly non-Vehicle, non-leader unit', others(st, c).filter(u => nonLeader(st, u) && nonVeh(st, u)), { may: true, hint: 'ally' }); if (t !== null && isUnit(st, c.me)) capture(st, c.me, t); } };
@@ -287,7 +287,7 @@ A.SEC_059 = { defeated: (st, c) => { if (disc(st, c, ['Vigilance'])) exp1(st, c,
 A.SEC_061 = { guardsUpgrade: true };
 A.SEC_062 = { played: (st, c) => { if (disc(st, c, ['Vigilance'])) draw(st, c.p, 1); } };
 A.SEC_063 = { stat: (st, s, u) => (u === s && card(st, s).d === 0 ? { kw: { sentinel: true } } : null) };
-A.SEC_064 = { costMod: (st, s, p, u, o) => (ctrlOf(st, s) === p && (data(st, u).t === 'upgrade' || (o && o.pilot)) && !ph(st).played[p].some(x => x !== u && (data(st, x).t === 'upgrade' || card(st, x).z === 'up')) ? -1 : 0) };
+A.SEC_064 = { costMod: (st, s, p, u, o) => (ctrlOf(st, s) === p && (data(st, u).t === 'upgrade' || (o && o.pilot)) && !ph(st).played[p].some(x => x !== u && (data(st, x).t === 'upgrade' || zoneOf(st, x) === 'up')) ? -1 : 0) };
 A.SEC_065 = { attack: (st, c) => { if (disc(st, c, ['Vigilance', 'Vigilance'])) healAmong(st, c, 4, () => all(st).filter(u => u !== c.me)); } };
 A.SEC_067 = { lessDamage: (st, s, u, n) => {   // Umbaran Mobile Cannon: the first time each phase
   if (u !== s) return n;
@@ -350,7 +350,7 @@ E2('SEC_091', (st, c) => { const t = pick(st, c, 'Give a friendly unit +3/+3 for
 E2('SEC_092', (st, c) => spy(st, c, 5));
 A.SEC_093 = { action: [{ label: 'Return C-3PO to hand: give a unit +2/+2 for this phase', cost: { exh: 1, bounceSelf: 1 }, run: (st, c) => { const t = pick(st, c, 'Give a unit +2/+2 for this phase', all(st), { hint: 'ally' }); if (t !== null) stFx(st, t, 2, 2); } }] };
 A.SEC_094 = { defeated: (st, c) => { if (disc(st, c, ['Command', 'Command', 'Heroism'])) draw(st, c.p, 1); } };
-A.SEC_095 = { played: (st, c) => { if (opps(st, c).some(q => all(st).some(u => (card(st, u).ups.some(up => ctrlOf(st, up) === q)) || (ctrlOf(st, u) === q && (card(st, u).ex || card(st, u).sh))))) exp1(st, c, 'Give an Experience token to a unit', all(st)); } };
+A.SEC_095 = { played: (st, c) => { if (opps(st, c).some(q => all(st).some(u => (card(st, u).att.some(up => ctrlOf(st, up) === q)) || (ctrlOf(st, u) === q && (card(st, u).ex || card(st, u).sh))))) exp1(st, c, 'Give an Experience token to a unit', all(st)); } };
 A.SEC_096 = { completes: (st, c) => { if (disc(st, c, ['Command', 'Heroism'])) mayAttack(st, c, u => u !== c.me, { must: true, prompt: 'Attack with another unit' }); } };
 A.SEC_097 = { played: (st, c) => spy(st, c) };
 A.SEC_098 = { defend: (st, c) => { if (disc(st, c, ['Command', 'Heroism'])) healBase(st, c.p, 1); } };
@@ -467,7 +467,7 @@ E2('SEC_145', (st, c) => {   // Confidence in Victory
   const z = choose(st, c.p, 'Choose an arena: at the start of the regroup phase, if you are the only player with units there, you win', [['ground', 'Ground'], ['space', 'Space']]) === 'sground' ? 'ground' : 'space';
   addFx(st, { k: 'winAtRegroup', p: c.p, arena: z }); say(st, `${seatName(st, c.p)} chooses the ${z} arena`);
 });
-A.SEC_145.playIf = (st, u, p) => card(st, u).z === 'hand' && !((ph(st).acts || [0, 0])[p]);   // "Play only as your first action in the action phase"
+A.SEC_145.playIf = (st, u, p) => zoneOf(st, u) === 'hand' && !((ph(st).acts || [0, 0])[p]);   // "Play only as your first action in the action phase"
 A.SEC_147 = { combat: (st, c) => { if (!c.ev.toBase) return; for (const q of [G(st).act ?? c.p, ...opponents(st, G(st).act ?? c.p)]) discardOwn(st, q, 'Chopper: discard a card from your hand'); } };
 A.SEC_148 = { defeated: (st, c) => { if (disc(st, c, ['Aggression', 'Heroism'])) spy(st, c, 1, { ready: true }); } };
 A.SEC_149 = { played: (st, c) => {
@@ -529,7 +529,7 @@ E2('SEC_183', st => { for (const u of all(st).filter(x => isDamaged(st, x))) dam
 // Cunning
 // ---------------------------------------------------------------------------------------------
 A.SEC_184 = A.SOR_176;   // ISB Agent (reprint)
-A.SEC_185 = { attack: (st, c) => { const t = pick(st, c, 'You may choose a ground unit: it loses its keywords for this phase', all(st).filter(x => ground(st, x)), { may: true, hint: 'foe' }); if (t !== null) { addFx(st, { k: 'noKwAll', u: t, until: 'phase' }); say(st, `${nameOf(st, t)} loses its keywords for this phase`); } } };
+A.SEC_185 = { attack: (st, c) => { const t = pick(st, c, 'You may choose a ground unit: it loses its keywords for this phase', all(st).filter(x => ground(st, x)), { may: true, hint: 'foe' }); if (t !== null) { addFx(st, { k: 'mod', u: t, v: { loseKw: KEYWORD_NAMES }, until: 'phase' }); say(st, `${nameOf(st, t)} loses its keywords for this phase`); } } };
 A.SEC_186 = { played: (st, c) => {
   const q = pickOpp(st, c, 'Garindan: look at which opponent\'s hand?'); if (!P(st, q).hand.length) return;
   const n = nameACard(st, c, 'Name a card: look at your opponent\'s hand and discard a card with that name');
@@ -563,13 +563,13 @@ E2('SEC_194', (st, c) => {
   // an opponent whose previous action attacked your base (la.bases: whose bases, with three or more players)
   const hit = opps(st, c).some(q => { const la = (ph(st).lastAct || [])[q]; return la && la.base && (!la.bases || la.bases.includes(c.p)); });
   if (!hit) return;
-  playFromHand(st, c.p, { filter: x => unitCard(st, x), fx: [{ k: 'kw', kw: { ambush: true }, until: 'phase' }], prompt: 'Play a unit from your hand (it gains Ambush for this phase)' });
+  playFromHand(st, c.p, { filter: x => unitCard(st, x), fx: [{ k: 'mod', v: { kw: { ambush: true } }, until: 'phase' }], prompt: 'Play a unit from your hand (it gains Ambush for this phase)' });
 });
 E2('SEC_195', (st, c) => {
   const t = pick(st, c, 'Your base captures an enemy non-leader unit', foes(st, c).filter(x => nonLeader(st, x)), { hint: 'foe' }); if (t === null) return;
   if (capture(st, P(st, c.p).base, t)) addFx(st, { k: 'atRegroup', p: c.p, name: 'arrest', u: t });
 });
-REG.delayed.arrest = (st, f) => { if (card(st, f.u).z === 'cap' && capturedBy(st, P(st, f.p).base).includes(f.u)) rescue(st, f.u); };
+REG.delayed.arrest = (st, f) => { if (zoneOf(st, f.u) === 'cap' && capturedBy(st, P(st, f.p).base).includes(f.u)) rescue(st, f.u); };
 E2('SEC_196', (st, c) => { const n = Math.min(mine(st, c).filter(x => official(st, x)).length, foes(st, c).length); for (const t of pickMany(st, c.p, 'Exhaust an enemy unit', foes(st, c), n, { min: n, hint: 'foe' })) exhaust(st, t); });
 A.SEC_197 = { attack: (st, c) => { if (!P(st, c.p).hand.length || !yn(st, c.p, 'Furtive Handmaiden: discard a card to draw a card?', { src: c.me })) return; if (discardOwn(st, c.p) !== null) draw(st, c.p, 1); } };
 A.SEC_198 = { attack: (st, c) => { if (!P(st, c.p).hand.length || !yn(st, c.p, 'Bail Organa: discard a card to create a Spy token?', { src: c.me })) return; if (discardOwn(st, c.p) !== null) spy(st, c); } };

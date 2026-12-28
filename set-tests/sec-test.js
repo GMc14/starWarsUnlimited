@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import game from '../rules.js';
-import { listAbilities, upgradeHosts } from '../test-st.js';
+import { listAbilities, upgradeHosts, idOf, hang, newCard } from '../test-st.js';
 import { newMatch, botAction } from '../../common/board/engine.js';
 import { CARDS } from '../core.js';
 import { enter, defeat, card, P, units, power, maxHp, kwOf, baseLeft, nameOf, traitsOf, abilLost, readyRes, capturedBy } from '../test-st.js';
@@ -24,7 +24,7 @@ const U = (st, p) => { enter(st); return units(p).map(u => nameOf(u)); };
 const ansIf = (st, which) => (st.g.ask ? ans(st, which) : st);
 const legalPlays = (st, p) => { enter(st); return game.legalActions(st, p).filter(a => a.t === 'play').map(a => nameOf(a.card)); };
 const base = (st, p) => { enter(st); return baseLeft(p); };
-const BASE_HP = st => { enter(st); return CARDS[card(st.g.p[0].base).id].hp; };
+const BASE_HP = st => { enter(st); return CARDS[idOf(st.g.P[0].base)].hp; };
 const isReady = (st, name, p) => { enter(st); return !card(uid(st, name, p)).x; };
 
 // ---------------------------------------------------------------------------------------------
@@ -244,7 +244,7 @@ test('Umbaran Mobile Cannon: the first damage each phase is prevented', () => {
 test('Condemn: the defending player may disclose to give the attacker -6/-0; it loses its other abilities while attacking', () => {
   const st = table({ 0: { ground: ['SEC_173'], hand: [] }, 1: { hand: ['SEC_040'] } });
   const w = uid(st, 'Republic War Walker', 0);
-  enter(st); const up = (() => { const g = st.g; const u = g.n++; g.c[u] = { id: 'SEC_038', own: 1, ctrl: 1, z: 'up', on: w, x: 0, d: 0, sh: 0, ex: 0, ups: [] }; g.c[w].ups.push(u); return u; })();
+  enter(st); const up = (() => { const u = newCard('SEC_038', 1); hang(u, w, 1); return u; })();
   attack(st, 'Republic War Walker', 'base');
   ans(st, 'Disclose'); ansIf(st, 'Emergency Powers');
   assert.equal(base(st, 1), BASE_HP(st) - 1, '7 - 6 = 1');
@@ -320,10 +320,10 @@ test('Queen Amidala: defeat another friendly unit that shares a trait to prevent
 test('Willrow Hood: his only friendly upgrade can\'t be defeated by enemy abilities', () => {
   const st = table({ 0: { hand: ['SEC_163'] }, 1: { ground: ['SEC_061'], hand: [] } });
   const w = uid(st, 'Willrow Hood', 1);
-  enter(st); { const g = st.g; const u = g.n++; g.c[u] = { id: 'SEC_070', own: 1, ctrl: 1, z: 'up', on: w, x: 0, d: 0, sh: 0, ex: 0, ups: [] }; g.c[w].ups.push(u); }
+  enter(st); hang(newCard('SEC_070', 1), w, 1);
   play(st, 'Outer Rim Constable');
   ansIf(st, /Armor of Fortune/);
-  enter(st); assert.equal(card(w).ups.length, 1);
+  enter(st); assert.equal(card(w).att.length, 1);
 });
 test('Screeching TIE Fighter: the ground unit loses its keywords for the phase', () => {
   const st = table({ 0: { space: ['SEC_185'] }, 1: { ground: ['SEC_057'] } });

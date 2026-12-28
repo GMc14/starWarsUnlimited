@@ -123,7 +123,7 @@ test('The Armorer (leader): play an upgrade from your resources on a unit that e
   ansIf(st, "Luke's Jedi Lightsaber"); ansIf(st, 'Battlefield Marine');
   enter(st);
   const bm = uid(st, 'Battlefield Marine', 0);
-  assert.equal(card(bm).ups.length, 1);
+  assert.equal(card(bm).att.length, 1);
   assert.equal(P(0).res.length, 11);   // the upgrade left, the top card of the deck came in
   assert.equal(power(bm), 6);
 });

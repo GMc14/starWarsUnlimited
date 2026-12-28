@@ -6,14 +6,14 @@
 import {
   REG, G, card, data, nameOf, ctrlOf, P, say, isLeader, isUnit, units, hasTrait, costOfCard, power, kwOf, isDamaged, isUpgraded,
   yn, choose, num, pickPlayer, moveTo, draw, topCards, discardFromHand, damage, healBase, giveShield, giveAdv, mandalorians, exhaust,
-  defeat, bounce, defeatUpgrade, upgradesOn, detach, arenaOf, ph, seatName, CARDS, leaderCards, leadersHome, atHome, opponents, isToken,
+  defeat, bounce, defeatUpgrade, upgradesOn, detach, arenaOf, ph, seatName, CARDS, leaderCards, leadersHome, atHome, opponents, isToken, idOf, zoneOf, ownerOf, addFx,
 } from './core.js';
 import { attackWith, playCard, canPlay, canPayN, pay } from './rules.js';
 import { E, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, pickUpgrade, host, pickOpp, canAttackU } from './cards.js';
 
 const A = REG.abil;
 const others = (st, c) => mine(st, c).filter(u => u !== c.me);
-const unitCard = (st, u) => CARDS[card(st, u).id].t === 'unit';
+const unitCard = (st, u) => CARDS[idOf(st, u)].t === 'unit';
 /** "Distribute N Advantage tokens among <cands> (divided as you choose)"; o.upTo: fewer is allowed. Returns how many were given. */
 function distributeAdv(st, c, n, cands, o = {}) {
   let left = n, given = 0;
@@ -94,7 +94,7 @@ A.ASH_210 = { grant: { defend: (st, c) => {
 E('ASH_211', (st, c) => {
   const left = ph(st).left.filter(x => x.ctrl === c.p);
   if (!left.length) return;
-  const n = left.some(x => CARDS[card(st, x.u).id].t === 'leader') ? 5 : 3;
+  const n = left.some(x => CARDS[idOf(st, x.u)].t === 'leader') ? 5 : 3;
   distributeAdv(st, c, n, () => mine(st, c));
 });
 // Peli Motto, You Bring the Cash? (Shielded: from the card data): the first non-unit card c.p plays each phase
@@ -154,11 +154,11 @@ A.ASH_226 = {
   },
 };
 // Heightened Awareness: attached unit gains "When the regroup phase starts: Give an Advantage token to this unit."
-A.ASH_227 = { when: [{ ev: 'regroupStart', if: (st, c) => host(st, c.me) !== undefined && isUnit(st, host(st, c.me)), run: (st, c) => giveAdv(st, host(st, c.me)) }] };
+A.ASH_227 = { when: [{ ev: 'regroupStart', if: (st, c) => host(st, c.me) >= 0 && isUnit(st, host(st, c.me)), run: (st, c) => giveAdv(st, host(st, c.me)) }] };
 // Preparation (Icons 2027 reprints it: IC27_174)
 A.ASH_228 = { played: (st, c) => { const h = c.ev.host; if (h !== undefined && isUnit(st, h)) { exhaust(st, h); say(st, `${nameOf(st, h)} is exhausted`); } } };
 // Camtono: attached unit gains "When Attack Ends: Look at the top card of your deck. If it costs 2 or less, you may play it for free."
-A.ASH_229 = { when: [{ ev: 'attackEnds', if: (st, c) => host(st, c.me) !== undefined && c.ev.u === host(st, c.me), run: (st, c) => {
+A.ASH_229 = { when: [{ ev: 'attackEnds', if: (st, c) => host(st, c.me) >= 0 && c.ev.u === host(st, c.me), run: (st, c) => {
   const top = topCards(st, c.p, 1)[0];
   if (top === undefined) return;
   peek(st, c.p, [top]); say(st, `${seatName(st, c.p)} looks at the top card of their deck`);
@@ -222,7 +222,7 @@ E('ASH_236', (st, c) => {
   if (t !== null) bounce(st, t);
 });
 // Mouse Droid (Raid 1: from the card data)
-A.ASH_237 = { played: (st, c) => { G(st).fx.push({ k: 'cost', p: c.p, n: -1, once: 1, until: 'phase', req: { unit: true, trait: 'Imperial' } }); say(st, `The next Imperial unit ${seatName(st, c.p)} plays this phase costs 1 less`); } };
+A.ASH_237 = { played: (st, c) => { addFx(st, { k: 'cost', p: c.p, n: -1, once: 1, until: 'phase', req: { unit: true, trait: 'Imperial' } }); say(st, `The next Imperial unit ${seatName(st, c.p)} plays this phase costs 1 less`); } };
 // Attendant Navigator
 A.ASH_238 = { played: (st, c) => { const t = pick(st, c, 'You may give 2 Advantage tokens to a space unit', all(st).filter(u => arenaOf(st, u) === 'space'), { may: true, hint: 'ally' }); if (t !== null) giveAdv(st, t, 2); } };
 // Mandalorian Super Commandos
@@ -251,10 +251,10 @@ E('ASH_246', (st, c) => {
 E('ASH_247', (st, c) => {
   const t = pick(st, c, 'Defeat a friendly non-leader unit', mine(st, c).filter(x => nonLeader(st, x)), { hint: 'sac' });
   if (t === null || !defeat(st, t)) return;
-  if (card(st, t) && card(st, t).z === 'disc' && card(st, t).own === c.p && canPlay(st, c.p, t, { free: true }) && yn(st, c.p, `Play ${nameOf(st, t)} from your discard pile for free?`)) playCard(st, c.p, t, { free: true });
+  if (zoneOf(st, t) === 'disc' && ownerOf(st, t) === c.p && canPlay(st, c.p, t, { free: true }) && yn(st, c.p, `Play ${nameOf(st, t)} from your discard pile for free?`)) playCard(st, c.p, t, { free: true });
 });
 // Neel, The Cutest Boy: { k: 'nextReady' } (rules.js playCard)
-const neel = (st, c) => { G(st).fx.push({ k: 'nextReady', p: c.p, maxP: 1, until: 'phase' }); say(st, `The next unit ${seatName(st, c.p)} plays this phase with 1 or less power enters play ready`); };
+const neel = (st, c) => { addFx(st, { k: 'nextReady', p: c.p, maxP: 1, until: 'phase' }); say(st, `The next unit ${seatName(st, c.p)} plays this phase with 1 or less power enters play ready`); };
 A.ASH_248 = { played: neel, attack: neel };
 // Imperial Defector
 A.ASH_250 = { played: (st, c) => { lookAtHand(st, c); } };

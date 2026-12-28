@@ -12,7 +12,7 @@
  *   the defender dealing combat damage first (g.atk.o.defFirst), "can't deal combat damage" ({ k: 'noDealCombat' }),
  *   "When you use an On Attack ability … use that ability again" (againOA), an additional regroup phase (extraRegroup),
  *   "you may look at the top card of your deck at any time" (seeTop), "printed power / HP is considered to be N"
- *   (printedFor, { k: 'printed' }), cards discarded from a deck triggering ('discarded' with from 'deck', onDiscard),
+ *   (stat and { k: 'mod' } effects with `printed: { p, h }`), cards discarded from a deck triggering ('discarded' with from 'deck', onDiscard),
  *   tokens created this phase (tokensMadeThisPhase), "opponents can't take control of" (noSteal), "can't be defeated by
  *   enemy card abilities" (noEnemyDefeat), a name that can't be played ({ k: 'noPlayName' }), traits of cards out of play
  *   (traitsOut), base epic actions with a cost ({ run, cost, can }).
@@ -24,7 +24,7 @@ import {
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, upgradeDefeated, detach, abilLost, traitsOf, DELAYED, GRANTS,
   sweep, arenaOf, ph, seatName, forceWith, leavePlay, selfItems, as,
   credits, createCredit, defeatCredits, takeCredit, tokensMadeThisPhase,
-  leadersHome, opponents, players,
+  leadersHome, opponents, players, zoneOf,
 } from './core.js';
 import { attackWith, canAttack, playCard, canPlay, canPay, pay, playedAs } from './rules.js';
 import {
@@ -33,7 +33,7 @@ import {
 } from './cards.js';
 /** "Choose 2 players": both with two; with more, the card's player picks two different players. */
 function twoPlayers(st, c) {
-  if (G(st).p.length === 2) return [c.p, opp(st, c)];
+  if (G(st).P.length === 2) return [c.p, opp(st, c)];
   const out = [];
   for (let k = 0; k < 2; k++) out.push(Number(choose(st, c.p, `Choose a player (${k + 1} of 2)`, players(st).filter(q => !out.includes(q)).map(q => [`p${q}`, q === c.p ? 'You' : seatName(st, q)])).slice(2)));
   return out;
@@ -193,7 +193,7 @@ A.LAW_015 = {
     const t = pick(st, c, 'Return a friendly Underworld unit to its owner\'s hand', mine(st, c).filter(u => nonLeader(st, u) && hasTrait(st, u, 'Underworld')), { hint: 'sac' });
     if (t !== null && bounce(st, t)) createCredit(st, c.p);
   } }] },
-  unit: { action: [{ label: 'Play an Underworld unit from your hand (Ambush for this phase if you used a Credit token)', cost: {}, can: (st, c) => P(st, c.p).hand.some(u => unitCard(st, u) && hasTrait(st, u, 'Underworld') && canPlay(st, c.p, u)), run: (st, c) => playFromHand(st, c.p, { filter: u => unitCard(st, u) && hasTrait(st, u, 'Underworld'), creditFx: [{ k: 'kw', kw: { ambush: true }, until: 'phase' }], prompt: 'Play an Underworld unit from your hand' }) }] },
+  unit: { action: [{ label: 'Play an Underworld unit from your hand (Ambush for this phase if you used a Credit token)', cost: {}, can: (st, c) => P(st, c.p).hand.some(u => unitCard(st, u) && hasTrait(st, u, 'Underworld') && canPlay(st, c.p, u)), run: (st, c) => playFromHand(st, c.p, { filter: u => unitCard(st, u) && hasTrait(st, u, 'Underworld'), creditFx: [{ k: 'mod', v: { kw: { ambush: true } }, until: 'phase' }], prompt: 'Play an Underworld unit from your hand' }) }] },
 };
 const client = (st, c) => { if (!tokensMadeThisPhase(st, c.p)) { say(st, 'You created no token this phase'); return; } const t = pick(st, c, 'Exhaust an enemy unit', foes(st, c), { hint: 'foe' }); if (t !== null) exhaust(st, t); };
 A.LAW_016 = {
@@ -250,7 +250,7 @@ A.LAW_023 = { epic: { can: (st, c) => P(st, c.p).hand.some(x => unitCard(st, x))
 } } };
 A.LAW_026 = { epic: (st, c) => {
   const d = discardTop(st, c.p, 3); say(st, `${seatName(st, c.p)} discards ${d.map(x => nameOf(st, x)).join(', ') || 'nothing'} from their deck`);
-  const back = pickUnit(st, c.p, 'You may return a card discarded this way to the top of your deck', d.filter(u => card(st, u).z === 'disc'), { may: true, hint: 'best' });
+  const back = pickUnit(st, c.p, 'You may return a card discarded this way to the top of your deck', d.filter(u => zoneOf(st, u) === 'disc'), { may: true, hint: 'best' });
   if (back !== null) { moveTo(st, back, 'deck'); say(st, `${nameOf(st, back)} goes back on top of the deck`); }
 } };
 A.LAW_029 = { epic: { cost: { res: 1 }, can: (st, c) => P(st, c.p).res.length > 0, run: (st, c) => {
@@ -272,7 +272,7 @@ A.LAW_032 = { attack: (st, c) => { if (!credits(st, c.p)) return; const k = num(
 A.LAW_033 = { when: [{ ev: 'attackEnds', if: (st, c) => c.ev.u === c.me && c.ev.survived && all(st).some(u => power(st, u) < power(st, c.me)), run: (st, c) => { const t = pick(st, c, `You may defeat a unit with less than ${power(st, c.me)} power`, all(st).filter(u => power(st, u) < power(st, c.me)), { may: true, hint: 'foe' }); if (t !== null) defeat(st, t); } }] };
 A.LAW_034 = { when: [{ ev: 'attackEnds', if: (st, c) => c.ev.u === c.me && c.ev.defeated, run: (st, c) => { giveExp(st, c.me); heal(st, c.me, 3); } }] };
 A.LAW_035 = { played: (st, c) => { const n = aspectInPlay(st, c.p, ['Aggression', 'Cunning']) ? 4 : 2; const t = pick(st, c, `You may heal ${n} damage from a unit`, all(st), { may: true, hint: 'heal' }); if (t !== null) heal(st, t, n); } };
-A.LAW_036 = { printedFor: (st, s, u) => (u !== s && isUnit(st, u) && ctrlOf(st, u) === ctrlOf(st, s) && units(st, ctrlOf(st, s)).length >= 7 ? { p: 7, h: 7 } : null) };
+A.LAW_036 = { stat: (st, s, u) => (u !== s && isUnit(st, u) && ctrlOf(st, u) === ctrlOf(st, s) && units(st, ctrlOf(st, s)).length >= 7 ? { printed: { p: 7, h: 7 } } : null) };
 A.LAW_037 = { attack: (st, c) => giveExp(st, c.me) };
 A.LAW_039 = { played: (st, c) => {
   const v = choose(st, c.p, 'Give this unit a Shield token or an Experience token', [['sh', 'A Shield token'], ['ex', 'An Experience token']]);
@@ -304,7 +304,7 @@ E('LAW_044', (st, c) => {
 A.LAW_045 = { played: (st, c) => { const n = aspectInPlay(st, c.p, ['Command', 'Cunning']) ? 5 : 3; const t = pick(st, c, `You may deal ${n} damage to a ground unit`, all(st).filter(x => ground(st, x)), { may: true, hint: 'foe' }); if (t !== null) damage(st, t, n); } };
 A.LAW_046 = { when: [{ ev: 'attackEnds', if: (st, c) => c.ev.u === c.me && c.ev.toBase > 0, run: (st, c) => { const t = pick(st, c, 'You may heal 4 damage from another unit', all(st).filter(u => u !== c.me), { may: true, hint: 'heal' }); if (t !== null) heal(st, t, 4); } }] };
 A.LAW_047 = { when: [{ ev: 'unitHealed', if: (st, c) => c.ev.u === c.me, run: (st, c) => { const t = pick(st, c, `You may deal ${c.ev.n} damage to a unit`, all(st), { may: true, hint: 'foe' }); if (t !== null) damage(st, t, c.ev.n); } }] };
-A.LAW_048 = { attack: (st, c) => { if (yn(st, c.p, G(st).p.length === 2 ? 'Chio Fain: both players draw a card?' : 'Chio Fain: choose 2 players to draw a card each?')) for (const q of twoPlayers(st, c)) draw(st, q, 1); } };
+A.LAW_048 = { attack: (st, c) => { if (yn(st, c.p, G(st).P.length === 2 ? 'Chio Fain: both players draw a card?' : 'Chio Fain: choose 2 players to draw a card each?')) for (const q of twoPlayers(st, c)) draw(st, q, 1); } };
 A.LAW_051 = { attack: (st, c) => {
   draw(st, c.p, 1);
   const n = (ph(st).drawn || [0, 0])[c.p];
@@ -331,7 +331,7 @@ A.LAW_061 = { played: (st, c) => { const t = pick(st, c, 'You may ready another 
 A.LAW_062 = { attack: (st, c) => {
   const a = atkNow(st);
   if (!a || a.t === 'base' || !yn(st, c.p, 'Defiant Hammerhead: +4/+0 for this attack (it is defeated after completing the attack)?')) return;
-  addFx(st, { k: 'st', u: c.me, p: 4, h: 0, until: 'attack' }); a.o.defeatAfter = true;
+  addFx(st, { k: 'mod', u: c.me, v: { p: 4, h: 0 }, until: 'attack' }); a.o.defeatAfter = true;
 } };
 A.LAW_063 = { played: (st, c) => {
   const top = topCards(st, c.p, 10); peek(st, c.p, top);
@@ -343,7 +343,7 @@ A.LAW_063 = { played: (st, c) => {
     got.push(u); left -= costOfCard(st, u);
   }
   bottomRandom(st, top.filter(u => !got.includes(u)));
-  for (const u of got) if (card(st, u).z === 'deck') { say(st, `${seatName(st, c.p)} reveals ${nameOf(st, u)}`); playCard(st, c.p, u, { free: true }); }
+  for (const u of got) if (zoneOf(st, u) === 'deck') { say(st, `${seatName(st, c.p)} reveals ${nameOf(st, u)}`); playCard(st, c.p, u, { free: true }); }
 } };
 A.LAW_064 = { attack: (st, c) => { if (!mine(st, c).some(u => u !== c.me && hasTrait(st, u, BH))) return; const t = pick(st, c, `You may deal ${power(st, c.me)} damage to a ground unit`, all(st).filter(x => ground(st, x)), { may: true, hint: 'foe' }); if (t !== null) damage(st, t, power(st, c.me)); } };
 A.LAW_065 = { played: (st, c) => { const o = { filter: u => hasTrait(st, u, BH), any: true, noBase: true }; if (mine(st, c).some(u => hasTrait(st, u, BH) && canAttack(st, u, o)) && yn(st, c.p, 'Attack with a friendly Bounty Hunter unit, even if it\'s exhausted (not a base)?')) attackWith(st, c.p, { ...o, prompt: 'Attack with a Bounty Hunter unit' }); } };
@@ -396,7 +396,7 @@ A.LAW_076 = {
   played: (st, c) => { if ((ph(st).discarded || []).some(x => x.p === c.p && (x.from === 'hand' || x.from === 'deck'))) giveShield(st, c.me); },
   attack: (st, c) => { const t = pick(st, c, 'You may deal 1 damage to a space unit and exhaust it', all(st).filter(x => space(st, x)), { may: true, hint: 'foe' }); if (t !== null) { damage(st, t, 1); if (isUnit(st, t)) exhaust(st, t); } },
 };
-A.LAW_077 = { noReady: true, when: [{ ev: 'regroupStart', if: (st, c) => host(st, c.me) !== undefined && isUnit(st, host(st, c.me)) && !abilLost(st, host(st, c.me)), run: (st, c) => damageBase(st, ctrlOf(st, host(st, c.me)), 2, { by: ctrlOf(st, host(st, c.me)) }) }] };
+A.LAW_077 = { noReady: true, when: [{ ev: 'regroupStart', if: (st, c) => host(st, c.me) >= 0 && isUnit(st, host(st, c.me)) && !abilLost(st, host(st, c.me)), run: (st, c) => damageBase(st, ctrlOf(st, host(st, c.me)), 2, { by: ctrlOf(st, host(st, c.me)) }) }] };
 A.LAW_078 = { played: (st, c) => {
   const any = aspectInPlay(st, c.p, ['Vigilance', 'Command']);
   const it = pickUpgrade(st, c.p, any ? 'You may defeat an upgrade' : 'You may defeat a non-unique upgrade', all(st), { may: true, hint: 'foe', filter: x => any || x.k !== 'up' || !isUnique(st, x.up) });
@@ -440,8 +440,8 @@ A.LAW_093 = { played: (st, c) => {
   const t = pick(st, c, 'You may return a non-leader unit that costs 3 or less to its owner\'s hand', all(st).filter(u => nonLeader(st, u) && costOfCard(st, u) <= 3), { may: true, hint: 'foe' });
   if (t === null) return;
   const q = ownerOf(st, t);
-  if (!bounce(st, t) || card(st, t).z !== 'hand') return;
-  if (canPlay(st, q, t, { free: true }) && yn(st, q, `Play ${nameOf(st, t)} for free (it gains Shielded for this phase)?`)) playCard(st, q, t, { free: true, fx: [{ k: 'kw', kw: { shielded: true }, until: 'phase' }] });
+  if (!bounce(st, t) || zoneOf(st, t) !== 'hand') return;
+  if (canPlay(st, q, t, { free: true }) && yn(st, q, `Play ${nameOf(st, t)} for free (it gains Shielded for this phase)?`)) playCard(st, q, t, { free: true, fx: [{ k: 'mod', v: { kw: { shielded: true } }, until: 'phase' }] });
 } };
 A.LAW_094 = { seeTop: true, action: [{ label: 'Play the top card of your deck', cost: { round: 1 }, can: (st, c) => { const top = P(st, c.p).deck[P(st, c.p).deck.length - 1]; return top !== undefined && canPlay(st, c.p, top); }, run: (st, c) => { const top = P(st, c.p).deck[P(st, c.p).deck.length - 1]; if (top !== undefined) { say(st, `${seatName(st, c.p)} plays ${nameOf(st, top)} from the top of their deck`); playCard(st, c.p, top); } } }] };
 A.LAW_095 = { attack: (st, c) => { const t = pick(st, c, 'You may give a Shield token to a non-unique unit', all(st).filter(u => !isUnique(st, u)), { may: true, hint: 'ally' }); if (t !== null) giveShield(st, t); } };
@@ -455,7 +455,7 @@ A.LAW_099 = { played: (st, c) => {
   const b = pick(st, c, 'Choose a unit you control: it is defeated', mine(st, c), { hint: 'sac' });
   defeatAll(st, [...as, b].filter(x => x !== null));
 } };
-const lawbringer = (st, c) => { const a = pickAspect(st, c.p, 'Choose an aspect: each enemy unit with it gets -2/-2 for this phase'); say(st, `${seatName(st, c.p)} chooses ${a}`); for (const u of foes(st, c).filter(x => hasAspect(st, x, a))) addFx(st, { k: 'st', u, p: -2, h: -2, until: 'phase' }); sweep(st); };
+const lawbringer = (st, c) => { const a = pickAspect(st, c.p, 'Choose an aspect: each enemy unit with it gets -2/-2 for this phase'); say(st, `${seatName(st, c.p)} chooses ${a}`); for (const u of foes(st, c).filter(x => hasAspect(st, x, a))) addFx(st, { k: 'mod', u, v: { p: -2, h: -2 }, until: 'phase' }); sweep(st); };
 A.LAW_101 = { played: lawbringer, attack: lawbringer };
 E('LAW_102', (st, c) => {
   const t = pick(st, c, 'Deal up to 5 damage to a friendly non-Vehicle unit', mine(st, c).filter(u => !hasTrait(st, u, 'Vehicle')), { may: true, hint: 'sac' });
@@ -469,7 +469,7 @@ E('LAW_103', (st, c) => {
   const t = pick(st, c, 'Defeat an enemy non-leader unit (its controller resources it)', foes(st, c).filter(x => nonLeader(st, x)), { hint: 'foe' });
   if (t === null) return;
   const q = ctrlOf(st, t);
-  if (defeat(st, t) && card(st, t).z === 'disc') { addResource(st, q, t); say(st, `${seatName(st, q)} resources ${nameOf(st, t)}`); }
+  if (defeat(st, t) && zoneOf(st, t) === 'disc') { addResource(st, q, t); say(st, `${seatName(st, q)} resources ${nameOf(st, t)}`); }
 });
 A.LAW_104 = { attack: (st, c) => { const t = pick(st, c, 'You may give a friendly Rebel unit Sentinel for this phase', mine(st, c).filter(u => hasTrait(st, u, 'Rebel')), { may: true, hint: 'ally' }); if (t !== null) kwFx(st, t, { sentinel: true }); } };
 A.LAW_105 = { stat: (st, s, u) => (u === s && isUpgraded(st, s) ? { kw: { sentinel: true } } : null) };
@@ -497,7 +497,7 @@ A.LAW_125 = { grant: { attack: (st, c) => {
 } } };
 A.LAW_126 = { giveAction: (st, s, u) => (host(st, s) === u ? [{ label: 'An undamaged non-leader ground unit\'s printed HP is considered to be 1 for this phase (Adventurer Sniper Rifle)', cost: { exh: 1 }, can: st => all(st).some(x => nonLeader(st, x) && ground(st, x) && !isDamaged(st, x)), run: (st, c) => {
   const t = pick(st, c, 'Choose an undamaged non-leader ground unit: its printed HP is 1 for this phase', all(st).filter(x => nonLeader(st, x) && ground(st, x) && !isDamaged(st, x)), { hint: 'foe' });
-  if (t !== null) { addFx(st, { k: 'printed', u: t, h: 1, until: 'phase' }); say(st, `${nameOf(st, t)}'s printed HP is 1 for this phase`); sweep(st); }
+  if (t !== null) { addFx(st, { k: 'mod', u: t, v: { printed: { h: 1 } }, until: 'phase' }); say(st, `${nameOf(st, t)}'s printed HP is 1 for this phase`); sweep(st); }
 } }] : null) };
 A.LAW_127 = { played: (st, c) => { const h = host(st, c.me); if (h !== undefined && isUnit(st, h)) exhaust(st, h); } };
 A.LAW_128 = { stat: (st, s, u) => (host(st, s) === u ? { kw: { grit: true } } : null) };
@@ -540,7 +540,7 @@ A.LAW_156 = { anyAction: [{ label: 'Defeat a friendly Credit token: take control
 A.LAW_157 = { played: (st, c) => { if (mine(st, c).some(u => canAttackU(st, u)) && yn(st, c.p, 'Target Tagger: attack with a unit (a Bounty Hunter gets +2/+0)?')) attackWith(st, c.p, { bonusFn: u => (hasTrait(st, u, BH) ? 2 : 0) }); } };
 const khetanna = (st, c) => { addFx(st, { k: 'cost', p: c.p, n: -1, req: { unit: true, trait: 'Underworld' }, once: 1, until: 'phase' }); say(st, 'The next Underworld unit played this phase costs 1 less'); };
 A.LAW_158 = { played: khetanna, attack: khetanna };
-A.LAW_159 = { defeated: (st, c) => { if (card(st, c.me).z === 'disc' && yn(st, c.p, 'Expendable Mercenary: resource it from the discard pile?')) { addResource(st, c.p, c.me); say(st, `${seatName(st, c.p)} resources Expendable Mercenary`); } } };
+A.LAW_159 = { defeated: (st, c) => { if (zoneOf(st, c.me) === 'disc' && yn(st, c.p, 'Expendable Mercenary: resource it from the discard pile?')) { addResource(st, c.p, c.me); say(st, `${seatName(st, c.p)} resources Expendable Mercenary`); } } };
 A.LAW_161 = { played: (st, c) => { if (friendlyDefeated(st, c.p)) createCredit(st, c.p); } };
 A.LAW_163 = { attack: (st, c) => {
   const u = pickUnit(st, c.p, 'Put a unit from your discard pile on the bottom of your deck', P(st, c.p).disc.filter(x => unitCard(st, x)), { hint: 'best' });
@@ -573,7 +573,7 @@ E('LAW_170', (st, c) => {
   if (cf < ce && gotF) createCredit(st, q, ce - cf); else if (ce < cf && gotE) createCredit(st, c.p, cf - ce);
 });
 E('LAW_171', (st, c) => {
-  if (card(st, c.me).z === 'disc') addResource(st, c.p, c.me);
+  if (zoneOf(st, c.me) === 'disc') addResource(st, c.p, c.me);
   const top = P(st, c.p).deck[P(st, c.p).deck.length - 1];
   if (top !== undefined) addResource(st, c.p, top);
   say(st, `${seatName(st, c.p)} resources Stockpile and the top card of their deck`);
@@ -620,7 +620,7 @@ A.LAW_192 = { attack: (st, c) => { deckDiscard1(st, c.p); } };
 A.LAW_193 = { played: (st, c) => { if (mayPay(st, c, 1, 'make an opponent discard a card from their hand')) { const q = pickOpp(st, c, 'Mid Rim Sharpshooter: which opponent discards a card?'); const d = pickUnit(st, q, 'Discard a card from your hand', P(st, q).hand, { hint: 'worst' }); if (d !== null) discardFromHand(st, q, d); } } };
 A.LAW_194 = { attack: (st, c) => {
   const d = discardTop(st, c.p, 3); say(st, `${seatName(st, c.p)} discards ${d.map(x => nameOf(st, x)).join(', ') || 'nothing'} from their deck`);
-  const u = pickUnit(st, c.p, 'You may return an Underworld card discarded this way to your hand', d.filter(x => card(st, x).z === 'disc' && hasTrait(st, x, 'Underworld')), { may: true, hint: 'best' });
+  const u = pickUnit(st, c.p, 'You may return an Underworld card discarded this way to your hand', d.filter(x => zoneOf(st, x) === 'disc' && hasTrait(st, x, 'Underworld')), { may: true, hint: 'best' });
   if (u !== null) { moveTo(st, u, 'hand'); say(st, `${seatName(st, c.p)} returns ${nameOf(st, u)} to their hand`); }
 } };
 const overcharged = (st, c) => { const it = pickUpgrade(st, c.p, 'You may defeat an upgrade attached to a space unit', all(st).filter(x => space(st, x)), { may: true, hint: 'foe' }); if (it) defeatUpgrade(st, it); };
@@ -632,7 +632,7 @@ A.LAW_201 = { grant: { defeated: (st, c) => { if (c.ev.lki && !c.ev.lki.x) { for
 E('LAW_202', (st, c) => attackWith(st, c.p, { kw: { saboteur: true }, p: opps(st, c).some(q => P(st, c.p).res.length < P(st, q).res.length) ? 2 : 0, prompt: 'Attack with a unit (it gains Saboteur)' }));
 E('LAW_203', (st, c) => {
   const d = discardTop(st, c.p, 2); say(st, `${seatName(st, c.p)} discards ${d.map(x => nameOf(st, x)).join(', ') || 'nothing'} from their deck`);
-  const u = pickUnit(st, c.p, 'You may return an Aggression card discarded this way to your hand', d.filter(x => card(st, x).z === 'disc' && hasAspect(st, x, 'Aggression')), { may: true, hint: 'best' });
+  const u = pickUnit(st, c.p, 'You may return an Aggression card discarded this way to your hand', d.filter(x => zoneOf(st, x) === 'disc' && hasAspect(st, x, 'Aggression')), { may: true, hint: 'best' });
   if (u !== null) { moveTo(st, u, 'hand'); say(st, `${seatName(st, c.p)} returns ${nameOf(st, u)} to their hand`); }
 });
 E('LAW_204', (st, c) => { for (const q of [c.p, ...opps(st, c)]) { const d = pickUnit(st, q, 'Discard a card from your hand', P(st, q).hand, { hint: 'worst' }); if (d !== null) discardFromHand(st, q, d); } });
@@ -657,8 +657,8 @@ E('LAW_208', (st, c) => {
 A.LAW_210 = { entersReady: (st, u, p) => friendlyLeaders(st, p).concat(units(st, p)).some(x => x !== u && nameOf(st, x) === 'Jabba the Hutt') };
 const printedCreature = (st, u) => (data(st, u).tr || []).includes('Creature');
 A.LAW_212 = {
-  traits: (st, s, u) => (isUnit(st, u) && ctrlOf(st, u) === ctrlOf(st, s) && printedCreature(st, u) ? { add: ['Underworld'] } : null),
-  traitsOut: (st, s, u) => (ownerOf(st, u) === ctrlOf(st, s) && data(st, u).t === 'unit' && printedCreature(st, u) ? { add: ['Underworld'] } : null),
+  traits: (st, s, u) => (isUnit(st, u) && ctrlOf(st, u) === ctrlOf(st, s) && printedCreature(st, u) ? { traits: ['Underworld'] } : null),
+  traitsOut: (st, s, u) => (ownerOf(st, u) === ctrlOf(st, s) && data(st, u).t === 'unit' && printedCreature(st, u) ? { traits: ['Underworld'] } : null),
 };
 A.LAW_213 = { played: (st, c) => { const t = pick(st, c, 'You may deal 2 damage to an exhausted ground unit', all(st).filter(u => ground(st, u) && card(st, u).x), { may: true, hint: 'foe' }); if (t !== null) damage(st, t, 2); } };
 const bobaPrice = (st, c) => { if (mayPay(st, c, 1, 'deal 3 damage to a ground unit')) { const t = pick(st, c, 'Deal 3 damage to a ground unit', all(st).filter(x => ground(st, x)), { hint: 'foe' }); if (t !== null) damage(st, t, 3); } };
@@ -671,8 +671,8 @@ A.LAW_215 = { when: [{ ev: 'attackEnds', if: (st, c) => c.ev.u === c.me && c.ev.
   say(st, `${seatName(st, c.p)} reveals ${nameOf(st, top)} from the top of ${seatName(st, q)}'s deck`);
   const r = pickPlayer(st, c.p, `Choose a player: they may play ${nameOf(st, top)} for free (the other player then creates ${costOfCard(st, top)} Credit tokens)`, { hint: 'any' });
   // "a different player creates Credit tokens": with two, the other one; with more, the card's player chooses which
-  const diff = () => (G(st).p.length === 2 ? other(st, r) : Number(choose(st, c.p, 'Vermillion: which other player creates the Credit tokens?', players(st).filter(x => x !== r).map(x => [`p${x}`, x === c.p ? 'You' : seatName(st, x)])).slice(2)));
-  if (!canPlay(st, r, top, { free: true }) || !yn(st, r, `Play ${nameOf(st, top)} for free (${G(st).p.length === 2 ? seatName(st, other(st, r)) : 'a different player'} then creates ${costOfCard(st, top)} Credit tokens)?`)) return;
+  const diff = () => (G(st).P.length === 2 ? other(st, r) : Number(choose(st, c.p, 'Vermillion: which other player creates the Credit tokens?', players(st).filter(x => x !== r).map(x => [`p${x}`, x === c.p ? 'You' : seatName(st, x)])).slice(2)));
+  if (!canPlay(st, r, top, { free: true }) || !yn(st, r, `Play ${nameOf(st, top)} for free (${G(st).P.length === 2 ? seatName(st, other(st, r)) : 'a different player'} then creates ${costOfCard(st, top)} Credit tokens)?`)) return;
   const n = costOfCard(st, top);
   playCard(st, r, top, { free: true });
   if (n) createCredit(st, diff(), n);
@@ -698,7 +698,7 @@ const liberty = (st, c) => {
   const t = pick(st, c, 'Exhaust an enemy unit and return its upgrades that cost 4 or less to their owners\' hands', foes(st, c), { hint: 'foe' });
   if (t === null) return;
   exhaust(st, t);
-  for (const up of card(st, t).ups.slice()) if (costOfCard(st, up) <= 4) { detach(st, up, 'hand'); say(st, `${nameOf(st, up)} returns to its owner's hand`); }
+  for (const up of card(st, t).att.slice()) if (costOfCard(st, up) <= 4) { detach(st, up, 'hand'); say(st, `${nameOf(st, up)} returns to its owner's hand`); }
   if (card(st, t).sh || card(st, t).ex) { card(st, t).sh = 0; card(st, t).ex = 0; say(st, `The tokens on ${nameOf(st, t)} are removed`); }
   sweep(st);
 };
@@ -732,7 +732,7 @@ const quiGon = (st, c) => {
   peek(st, c.p, top);
   const d = pickUnit(st, c.p, 'You may discard 1 of the top 3 cards of your deck', top, { may: true, hint: 'worst' });
   if (d !== null) { const deck = P(st, c.p).deck; deck.splice(deck.indexOf(d), 1); deck.push(d); discardTop(st, c.p, 1); say(st, `${seatName(st, c.p)} discards ${nameOf(st, d)} from their deck`); }
-  let rest = top.filter(u => u !== d && card(st, u).z === 'deck');
+  let rest = top.filter(u => u !== d && zoneOf(st, u) === 'deck');
   // put the rest back on top in any order: the first chosen ends up on top
   const order = [];
   while (rest.length > 1) { const u = pickUnit(st, c.p, `Which card goes on top next (${order.length + 1} of ${order.length + rest.length})?`, rest, { hint: 'best' }); order.push(u); rest = rest.filter(x => x !== u); }
@@ -755,12 +755,12 @@ E('LAW_242', (st, c) => {
 });
 E('LAW_243', (st, c) => { const n = nameACard(st, c, 'Name a card: cards with that name can\'t be played this phase'); addFx(st, { k: 'noPlayName', name: n, until: 'phase' }); say(st, `${seatName(st, c.p)} names ${n}: it can't be played this phase`); });
 E('LAW_244', (st, c) => createCredit(st, c.p));
-REG.delayed.lawSalvaged = (st, f) => { if (card(st, f.u).on !== undefined) upgradeDefeated(st, f.u); };
+REG.delayed.lawSalvaged = (st, f) => { if (card(st, f.u).on >= 0) upgradeDefeated(st, f.u); };
 E('LAW_245', (st, c) => {
   const u = pickUnit(st, c.p, 'Play an Item upgrade from your discard pile (it costs 3 less; defeated at the start of the next regroup phase)', P(st, c.p).disc.filter(x => data(st, x).t === 'upgrade' && hasTrait(st, x, 'Item') && canPlay(st, c.p, x, { reduce: 3 })), { hint: 'best' });
   if (u === null) return;
   playCard(st, c.p, u, { reduce: 3 });
-  if (card(st, u).on !== undefined) addFx(st, { k: 'atRegroup', name: 'lawSalvaged', p: c.p, u });
+  if (card(st, u).on >= 0) addFx(st, { k: 'atRegroup', name: 'lawSalvaged', p: c.p, u });
 });
 E('LAW_246', (st, c) => { const t = pick(st, c, 'Return a non-leader unit that costs 3 or less to its owner\'s hand', all(st).filter(u => nonLeader(st, u) && costOfCard(st, u) <= 3), { hint: 'foe' }); if (t !== null) bounce(st, t); });
 E('LAW_247', (st, c) => { createCredit(st, c.p); const n = credits(st, c.p); const t = pick(st, c, `You may deal ${n} damage to a unit`, all(st), { may: true, hint: 'foe' }); if (t !== null) damage(st, t, n); });

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import game from '../rules.js';
-import { listAbilities, upgradeHosts } from '../test-st.js';
+import { listAbilities, upgradeHosts, idOf, zoneOf } from '../test-st.js';
 import { newMatch } from '../../common/board/engine.js';
 import { botAction } from '../../common/board/engine.js';
 import { CARDS } from '../core.js';
@@ -141,7 +141,7 @@ test('Kylo Ren\'s Lightsaber: a Force unit can\'t be exhausted by enemy abilitie
 test('Mythosaur: friendly upgraded units can\'t be returned to hand by enemy abilities; leaders gain Mandalorian', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', ground: ['LOF_073', 'Battlefield Marine'] }, 1: { hand: ['Waylay'] } });
   card(uid(st, 'Battlefield Marine', 0)).sh = 1;
-  assert.ok(traitsOf(st.g.p[0].lead).includes('Mandalorian'));
+  assert.ok(traitsOf(st.g.P[0].lead).includes('Mandalorian'));
   passTurn(st);
   play(st, 'Waylay'); ans(st, 'Battlefield Marine');
   assert.ok(U(st, 0).includes(uid(st, 'Battlefield Marine', 0)));
@@ -191,9 +191,9 @@ test('Sifo-Dyas: Clone units discarded from the deck can be played from the disc
   const st = table({ 0: { ground: ['LOF_117'], deck: ['LOF_092', 'LOF_092', 'Battlefield Marine'], res: 0 }, 1: { ground: ['LOF_168'] } });
   attack(st, 'Sifo-Dyas', 'Ravenous Rathtar');
   ans(st, /Point Rain/); ans(st, /Point Rain/);
-  assert.equal(st.g.p[0].disc.filter(u => nameOf(u) === 'Point Rain Reclaimer').length, 2);
+  assert.equal(st.g.P[0].disc.filter(u => nameOf(u) === 'Point Rain Reclaimer').length, 2);
   passTurn(st);
-  const r = st.g.p[0].disc.find(u => nameOf(u) === 'Point Rain Reclaimer');
+  const r = st.g.P[0].disc.find(u => nameOf(u) === 'Point Rain Reclaimer');
   go(st, { t: 'play', seat: 0, card: r });
   assert.ok(U(st, 0).includes(r));
 });
@@ -214,14 +214,14 @@ test('Nameless Terror: on attack, each enemy unit loses the Force trait for this
 test('Marchion Ro: each friendly unit\'s Raid is doubled', () => {
   const st = table({ 0: { ground: ['LOF_186', 'LOF_182'] }, 1: {} });
   attack(st, 'Nihil Marauder', 'base');
-  assert.equal(baseLeft(1), CARDS[card(st.g.p[1].base).id].hp - 7);
+  assert.equal(baseLeft(1), CARDS[idOf(st.g.P[1].base)].hp - 7);
 });
 test('Leia Organa: in space she can\'t ready; her action uses the Force to move her to the ground and pump Heroism units', () => {
   const st = table({ 0: { space: ['LOF_098'], ground: ['Battlefield Marine'] }, 1: {} });
   F(st, 0);
   useAb(st, /ground arena/);
   const l = uid(st, 'Leia Organa', 0);
-  assert.equal(card(l).z, 'ground');
+  assert.equal(zoneOf(l), 'ground');
   assert.equal(power(uid(st, 'Battlefield Marine', 0)), 5);
 });
 test('Rey, With Palpatine\'s Power: drawn in the action phase with an Aggression base, reveal her: 2 to a unit and 2 to a base', () => {
@@ -231,22 +231,22 @@ test('Rey, With Palpatine\'s Power: drawn in the action phase with an Aggression
   ans(st, 'Battlefield Marine');
   ans(st, /Ben's base/);
   assert.equal(dmg(st, 'Battlefield Marine', 1), 2);
-  assert.equal(baseLeft(1), CARDS[card(st.g.p[1].base).id].hp - 2);
-  assert.equal(card(uid(st, 'Rey', 0)).z, 'hand');
+  assert.equal(baseLeft(1), CARDS[idOf(st.g.P[1].base)].hp - 2);
+  assert.equal(zoneOf(uid(st, 'Rey', 0)), 'hand');
 });
 test('Babu Frik: a Droid attacks dealing damage equal to its remaining HP', () => {
   const st = table({ 0: { ground: ['LOF_206', 'LOF_130'] }, 1: {} });
   useAb(st, /Droid/);
-  assert.equal(baseLeft(1), CARDS[card(st.g.p[1].base).id].hp - 4);
+  assert.equal(baseLeft(1), CARDS[idOf(st.g.P[1].base)].hp - 4);
 });
 test('A Precarious Predicament: "It could be worse" lets the player play It\'s Worse from their resources for free', () => {
   const st = table({ 0: { hand: ['LOF_222'] }, 1: { ground: ['Battlefield Marine', 'Death Star Stormtrooper'] } });
-  const w = st.g.p[0].res[0];
-  card(w).id = 'LOF_264';
+  const w = st.g.P[0].res[0];
+  st.g.code[w] = 'LOF_264';
   play(st, 'A Precarious Predicament'); ans(st, 'Battlefield Marine');
   ans(st, /could be worse/);
   ans(st, 'It\'s Worse'); ans(st, 'Death Star Stormtrooper');
-  assert.equal(st.g.p[0].res.length, 9);
+  assert.equal(st.g.P[0].res.length, 9);
   assert.ok(U(st, 1).includes(uid(st, 'Battlefield Marine', 1)));
   assert.ok(!U(st, 1).some(u => nameOf(u) === 'Death Star Stormtrooper'));
 });
@@ -255,7 +255,7 @@ test('Darth Revan: when a friendly unit attacks and defeats a unit, exhaust him 
   attack(st, 'Ravenous Rathtar', 'Battlefield Marine');
   ans(st, 'Yes');
   assert.equal(card(uid(st, 'Ravenous Rathtar', 0)).ex, 1);
-  assert.equal(card(st.g.p[0].lead).x, 1);
+  assert.equal(card(st.g.P[0].lead).x, 1);
 });
 test('Morgan Elsbeth: play a unit sharing a keyword with a unit that attacked this phase, 1 less', () => {
   const st = table({ 0: { leader: 'Morgan Elsbeth', ground: ['LOF_164'], hand: ['LOF_109'], res: 1 }, 1: {} });
@@ -285,7 +285,7 @@ test('The Daughter: damage to your base, use the Force to heal 2', () => {
   F(st, 1);
   attack(st, 'Battlefield Marine', 'base');
   ans(st, 'Yes');
-  assert.equal(baseLeft(1), CARDS[card(st.g.p[1].base).id].hp - 1);
+  assert.equal(baseLeft(1), CARDS[idOf(st.g.P[1].base)].hp - 1);
 });
 test('Oppo Rancisis: gains what other friendly units have (Raid as Raid 2)', () => {
   const st = table({ 0: { ground: ['LOF_105', 'LOF_182', 'LOF_164'] }, 1: {} });
@@ -298,7 +298,7 @@ test('Jocasta Nu: move a friendly upgrade to another unit (no When Played)', () 
   passTurn(st);
   play(st, 'Jocasta Nu');
   ans(st, 'Knight\'s Saber');   // the only other Jedi non-Vehicle unit is Jocasta Nu
-  assert.equal(card(uid(st, 'Jocasta Nu', 0)).ups.length, 1);
+  assert.equal(card(uid(st, 'Jocasta Nu', 0)).att.length, 1);
 });
 
 // ---------------------------------------------------------------------------------------------

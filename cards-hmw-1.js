@@ -8,7 +8,7 @@ import {
   isUpgraded, kwOf, yn, choose, num, moveTo, draw, topCards, addResource, damage, damageBase, healBase, heal, giveShield, giveWeak,
   hasTokenUp, tokensGivenThisPhase, beasts, baseUpgrades, exhaust, ready, defeat, takeControl, arenaOf, ph, seatName, baseLeft,
   baseHp, atHome, opponents, players, printedKw, leaderCards, putOnBottom, sweep, discardFromHand, CARDS, moveArena, upgradesOn,
-  defeatUpgrade, giveExp, giveAdv, pickPlayer, pickUnit, DELAYED, addFx, baseDmg, resources,
+  defeatUpgrade, giveExp, giveAdv, pickPlayer, pickUnit, DELAYED, addFx, baseDmg, resources, idOf, zoneOf,
 } from './core.js';
 import { attackWith, playCard, canPlay, canPayN, pay, funds } from './rules.js';
 import {
@@ -60,7 +60,7 @@ A.HMW_003 = {
 };
 // Grand Moff Tarkin // The Death Star: ignore the aspect penalties of Fortify upgrades; deployed (a space unit), may defeat a
 // base with 10 or less remaining HP when the regroup phase starts (that player loses, as a base with no HP left)
-const tarkinNoPen = (st, s, p, u) => ctrlOf(st, s) === p && data(st, u).t === 'upgrade' && !!printedKw(card(st, u).id).fortify;
+const tarkinNoPen = (st, s, p, u) => ctrlOf(st, s) === p && data(st, u).t === 'upgrade' && !!printedKw(idOf(st, u)).fortify;
 A.HMW_004 = {
   lead: { noPenalty: tarkinNoPen },
   unit: {
@@ -180,7 +180,7 @@ A.HMW_017 = {
 };
 // The Warrior, Deft Duelist (unit side: Ambush, Raid 1 from the card data)
 const pow3 = (st, u) => unitCard(st, u) && (data(st, u).p || 0) <= 3;
-A.HMW_018 = { lead: { action: [{ label: 'Play a unit with 3 or less power from your hand; it gains Ambush for this phase', cost: { res: 1, exh: 1 }, can: (st, c) => P(st, c.p).hand.some(u => pow3(st, u) && canPlay(st, c.p, u)), run: (st, c) => playFromHand(st, c.p, { filter: x => pow3(st, x), fx: [{ k: 'kw', kw: { ambush: true }, until: 'phase' }], prompt: 'Play a unit with 3 or less power (it gains Ambush for this phase)' }) }] }, unit: {} };
+A.HMW_018 = { lead: { action: [{ label: 'Play a unit with 3 or less power from your hand; it gains Ambush for this phase', cost: { res: 1, exh: 1 }, can: (st, c) => P(st, c.p).hand.some(u => pow3(st, u) && canPlay(st, c.p, u)), run: (st, c) => playFromHand(st, c.p, { filter: x => pow3(st, x), fx: [{ k: 'mod', v: { kw: { ambush: true } }, until: 'phase' }], prompt: 'Play a unit with 3 or less power (it gains Ambush for this phase)' }) }] }, unit: {} };
 
 // ---------------------------------------------------------------------------------------------
 // Multi-aspect cards
@@ -268,7 +268,7 @@ A.HMW_048 = { played: (st, c) => {
     if (u === null) break;
     got.push(u); putOnBottom(st, u); say(st, `${seatName(st, c.p)} puts ${nameOf(st, u)} on the bottom of their deck`);
   }
-  for (const u of got) { const f = (A[card(st, u).id] || {}).played; if (f && isUnit(st, c.me)) { say(st, `${nameOf(st, c.me)} uses ${nameOf(st, u)}'s When Played`); f(st, { me: c.me, p: c.p, ev: c.ev }); } }
+  for (const u of got) { const f = (A[idOf(st, u)] || {}).played; if (f && isUnit(st, c.me)) { say(st, `${nameOf(st, c.me)} uses ${nameOf(st, u)}'s When Played`); f(st, { me: c.me, p: c.p, ev: c.ev }); } }
 } };
 // Greater Sarlacc (Overwhelm: from the card data): rules.js prePay; each ready resource defeated makes it cost 3 less
 A.HMW_049 = { prePay: {
@@ -315,7 +315,7 @@ E('HMW_054', (st, c) => {
 });
 // Yoda, Trickster in Exile (Hidden: from the card data)
 A.HMW_056 = { defeated: (st, c) => {
-  if (card(st, c.me).z !== 'disc' || !yn(st, c.p, 'Yoda: put him from your discard pile on top of your deck (heal 2 damage from a base)?', { src: c.me })) return;
+  if (zoneOf(st, c.me) !== 'disc' || !yn(st, c.p, 'Yoda: put him from your discard pile on top of your deck (heal 2 damage from a base)?', { src: c.me })) return;
   moveTo(st, c.me, 'deck'); say(st, `${seatName(st, c.p)} puts Yoda on top of their deck`);
   healUnitOrBase(st, c, 2, [], { prompt: 'Heal 2 damage from a base' });
 } };
@@ -367,7 +367,7 @@ A.HMW_067 = { when: [{ ev: 'attackEnds', if: (st, c) => c.ev.u === c.me && isUni
 // Imperial Commandos
 A.HMW_068 = { played: (st, c) => { const t = pick(st, c, 'You may defeat a non-leader unit with 4 or less power', all(st).filter(u => nonLeader(st, u) && power(st, u) <= 4), { may: true, hint: 'foe' }); if (t !== null) defeat(st, t); } };
 // Dark Sanctum (Fortify): attached base gains "When the regroup phase starts: Draw a card and deal 2 damage to this base."
-A.HMW_070 = { when: [{ ev: 'regroupStart', if: (st, c) => host(st, c.me) !== undefined, run: (st, c) => { draw(st, c.p, 1); damageBase(st, c.p, 2); } }] };
+A.HMW_070 = { when: [{ ev: 'regroupStart', if: (st, c) => host(st, c.me) >= 0, run: (st, c) => { draw(st, c.p, 1); damageBase(st, c.p, 2); } }] };
 // Ravage: up to 3 Weakness tokens, one at a time, on any units (the same one again too)
 E('HMW_071', (st, c) => {
   for (let k = 0; k < 3; k++) { const t = pick(st, c, `Give a Weakness token to a unit (${k + 1} of up to 3)`, all(st), { may: true, hint: 'foe' }); if (t === null) break; giveWeak(st, t); }
@@ -402,7 +402,7 @@ A.HMW_079 = { played: (st, c) => { if (yn(st, c.p, 'Radiant VII: deal 3 damage t
 A.HMW_080 = { played: (st, c) => { for (const u of mine(st, c).filter(x => ground(st, x) && !card(st, x).sh)) giveShield(st, u); } };
 // Alliance Shield Generator (Fortify): core.js damageBase reads basePrevent
 A.HMW_081 = { basePrevent: (st, s, p, n) => {
-  if (host(st, s) === undefined || ctrlOf(st, s) !== p || n < 5) return false;
+  if (host(st, s) < 0 || ctrlOf(st, s) !== p || n < 5) return false;
   defeatUpgrade(st, { k: 'up', u: host(st, s), up: s }); draw(st, p, 1);
   return true;
 } };

@@ -15,7 +15,7 @@ import {
   moveTo, shuffleDeck, draw, topCards, discardFromHand, discardTop, addResource, addFx, damage, damageBase, healBase, heal,
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, sweep, arenaOf, ph, rnd, seatName, GRANTS, CARDS,
   capture, capturedBy, rescue, bountiesOf, hasBounty, collectBounty, isUpgraded, controlResource, abilOf, abilLost, isToken, printedKw,
-  opponents, players,
+  opponents, players, idOf, zoneOf, detach, hang,
 } from './core.js';
 import { attackWith, playCard, canPlay, attackTargets, pay, canPay, smuggleOpts, printedSmuggle, upgradeHosts } from './rules.js';
 import {
@@ -44,11 +44,9 @@ const upCost = (st, it) => (it.k === 'up' ? costOfCard(st, it.up) : 0);
 function removeUp(st, it, zone = 'disc') {
   const c = card(st, it.u);
   if (it.k === 'up') {
-    c.ups = c.ups.filter(x => x !== it.up); card(st, it.up).on = undefined;
-    const a = REG.abil[card(st, it.up).id];
-    moveTo(st, it.up, zone);
-    if (a && a.onDetach && isUnit(st, it.u)) a.onDetach(st, { me: it.up, p: ownerOf(st, it.up), ev: { host: it.u } });
-    say(st, `${nameOf(st, it.up)} ${zone === 'hand' ? 'returns to its owner\'s hand' : 'is defeated'}`);
+    const n = nameOf(st, it.up);
+    if (detach(st, it.up, zone) === false) return;
+    say(st, `${n} ${zone === 'hand' ? 'returns to its owner\'s hand' : 'is defeated'}`);
   } else if (it.k === 'ex') { c.ex--; say(st, `An Experience token on ${nameOf(st, it.u)} is ${zone === 'hand' ? 'removed' : 'defeated'}`); } else { c.sh--; if (c.jsh > c.sh) c.jsh = c.sh; say(st, `A Shield token on ${nameOf(st, it.u)} is ${zone === 'hand' ? 'removed' : 'defeated'}`); }
   sweep(st);
 }
@@ -56,11 +54,9 @@ function removeUp(st, it, zone = 'disc') {
 function moveUp(st, it, h, p) {
   const c = card(st, it.u);
   if (it.k !== 'up') { if (it.k === 'ex') { c.ex--; card(st, h).ex++; } else { c.sh--; if (c.jsh > c.sh) c.jsh = c.sh; card(st, h).sh++; } say(st, `A token moves from ${nameOf(st, it.u)} to ${nameOf(st, h)}`); sweep(st); return; }
-  const a = REG.abil[card(st, it.up).id] || {};
-  c.ups = c.ups.filter(x => x !== it.up);
+  const a = REG.abil[idOf(st, it.up)] || {};
   if (a.onDetach && isUnit(st, it.u)) a.onDetach(st, { me: it.up, p: ctrlOf(st, it.up), ev: { host: it.u } });
-  card(st, it.up).on = h; if (p !== undefined) card(st, it.up).ctrl = p;
-  card(st, h).ups.push(it.up);
+  hang(st, it.up, h, p ?? ctrlOf(st, it.up));
   say(st, `${nameOf(st, it.up)} moves to ${nameOf(st, h)}`);
   if (a.onAttach) a.onAttach(st, { me: it.up, p: ctrlOf(st, it.up), ev: { host: h } });
   sweep(st);
@@ -95,7 +91,7 @@ let kwBusy = false;
 function keyworded(st, u) {
   if (kwBusy) return false;
   kwBusy = true;
-  try { return Object.keys(kwOf(st, u)).length > 0 || (data(st, u).kw || []).length > 0 || !!printedSmuggle(card(st, u).id) || hasBounty(st, u); } finally { kwBusy = false; }
+  try { return Object.keys(kwOf(st, u)).length > 0 || (data(st, u).kw || []).length > 0 || !!printedSmuggle(idOf(st, u)) || hasBounty(st, u); } finally { kwBusy = false; }
 }
 /** A friendly unit captures an enemy non-leader unit (filter on the pair); returns whether one was captured. */
 function captureWith(st, c, captor, filter = () => true, may = false) {
@@ -103,9 +99,9 @@ function captureWith(st, c, captor, filter = () => true, may = false) {
   const t = pick(st, c, `${nameOf(st, captor)} captures an enemy non-leader unit`, enemyUnits(st, ctrlOf(st, captor)).filter(u => nonLeader(st, u) && filter(u)), { may, hint: 'foe' });
   return t !== null && capture(st, captor, t);
 }
-const lkiOf = (st, u) => ({ u, id: card(st, u).id, ctrl: ctrlOf(st, u), own: ownerOf(st, u), unique: isUnique(st, u), n: nameOf(st, u) });
+const lkiOf = (st, u) => ({ u, id: idOf(st, u), ctrl: ctrlOf(st, u), own: ownerOf(st, u), unique: isUnique(st, u), n: nameOf(st, u) });
 const enemyGround = (st, c) => foes(st, c).filter(x => ground(st, x));
-const upgradesCount = (st, u) => card(st, u).ups.length + card(st, u).ex + card(st, u).sh;
+const upgradesCount = (st, u) => card(st, u).att.length + card(st, u).ex + card(st, u).sh;
 
 // Granted Bounties for this phase (Jabba the Hutt, The Client): GRANTS[name] = { label, run }
 GRANTS.jabba1 = { label: 'The next unit you play this phase costs 1 less', run: (st, c) => addFx(st, { k: 'cost', p: c.p, n: -1, req: { unit: true }, once: 1, until: 'phase' }) };
@@ -126,7 +122,7 @@ A.SHD_001 = {
     stat: garStat,
     giveDefeatedSelf: true,
     giveDefeated: (st, s, u) => (ctrlOf(st, u) === ctrlOf(st, s) && isUpgraded(st, u) ? (st, c) => {
-      const t = pick(st, c, 'You may return an upgrade that was attached to this unit to its owner\'s hand', (c.ev.lki.ups || []).filter(x => card(st, x).z === 'disc'), { may: true, hint: 'best' });
+      const t = pick(st, c, 'You may return an upgrade that was attached to this unit to its owner\'s hand', (c.ev.lki.att || []).filter(x => zoneOf(st, x) === 'disc'), { may: true, hint: 'best' });
       if (t !== null) { moveTo(st, t, 'hand'); say(st, `${nameOf(st, t)} returns to its owner's hand`); }
     } : null),
   },
@@ -234,7 +230,7 @@ A.SHD_015 = {
     },
   },
 };
-const fennecPlay = (st, c) => playFromHand(st, c.p, { filter: x => data(st, x).t === 'unit' && costOfCard(st, x) <= 4, fx: [{ k: 'kw', kw: { ambush: true }, until: 'phase' }], prompt: 'Play a unit that costs 4 or less (it gains Ambush for this phase)' });
+const fennecPlay = (st, c) => playFromHand(st, c.p, { filter: x => data(st, x).t === 'unit' && costOfCard(st, x) <= 4, fx: [{ k: 'mod', v: { kw: { ambush: true } }, until: 'phase' }], prompt: 'Play a unit that costs 4 or less (it gains Ambush for this phase)' });
 const fennecCan = (st, c) => P(st, c.p).hand.some(u => data(st, u).t === 'unit' && costOfCard(st, u) <= 4 && canPlay(st, c.p, u));
 A.SHD_016 = {
   lead: { action: [{ label: 'Play a unit that costs 4 or less from your hand; it gains Ambush for this phase', cost: { res: 1, exh: 1 }, can: (st, c) => P(st, c.p).hand.some(u => data(st, u).t === 'unit' && costOfCard(st, u) <= 4 && canPay(st, c.p, 1) && canPlay(st, c.p, u)), run: fennecPlay }] },
@@ -258,7 +254,7 @@ A.SHD_017 = {
 };
 const mandoEx = n => (st, c) => { const t = pick(st, c, `Exhaust an enemy unit with ${n} or less remaining HP`, foes(st, c).filter(u => remaining(st, u) <= n), { hint: 'foe' }); if (t !== null) exhaust(st, t); };
 A.SHD_018 = {
-  lead: { when: [{ ev: 'played', if: (st, c) => c.ev.p === c.p && c.ev.t === 'upgrade' && !card(st, c.me).x, may: 'exhaust The Mandalorian to exhaust an enemy unit with 4 or less remaining HP', run: (st, c) => { exhaust(st, c.me); mandoEx(4)(c); } }] },
+  lead: { when: [{ ev: 'played', if: (st, c) => c.ev.p === c.p && c.ev.t === 'upgrade' && !card(st, c.me).x, may: 'exhaust The Mandalorian to exhaust an enemy unit with 4 or less remaining HP', run: (st, c) => { exhaust(st, c.me); mandoEx(4)(st, c); } }] },
   unit: { when: [{ ev: 'played', if: (st, c) => c.ev.p === c.p && c.ev.t === 'upgrade', may: 'exhaust an enemy unit with 6 or less remaining HP', run: mandoEx(6) }] },
 };
 
@@ -375,7 +371,7 @@ A.SHD_103 = { played: rieekan, attack: rieekan };
 A.SHD_107 = { defeated: (st, c) => {
   const r = pick(st, c, 'You may defeat a friendly resource (then Enterprising Lackeys becomes a resource)', P(st, c.p).res, { may: true, hint: 'res' }); if (r === null) return;
   moveTo(st, r, 'disc'); say(st, `${seatName(st, c.p)} defeats a resource`);
-  if (card(st, c.me).z === 'disc') { addResource(st, c.p, c.me); say(st, 'Enterprising Lackeys goes into play as a resource'); }
+  if (zoneOf(st, c.me) === 'disc') { addResource(st, c.p, c.me); say(st, 'Enterprising Lackeys goes into play as a resource'); }
 } };
 A.SHD_112 = { stat: otherAspect('Command', { sentinel: true }) };
 A.SHD_113 = { played: (st, c) => { if (c.ev.o && c.ev.o.smug) giveExp(st, c.me, 3); } };
@@ -398,7 +394,7 @@ A.SHD_116 = { bounty: { label: 'Put the top card of your deck into play as a res
 A.SHD_117 = { costSelf: (st, u, p) => (enemyBounty(st, p) ? -1 : 0) };
 A.SHD_118 = { attack: (st, c) => { const t = pick(st, c, 'You may exhaust another friendly unit (this unit gets +3/+0 for this attack)', mine(st, c).filter(u => u !== c.me && !card(st, u).x), { may: true, hint: 'sac' }); if (t === null) return; exhaust(st, t); stFx(st, c.me, 3, 0, 'attack'); } };
 A.SHD_120 = { played: (st, c) => captureWith(st, c, c.me, x => ground(st, x)) };
-A.SHD_122 = { defeats: (st, c) => { const t = c.ev.t; if (!c.ev.leader && card(st, t).z === 'disc') { addResource(st, c.p, t); say(st, `${seatName(st, c.p)} puts ${nameOf(st, t)} into play as a resource`); } } };
+A.SHD_122 = { defeats: (st, c) => { const t = c.ev.t; if (!c.ev.leader && zoneOf(st, t) === 'disc') { addResource(st, c.p, t); say(st, `${seatName(st, c.p)} puts ${nameOf(st, t)} into play as a resource`); } } };
 A.SHD_133 = { when: [{ ev: 'played', if: (st, c) => c.ev.p === c.p && c.ev.t === 'upgrade' && c.ev.host !== undefined && isUnit(st, c.ev.host), may: 'deal 1 damage to the upgraded unit', run: (st, c) => damage(st, c.ev.host, 1) }] };
 A.SHD_134 = { bounty: drawBounty };
 A.SHD_135 = { fromDisc: (st, u, p) => (ph(st).discarded.some(x => x.u === u && x.p === p) && !ph(st).played[p].includes(u) ? {} : null) };
@@ -454,7 +450,7 @@ A.SHD_160 = { played: (st, c) => { for (const q of opps(st, c)) damageBase(st, q
 A.SHD_161 = {
   played: (st, c) => { if (c.ev.o && c.ev.o.from === 'hand' && isUnit(st, c.me)) takeControl(st, c.me, pickOpp(st, c, 'Stolen Landspeeder: which opponent takes control of it?')); },
   bounty: { label: 'If you own this unit, play it from your discard pile for free and give it an Experience token', run: (st, c) => {
-    if (ownerOf(st, c.me) !== c.p || card(st, c.me).z !== 'disc') return;
+    if (ownerOf(st, c.me) !== c.p || zoneOf(st, c.me) !== 'disc') return;
     playCard(st, c.p, c.me, { free: true });
     if (isUnit(st, c.me)) giveExp(st, c.me);
   } },
@@ -621,12 +617,12 @@ E('SHD_109', (st, c) => {
   while (left.length) {
     const u = left.length === 1 ? left[0] : pick(st, c, 'Play a revealed unit for free', left, { hint: 'best' });
     left = left.filter(x => x !== u);
-    if (card(st, u).z === 'res' && canPlay(st, c.p, u, { free: true })) playCard(st, c.p, u, { free: true });
+    if (zoneOf(st, u) === 'res' && canPlay(st, c.p, u, { free: true })) playCard(st, c.p, u, { free: true });
   }
 });
 E('SHD_127', (st, c) => searchTop(st, c.p, 10, u => ['Bounty Hunter', 'Item', 'Transport'].some(t => hasTrait(st, u, t)), 1));
 E('SHD_128', (st, c) => { if (!attackWith(st, c.p, { prompt: 'Attack with a unit (the first of two)' })) return; const first = G(st).lastAttacker; attackWith(st, c.p, { filter: u => u !== first, prompt: 'Attack with another unit' }); });
-E('SHD_129', (st, c) => { playFromHand(st, c.p, { filter: x => data(st, x).t === 'unit', fx: [{ k: 'kw', kw: { ambush: true }, until: 'phase' }], prompt: 'Play a unit from your hand (it gains Ambush for this phase)' }); });
+E('SHD_129', (st, c) => { playFromHand(st, c.p, { filter: x => data(st, x).t === 'unit', fx: [{ k: 'mod', v: { kw: { ambush: true } }, until: 'phase' }], prompt: 'Play a unit from your hand (it gains Ambush for this phase)' }); });
 E('SHD_130', (st, c) => { const t = pick(st, c, 'Give a unit +4/+4 for this phase', all(st), { hint: 'ally' }); if (t !== null) stFx(st, t, 4, 4); });
 E('SHD_131', (st, c) => {
   const f = pick(st, c, 'A friendly unit captures an enemy non-leader unit in the same arena', mine(st, c).filter(u => foes(st, c).some(t => nonLeader(st, t) && arenaOf(st, t) === arenaOf(st, u))), { hint: 'ally' });
@@ -645,7 +641,7 @@ E('SHD_144', (st, c) => {
 });
 E('SHD_145', (st, c) => { for (let k = 0; k < 3; k++) if (!attackWith(st, c.p, { may: true, noBase: true, bonusFn: u => (hasTrait(st, u, 'Bounty Hunter') ? 2 : 0), prompt: `You may attack with a unit, not a base (${k + 1} of up to 3; a Bounty Hunter gets +2/+0)` })) break; });
 E('SHD_156', (st, c) => { draw(st, c.p, 1); for (const q of opps(st, c)) if (P(st, q).res.length > P(st, c.p).res.length) { const t = pickUnit(st, q, 'Discard a card from your hand', P(st, q).hand, { hint: 'worst' }); if (t !== null) discardFromHand(st, q, t); } });
-E('SHD_159', st => { const a = G(st).act, n = G(st).p.map(z => z.hand.length); for (const q of [...opponents(st, a), a]) damageBase(st, q, n[q]); });
+E('SHD_159', st => { const a = G(st).act, n = G(st).P.map(z => z.hand.length); for (const q of [...opponents(st, a), a]) damageBase(st, q, n[q]); });
 E('SHD_178', (st, c) => { const t = pickUnitOrBase(st, c.p, 'Deal 2 damage to a unit or base', all(st), { hint: 'foe' }); if (t !== null) hitAny(st, t, 2, c.p); });
 E('SHD_179', (st, c) => { attackWith(st, c.p, { filter: x => isDamaged(st, x), p: 2, prompt: 'Attack with a damaged unit (+2/+0)' }); });
 E('SHD_180', (st, c) => { const t = pick(st, c, 'Deal 3 damage to a unit (6 if it guards a captured card)', all(st), { hint: 'foe' }); if (t !== null) damage(st, t, capturedBy(st, t).length ? 6 : 3); });
@@ -673,7 +669,7 @@ E('SHD_206', (st, c) => {
 E('SHD_207', (st, c) => {
   const t = pick(st, c, 'Return a non-leader unit that costs 6 or less to its owner\'s hand (its owner may play it for free)', all(st).filter(u => nonLeader(st, u) && costOfCard(st, u) <= 6), { hint: 'foe' }); if (t === null) return;
   const q = ownerOf(st, t);
-  if (!bounce(st, t) || card(st, t).z !== 'hand') return;
+  if (!bounce(st, t) || zoneOf(st, t) !== 'hand') return;
   if (canPlay(st, q, t, { free: true }) && yn(st, q, `A New Adventure: play ${nameOf(st, t)} for free?`)) playCard(st, q, t, { free: true });
 });
 E('SHD_208', (st, c) => { for (const u of mine(st, c)) ready(st, u); addFx(st, { k: 'loseAtRegroup', p: c.p }); say(st, `${seatName(st, c.p)} will lose the game at the start of the regroup phase`); });
@@ -707,7 +703,7 @@ E('SHD_253', (st, c) => searchTop(st, c.p, 8, u => hasTrait(st, u, 'Mandalorian'
 // ---------------------------------------------------------------------------------------------
 // Upgrades (power and HP bonuses come from the card data)
 // ---------------------------------------------------------------------------------------------
-A.SHD_053 = { grant: { defeated: (st, c) => { if (card(st, c.me).z === 'disc') { addFx(st, { k: 'playDisc', p: ownerOf(st, c.me), u: c.me, free: true, until: 'phase' }); say(st, `${seatName(st, ownerOf(st, c.me))} may play ${nameOf(st, c.me)} from their discard pile for free this phase`); } } } };
+A.SHD_053 = { grant: { defeated: (st, c) => { if (zoneOf(st, c.me) === 'disc') { addFx(st, { k: 'playDisc', p: ownerOf(st, c.me), u: c.me, free: true, until: 'phase' }); say(st, `${seatName(st, ownerOf(st, c.me))} may play ${nameOf(st, c.me)} from their discard pile for free this phase`); } } } };
 A.SHD_068 = { grant: { bounty: { label: 'Give a Shield token to a unit', run: (st, c) => { const t = pick(st, c, 'Give a Shield token to a unit', all(st), { hint: 'ally' }); if (t !== null) giveShield(st, t); } } } };
 A.SHD_069 = { trait: 'Mandalorian' };
 A.SHD_071 = { grant: { bounty: { label: 'Heal 4 damage from a unit or base (6 if this unit is unique)', run: (st, c) => { const n = c.ev.lki.unique ? 6 : 4; const t = pickUnitOrBase(st, c.p, `Heal ${n} damage from a unit or base`, all(st), { hint: 'heal' }); if (t !== null) healAny(st, t, n); } } } };
@@ -746,7 +742,7 @@ A.SHD_224 = { prevent: (st, up, u) => (nameOf(st, u) === 'Boba Fett' ? 2 : 0) };
 A.SHD_225 = { played: (st, c) => { const h = c.ev.host; if (!isUnit(st, h)) return; giveShield(st, h); card(st, h).jsh = (card(st, h).jsh || 0) + 1; addFx(st, { k: 'atRegroup', name: 'jetpack', u: h, p: c.p }); } };
 A.SHD_226 = { grant: { bounty: { label: 'Play this unit for free under your control; it enters play ready and is defeated at the start of the regroup phase', run: (st, c) => {
   const u = c.me;
-  if (!['disc', 'cap'].includes(card(st, u).z) || !canPlay(st, c.p, u, { free: true })) return;
+  if (!['disc', 'cap'].includes(zoneOf(st, u)) || !canPlay(st, c.p, u, { free: true })) return;
   playCard(st, c.p, u, { free: true, ready: true });
   if (isUnit(st, u)) addFx(st, { k: 'atRegroup', name: 'defeatIt', u, p: c.p });
 } } } };

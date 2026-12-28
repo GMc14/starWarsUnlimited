@@ -26,7 +26,7 @@ const U = (st, p) => { enter(st); return units(p).map(nameOf); };
 const ansIf = (st, which) => (st.g.ask ? ans(st, which) : st);
 /** Make seat p's leader card id (table() finds leaders by name, and several sets share names). o.deployed: as a unit. */
 function leader(st, p, cid, o = {}) {
-  enter(st); const u = P(p).lead; card(u).id = cid;
+  enter(st); const u = P(p).lead; st.g.code[u] = cid;
   if (o.deployed) { card(u).dep = 1; card(u).z = 'ground'; card(u).x = 0; P(p).ground.push(u); P(p).lead = undefined; }
   return u;
 }
@@ -73,7 +73,7 @@ test('Conveyex Security Captain: enemy Credit tokens lose their abilities (they 
   const st = table({ 0: { hand: ['Swoop Bike Marauder'], res: 0 }, 1: { ground: ['Conveyex Security Captain'] } });
   CR(st, 0, 4);
   assert.ok(!listPlayable(st).includes('Swoop Bike Marauder'));
-  enter(st); st.g.p[1].ground = [];   // the Captain gone: the credits pay again
+  enter(st); st.g.P[1].ground = [];   // the Captain gone: the credits pay again
   assert.ok(listPlayable(st).includes('Swoop Bike Marauder'));
 });
 test('Lieutenant Gorn takes an enemy Credit token; Defiant Scrapper defeats one', () => {

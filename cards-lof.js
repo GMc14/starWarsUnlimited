@@ -8,7 +8,7 @@
  *               'forceUsed' event ("when you use the Force"), cost { force: 1 } on action abilities.
  *   Hidden      a keyword: the unit can't be attacked the phase it was played (a leader: deployed), unless it has
  *               Sentinel (core.js calc).
- *   and: changing traits (traits(src, u), { k: 'trait' } effects), "can't be exhausted / returned to hand by enemy
+ *   and: changing traits (traits(src, u), { k: 'mod', v: { traits, loseTraits } } effects), "can't be exhausted / returned to hand by enemy
  *   card abilities" (kw.noEnemyExhaust / noEnemyBounce, asActor), damage prevention (lessDamage(src, u, n, o),
  *   { k: 'prevent' }), "can't be defeated by having no remaining HP" ({ k: 'noHpDefeat' }), printed power and HP
  *   overridden (printed), Raid doubled (kw.raidX2), "can't ready" (kw.noReady), base action abilities, delayed effects
@@ -21,7 +21,7 @@ import {
   moveTo, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal,
   giveExp, giveShield, exhaust, ready, defeat, defeatAll, bounce, takeControl, upgradesOn, defeatUpgrade, detach, sweep, arenaOf, ph,
   rnd, seatName, GRANTS, DELAYED, createForce, useForce, forceWith, mayUseForce, forceUsedThisPhase, moveArena, aspectsOf, resources, CARDS,
-  atHome, leaderCards, opponents, players,
+  atHome, leaderCards, opponents, players, zoneOf, toDeck,
 } from './core.js';
 import { attackWith, playCard, canPlay, upgradeHosts, moveUpgrade, keywordsOf, pay, playCost, canPay, funds } from './rules.js';
 import {
@@ -121,7 +121,7 @@ A.LOF_008 = {
 };
 A.LOF_009 = { lead: { action: [{ label: 'Deal 1 damage to a unit and 1 damage to a different unit', cost: exhForce, run: maul }] }, unit: { attack: maul } };
 A.LOF_010 = {
-  lead: { action: [{ label: 'Play a unit from your hand; it gains Hidden for this phase', cost: { exh: 1 }, run: (st, c) => playFromHand(st, c.p, { filter: x => unitCard(st, x), fx: [{ k: 'kw', kw: { hidden: true }, until: 'phase' }], prompt: 'Play a unit (it gains Hidden for this phase)' }) }] },
+  lead: { action: [{ label: 'Play a unit from your hand; it gains Hidden for this phase', cost: { exh: 1 }, run: (st, c) => playFromHand(st, c.p, { filter: x => unitCard(st, x), fx: [{ k: 'mod', v: { kw: { hidden: true } }, until: 'phase' }], prompt: 'Play a unit (it gains Hidden for this phase)' }) }] },
   unit: { attack: (st, c) => addFx(st, { k: 'nextUnit', p: c.p, kw: { hidden: true }, until: 'phase' }) },
 };
 A.LOF_011 = {
@@ -155,14 +155,14 @@ A.LOF_018 = { lead: { action: [{ label: 'Play a Villainy non-unit card (no aspec
 A.LOF_031 = { defeated: (st, c) => { if (mayUseForce(st, c.p, 'Karis: use the Force to give a unit -2/-2?')) { const t = pick(st, c, 'Give a unit -2/-2 for this phase', all(st), { hint: 'foe' }); if (t !== null) stFx(st, t, -2, -2); } } };
 A.LOF_033 = {
   played: (st, c) => { const t = pick(st, c, 'You may exhaust a Force unit', all(st).filter(x => force(st, x)), { may: true, hint: 'foe' }); if (t !== null) exhaust(st, t); },
-  attack: (st, c) => { for (const u of foes(st, c)) addFx(st, { k: 'trait', u, del: ['Force'], until: 'phase' }); say(st, 'Each enemy unit loses the Force trait for this phase'); },
+  attack: (st, c) => { for (const u of foes(st, c)) addFx(st, { k: 'mod', u, v: { loseTraits: ['Force'] }, until: 'phase' }); say(st, 'Each enemy unit loses the Force trait for this phase'); },
 };
 A.LOF_035 = { played: (st, c) => { if (mayUseForce(st, c.p, 'Use the Force to give a unit -3/-3?')) { const t = pick(st, c, 'Give a unit -3/-3 for this phase', all(st), { hint: 'foe' }); if (t !== null) stFx(st, t, -3, -3); } } };
 A.LOF_036 = { played: (st, c) => {
   const t = pick(st, c, 'You may defeat a friendly Night unit not named Old Daka', mine(st, c).filter(u => hasTrait(st, u, 'Night') && nameOf(st, u) !== 'Old Daka'), { may: true, hint: 'sac' });
   if (t === null) return;
   defeat(st, t);
-  if (card(st, t).z === 'disc' && unitCard(st, t) && canPlay(st, c.p, t, { free: true }) && yn(st, c.p, `Play ${nameOf(st, t)} from your discard pile for free?`)) playCard(st, c.p, t, { free: true });
+  if (zoneOf(st, t) === 'disc' && unitCard(st, t) && canPlay(st, c.p, t, { free: true }) && yn(st, c.p, `Play ${nameOf(st, t)} from your discard pile for free?`)) playCard(st, c.p, t, { free: true });
 } };
 A.LOF_037 = {
   played: (st, c) => {
@@ -184,7 +184,7 @@ A.LOF_055 = { when: [{ ev: 'regroupStart', run: (st, c) => { for (const u of oth
 A.LOF_057 = { defeated: (st, c) => forceSearch(st, c, 5) };
 A.LOF_058 = A.SOR_061;   // Guardian of the Whills (a Spark of Rebellion reprint)
 A.LOF_059 = { defeated: (st, c) => draw(st, c.p, 1) };
-A.LOF_060 = { stat: (st, s, u) => { if (u !== s) return null; const p = ctrlOf(st, s); return forceUnit(st, p) || all(st).some(h => card(st, h).ups.some(up => ctrlOf(st, up) === p && hasTrait(st, up, 'Force'))) ? { p: 1, h: 1 } : null; } };
+A.LOF_060 = { stat: (st, s, u) => { if (u !== s) return null; const p = ctrlOf(st, s); return forceUnit(st, p) || all(st).some(h => card(st, h).att.some(up => ctrlOf(st, up) === p && hasTrait(st, up, 'Force'))) ? { p: 1, h: 1 } : null; } };
 A.LOF_062 = { stat: (st, s, u) => { if (u !== s) return null; const n = upgradesOn(st, s).length; return { p: n, h: n }; } };
 A.LOF_063 = {
   cantAttack: (st, s, u) => u === s && card(st, s).d === 0,
@@ -207,7 +207,7 @@ A.LOF_071 = { played: (st, c) => { const t = pick(st, c, 'You may defeat a space
 A.LOF_072 = { played: (st, c) => { if (mayUseForce(st, c.p, 'Use the Force to give a Shield token to each of up to 5 units?')) for (const u of pickMany(st, c.p, 'Give a Shield token to a unit', all(st), 5, { hint: 'ally' })) giveShield(st, u); } };
 A.LOF_073 = {
   stat: (st, s, u) => (ctrlOf(st, u) === ctrlOf(st, s) && upgradesOn(st, u).length ? { kw: { noEnemyExhaust: true, noEnemyBounce: true } } : null),
-  traits: (st, s, u) => (isLeader(st, u) && ctrlOf(st, u) === ctrlOf(st, s) ? { add: ['Mandalorian'] } : null),
+  traits: (st, s, u) => (isLeader(st, u) && ctrlOf(st, u) === ctrlOf(st, s) ? { traits: ['Mandalorian'] } : null),
 };
 
 // Command
@@ -228,11 +228,11 @@ A.LOF_092 = { played: (st, c) => { if (units(st, c.p).some(u => hasTrait(st, u, 
 A.LOF_094 = { action: [{ label: 'Play a unit from your hand (2 less)', cost: exhForce, run: (st, c) => playFromHand(st, c.p, { filter: x => unitCard(st, x), reduce: 2, prompt: 'Play a unit (it costs 2 less)' }) }] };
 A.LOF_095 = { defeated: (st, c) => { const t = pick(st, c, 'You may give an Experience token to a unique unit', all(st).filter(x => isUnique(st, x)), { may: true, hint: 'ally' }); if (t !== null) giveExp(st, t); } };
 A.LOF_096 = { when: [{ ev: 'played', if: (st, c) => c.ev.t === 'unit' && c.ev.p === c.p && force(st, c.ev.u), run: (st, c) => kwFx(st, c.me, { sentinel: true }) }] };
-A.LOF_097 = { defeated: (st, c) => { if (card(st, c.me).z === 'disc' && mayUseForce(st, c.p, 'Use the Force to put Eeth Koth into play as a resource?')) { addResource(st, c.p, c.me); say(st, `${seatName(st, c.p)} puts Eeth Koth into play as a resource`); } } };
+A.LOF_097 = { defeated: (st, c) => { if (zoneOf(st, c.me) === 'disc' && mayUseForce(st, c.p, 'Use the Force to put Eeth Koth into play as a resource?')) { addResource(st, c.p, c.me); say(st, `${seatName(st, c.p)} puts Eeth Koth into play as a resource`); } } };
 A.LOF_098 = {
   stat: (st, s, u) => (u === s && space(st, s) ? { kw: { noReady: true } } : null),
   action: [{ label: 'Move to the ground arena; each friendly Heroism unit gets +2/+2 for this phase', cost: { force: 1 }, can: (st, c) => space(st, c.me), run: (st, c) => {
-    for (const u of mine(st, c).filter(x => hasAspect(st, x, 'Heroism'))) addFx(st, { k: 'st', u, p: 2, h: 2, until: 'phase' });
+    for (const u of mine(st, c).filter(x => hasAspect(st, x, 'Heroism'))) addFx(st, { k: 'mod', u, v: { p: 2, h: 2 }, until: 'phase' });
     moveArena(st, c.me, 'ground'); say(st, 'Each friendly Heroism unit gets +2/+2 for this phase');
   } }],
 };
@@ -349,10 +349,10 @@ A.LOF_185 = { played: (st, c) => {
   if (t === null) return;
   bounce(st, t);
   const q = ownerOf(st, t);
-  if (card(st, t).z === 'hand' && canPlay(st, q, t, { free: true }) && yn(st, q, `Play ${nameOf(st, t)} for free?`)) playCard(st, q, t, { free: true });
+  if (zoneOf(st, t) === 'hand' && canPlay(st, q, t, { free: true }) && yn(st, q, `Play ${nameOf(st, t)} for free?`)) playCard(st, q, t, { free: true });
 } };
 A.LOF_186 = { stat: (st, s, u) => (ctrlOf(st, u) === ctrlOf(st, s) ? { kw: { raidX2: true } } : null) };
-A.LOF_191 = { played: (st, c) => { const t = pick(st, c, 'Choose another friendly unit: +1/+0 and Saboteur while BD-1 is in play', other1(c, mine(st, c)), { hint: 'ally' }); if (t === null) return; addFx(st, { k: 'st', u: t, p: 1, h: 0, src: c.me }); addFx(st, { k: 'kw', u: t, kw: { saboteur: true }, src: c.me }); say(st, `${nameOf(st, t)} gets +1/+0 and Saboteur while BD-1 is in play`); } };
+A.LOF_191 = { played: (st, c) => { const t = pick(st, c, 'Choose another friendly unit: +1/+0 and Saboteur while BD-1 is in play', other1(c, mine(st, c)), { hint: 'ally' }); if (t === null) return; addFx(st, { k: 'mod', u: t, v: { p: 1, h: 0 }, src: c.me }); addFx(st, { k: 'mod', u: t, v: { kw: { saboteur: true } }, src: c.me }); say(st, `${nameOf(st, t)} gets +1/+0 and Saboteur while BD-1 is in play`); } };
 A.LOF_193 = { played: (st, c) => createForce(st, c.p) };
 A.LOF_194 = { played: (st, c) => draw(st, c.p, 1), defeated: (st, c) => { const t = pickUnit(st, c.p, 'Discard a card from your hand', P(st, c.p).hand, { hint: 'worst' }); if (t !== null) discardFromHand(st, c.p, t); } };
 A.LOF_195 = { played: (st, c) => { if (mayUseForce(st, c.p, 'Use the Force to ready Vernestra Rwoh?')) ready(st, c.me); } };
@@ -364,20 +364,8 @@ A.LOF_200 = { defeated: (st, c) => {
   if (t === null) return;
   const q = ownerOf(st, t);
   const top = choose(st, q, `Put ${nameOf(st, t)} on the top or the bottom of your deck?`, [['top', 'Top'], ['bot', 'Bottom']], { hint: 'own' }) === 'stop';
-  leaveToDeck(st, t, top);
+  toDeck(st, t, top);
 } };
-/** A unit leaves play to the top or bottom of its owner's deck (When Defeated does not trigger). */
-function leaveToDeck(st, u, top) {
-  if (!isUnit(st, u)) return;
-  if (isLeader(st, u)) { defeat(st, u); return; }
-  const g = G(st), c = g.c[u];
-  for (const up of c.ups.slice()) detach(st, up, 'disc');
-  g.fx = g.fx.filter(f => f.u !== u && f.src !== u);
-  const ctrl = c.ctrl;
-  moveTo(st, u, top ? 'deck' : 'deckBottom');
-  ph(st).left.push({ u, ctrl });
-  say(st, `${nameOf(st, u)} goes to the ${top ? 'top' : 'bottom'} of its owner's deck`);
-}
 A.LOF_204 = { attack: (st, c) => {
   const q = defender(st, c);
   if (!P(st, q).deck.length) return;
@@ -391,7 +379,7 @@ A.LOF_204 = { attack: (st, c) => {
 A.LOF_206 = { action: [{ label: 'Attack with a friendly Droid unit (it deals damage equal to its remaining HP)', cost: { exh: 1 }, run: (st, c) => attackWith(st, c.p, { filter: u => hasTrait(st, u, 'Droid'), hpDmg: true, prompt: 'You may attack with a Droid unit (damage equal to its remaining HP)' }) }] };
 const lothCat = (st, c) => { const t = pick(st, c, 'You may exhaust a ground unit', all(st).filter(x => ground(st, x)), { may: true, hint: 'foe' }); if (t !== null) exhaust(st, t); };
 A.LOF_207 = { played: lothCat, defeated: lothCat };
-A.LOF_209 = { played: (st, c) => { for (const u of foes(st, c)) addFx(st, { k: 'noKw', u, name: 'hidden', until: 'phase' }); say(st, 'Each enemy unit loses Hidden for this phase'); } };
+A.LOF_209 = { played: (st, c) => { for (const u of foes(st, c)) addFx(st, { k: 'mod', u, v: { loseKw: ['hidden'] }, until: 'phase' }); say(st, 'Each enemy unit loses Hidden for this phase'); } };
 A.LOF_211 = { played: (st, c) => { for (const u of mine(st, c).filter(x => hasKw(st, x, 'hidden'))) kwFx(st, u, { untargetable: true }); say(st, 'Each friendly unit with Hidden can\'t be attacked this phase'); } };
 A.LOF_212 = { stat: (st, s, u) => (u === s && opponents(st, ctrlOf(st, s)).some(q => units(st, q).some(x => card(st, x).x)) ? { kw: { raid: 2 } } : null) };
 A.LOF_213 = { defeated: (st, c) => divide(st, c.p, 6, () => foes(st, c), 'Deal 6 damage divided among enemy units') };
@@ -408,7 +396,7 @@ A.LOF_243 = { action: [{ label: 'If you played a Force card this phase, draw a c
 A.LOF_244 = { stat: (st, s, u) => {
   if (u !== s) return null;
   const p = ctrlOf(st, s);
-  const n = (units(st, p).some(x => x !== s && hasTrait(st, x, 'Jedi')) ? 1 : 0) + (all(st).some(h => card(st, h).ups.some(up => ctrlOf(st, up) === p && hasTrait(st, up, 'Lightsaber'))) ? 1 : 0);
+  const n = (units(st, p).some(x => x !== s && hasTrait(st, x, 'Jedi')) ? 1 : 0) + (all(st).some(h => card(st, h).att.some(up => ctrlOf(st, up) === p && hasTrait(st, up, 'Lightsaber'))) ? 1 : 0);
   return n ? { p: n } : null;
 } };
 A.LOF_246 = { action: [{ label: 'Heal up to 2 damage from a unit, then deal that much damage to a unit', cost: { exh: 1 }, run: (st, c) => {
@@ -420,7 +408,7 @@ A.LOF_246 = { action: [{ label: 'Heal up to 2 damage from a unit, then deal that
   const o = pick(st, c, `Deal ${h} damage to a unit`, all(st), { hint: 'foe' }); if (o !== null) damage(st, o, h);
 } }] };
 A.LOF_248 = { played: (st, c) => {
-  const ups = mine(st, c).flatMap(h => card(st, h).ups.filter(up => ctrlOf(st, up) === c.p));
+  const ups = mine(st, c).flatMap(h => card(st, h).att.filter(up => ctrlOf(st, up) === c.p));
   const up = pick(st, c, 'You may move a friendly upgrade on a friendly unit to a different unit', ups.filter(up => upgradeHosts(st, c.p, up).some(h => h !== card(st, up).on)), { may: true, hint: 'ally' });
   if (up === null) return;
   const h = pick(st, c, `Attach ${nameOf(st, up)} to`, upgradeHosts(st, c.p, up).filter(x => x !== card(st, up).on), { hint: 'ally' });
@@ -484,7 +472,7 @@ E('LOF_125', (st, c) => {
   if (u !== null && isUnit(st, u)) giveExp(st, u, 2);
 });
 E('LOF_126', (st, c) => { const t = pick(st, c, 'Give a unit +3/+3 and Overwhelm for this phase', all(st), { hint: 'ally' }); if (t === null) return; kwFx(st, t, { overwhelm: true }); stFx(st, t, 3, 3); });
-E('LOF_127', (st, c) => { for (const u of mine(st, c).filter(x => hasTrait(st, x, 'Creature'))) addFx(st, { k: 'st', u, p: 2, h: 2, until: 'phase' }); say(st, 'Each friendly Creature unit gets +2/+2 for this phase'); });
+E('LOF_127', (st, c) => { for (const u of mine(st, c).filter(x => hasTrait(st, x, 'Creature'))) addFx(st, { k: 'mod', u, v: { p: 2, h: 2 }, until: 'phase' }); say(st, 'Each friendly Creature unit gets +2/+2 for this phase'); });
 E('LOF_128', (st, c) => {
   const f = pick(st, c, 'Choose a friendly non-Vehicle unit', mine(st, c).filter(u => !hasTrait(st, u, 'Vehicle')), { hint: 'ally' }); if (f === null) return;
   const n = remaining(st, f);
@@ -504,7 +492,7 @@ E('LOF_176', (st, c) => {
   draw(st, c.p, 1);
 });
 E('LOF_177', (st, c) => {
-  const keep = (G(st).p.length === 2 ? [G(st).act, other(st, G(st).act)] : [G(st).act, ...opponents(st, G(st).act)]).map(q => pickUnit(st, q, 'Time of Crisis: choose a unit you control (the others take 3 damage)', units(st, q), { hint: 'own' }));
+  const keep = (G(st).P.length === 2 ? [G(st).act, other(st, G(st).act)] : [G(st).act, ...opponents(st, G(st).act)]).map(q => pickUnit(st, q, 'Time of Crisis: choose a unit you control (the others take 3 damage)', units(st, q), { hint: 'own' }));
   for (const u of all(st).filter(x => !keep.includes(x))) damage(st, u, 3, { defer: true });
   sweep(st);
 });
@@ -560,7 +548,7 @@ E('LOF_219', (st, c) => {
   const trs = (data(st, ch).tr || []).filter(Boolean);
   searchTop(st, c.p, 5, u => trs.some(t => hasTrait(st, u, t)), 1);
 });
-E('LOF_220', (st, c) => playFromHand(st, c.p, { filter: x => unitCard(st, x) && force(st, x), fx: [{ k: 'kw', kw: { ambush: true }, until: 'phase' }, { k: 'prevent', n: 2, until: 'phase' }], prompt: 'Play a Force unit (Ambush; the next damage to it this phase is 2 less)' }));
+E('LOF_220', (st, c) => playFromHand(st, c.p, { filter: x => unitCard(st, x) && force(st, x), fx: [{ k: 'mod', v: { kw: { ambush: true } }, until: 'phase' }, { k: 'prevent', n: 2, until: 'phase' }], prompt: 'Play a Force unit (Ambush; the next damage to it this phase is 2 less)' }));
 E('LOF_221', (st, c) => { if (useForce(st, c.p)) attackWith(st, c.p, { p: 2, first: true, prompt: 'Attack with a unit (+2/+0; it deals its combat damage first)' }); });
 E('LOF_222', (st, c) => {
   const t = pick(st, c, 'Return an enemy non-leader unit to its owner\'s hand (unless its controller says "It could be worse")', foes(st, c).filter(x => nonLeader(st, x)), { hint: 'foe' });
@@ -575,7 +563,7 @@ E('LOF_222', (st, c) => {
 E('LOF_223', (st, c) => { const t = pick(st, c, 'Exhaust an enemy unit', foes(st, c), { hint: 'foe' }); if (t !== null) exhaust(st, t); const f = pick(st, c, 'A friendly unit gains Sentinel for this phase', mine(st, c), { hint: 'ally' }); if (f !== null) kwFx(st, f, { sentinel: true }); });
 E('LOF_224', (st, c) => { attackWith(st, c.p, { filter: u => hasTrait(st, u, 'Creature'), p: 4, prompt: 'Attack with a Creature unit (+4/+0)' }); });
 // Three Lessons: the tokens come as the unit enters play (Forceteki enterPlayEffect)
-E('LOF_225', (st, c) => { playFromHand(st, c.p, { filter: x => unitCard(st, x), fx: [{ k: 'kw', kw: { hidden: true }, until: 'phase' }], ex: 1, sh: 1, prompt: 'Play a unit (Hidden for this phase, an Experience token and a Shield token)' }); });
+E('LOF_225', (st, c) => { playFromHand(st, c.p, { filter: x => unitCard(st, x), fx: [{ k: 'mod', v: { kw: { hidden: true } }, until: 'phase' }], ex: 1, sh: 1, prompt: 'Play a unit (Hidden for this phase, an Experience token and a Shield token)' }); });
 E('LOF_226', (st, c) => { const q = pickOpp(st, c, 'Tip the Scale: look at which opponent\'s hand?'); peek(st, c.p, P(st, q).hand); const t = pickUnit(st, c.p, `${seatName(st, q)}'s hand: discard a non-unit card`, P(st, q).hand.filter(u => !unitCard(st, u)), { hint: 'foe' }); if (t !== null) discardFromHand(st, q, t); });
 E('LOF_227', (st, c) => {
   const t = pick(st, c, 'Return a non-leader unit to its owner\'s hand', all(st).filter(x => nonLeader(st, x)), { hint: 'foe' });
@@ -599,7 +587,7 @@ E('LOF_264', (st, c) => { const t = pick(st, c, 'Defeat a non-leader unit', all(
 // ---------------------------------------------------------------------------------------------
 A.LOF_040 = { stat: (st, s, u) => (host(st, s) === u && force(st, u) ? { kw: { noEnemyExhaust: true } } : null) };
 A.LOF_051 = { grant: { attack: (st, c) => { const t = pick(st, c, 'You may heal 3 damage from another unit', all(st).filter(u => u !== c.me && isDamaged(st, u)), { may: true, hint: 'heal' }); if (t !== null) heal(st, t, 3); } } };
-A.LOF_052 = { grant: { attack: (st, c) => giveExp(st, c.me) }, traits: (st, s, u) => (host(st, s) === u && upgradesOn(st, u).length >= 4 ? { add: ['Jedi'] } : null) };
+A.LOF_052 = { grant: { attack: (st, c) => giveExp(st, c.me) }, traits: (st, s, u) => (host(st, s) === u && upgradesOn(st, u).length >= 4 ? { traits: ['Jedi'] } : null) };
 A.LOF_053 = { stat: (st, s, u) => (host(st, s) === u && force(st, u) ? { kw: { restore: 1 } } : null) };
 A.LOF_056 = { costSelf: (st, u, p) => (forceUnit(st, p) ? -1 : 0), printed: { p: 5, h: 5 } };
 A.LOF_074 = {};   // Bolstered Endurance: "Attach to a Force unit." and +1/+3
