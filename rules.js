@@ -22,7 +22,7 @@ import { answers, isLegalAnswer } from '../common/cards/lcg/decide.js?v=20261227
 import { makeSecrets } from '../common/cards/lcg/secrets.js?v=20261226';
 import { safeBot, runStep } from '../common/cards/lcg/safety.js?v=20261228';
 import { refresh } from '../common/lib/known.js?v=20261208';
-import { deckFor, DECK_TILES, SAMPLE_KEYS, TS_TILES, TS_SAMPLE_KEYS } from './data.js';
+import { deckFor, DECK_TILES, PREMIER_KEYS, SAMPLE_KEYS, TS_TILES, TS_SAMPLE_KEYS } from './data.js';
 import './cards.js';
 // later sets, in release order: one file each (cards-shd.js, cards-twi.js, …), registered after Spark of Rebellion
 import './cards-shd.js';
@@ -790,7 +790,7 @@ function useAbility(st, p, id) {
 // ---------------------------------------------------------------------------------------------
 function makeDeck(st, p, spec) {
   const g = G(st);
-  const d = deckFor(spec, g.ts ? { format: 'twinSuns' } : {});
+  const d = deckFor(spec, g.ts ? { format: 'twinSuns' } : g.premier ? { format: 'premier' } : {});
   const pz = g.P[p];
   const lead = newCard(st, d.leader, p); setDown(st, lead, p, 'lead'); pz.lead = lead; pz.ldr = lead;
   // Twin Suns: the second leader goes into play below the base too, leader side up (CR 12.4.1A)
@@ -801,7 +801,6 @@ function makeDeck(st, p, spec) {
 }
 function setup(st, rng) {
   const options = st.options || {};
-  const pick = (v, n) => v === 'random' ? SAMPLE_KEYS[Math.floor(rng() * SAMPLE_KEYS.length)] : v;
   const n = Math.max(2, Math.min(4, (st.seats || []).length || 2));
   const zs = () => Array(n).fill(0);
   st.g = {
@@ -809,12 +808,16 @@ function setup(st, rng) {
     act: null, init: 0, passed: zs(), prevPass: 0, claimed: 0, pend: null, ask: null, mull: 0, winner: -1, peek: zs().map(() => []), evRound: zs(), lastAttacker: -1, force: zs(),
   };
   const g = st.g;
+  // the Premier card pool (rotation and suspensions) has its own deck rows, pdeck0…pdeck3; otherwise any set (Eternal)
+  const premier = options.pool === 'premier', keys = premier ? PREMIER_KEYS : SAMPLE_KEYS;
+  const pick = v => v === 'random' ? keys[Math.floor(rng() * keys.length)] : v;
   // Twin Suns (CR 12): three or four players, two leaders each, the blast and plan counters beside the initiative
   if (n > 2) { g.streak = []; if (options.format === 'twinSuns') { g.ts = 1; g.blast = -1; g.plan = -1; } }
   g.ph = newPh(st);
+  if (premier && !g.ts) g.premier = 1;
   // Twin Suns decks come from their own lobby rows (ts0…ts3); 'random' is one of the format's sample decks
   const tsPick = v => (v === 'random' ? TS_SAMPLE_KEYS[Math.floor(rng() * TS_SAMPLE_KEYS.length)] : v);
-  for (let p = 0; p < n; p++) makeDeck(st, p, g.ts && options[`ts${p}`] !== undefined ? tsPick(options[`ts${p}`]) : pick(options[`deck${p}`], p));
+  for (let p = 0; p < n; p++) makeDeck(st, p, g.ts && options[`ts${p}`] !== undefined ? tsPick(options[`ts${p}`]) : pick(options[`${g.premier ? 'p' : ''}deck${p}`] ?? (g.premier ? PREMIER_KEYS[p] : undefined)));
   make(st, { t: '_start' });
 }
 
@@ -1202,7 +1205,12 @@ const rules = {
       { value: 'premier', title: 'Premier', detail: 'The usual decks (one leader, 50 or more cards), every player against every other (Comprehensive Rules 11).', icon: '⚔', hint: 'Premier rules for three or four players: one leader, 50-card decks, take the initiative or pass.' },
       { value: 'twinSuns', title: 'Twin Suns', detail: 'Two leaders each, 80 different cards, and the Blast, Plan and Initiative counters (Comprehensive Rules 12).', icon: '☀', hint: 'Twin Suns: two leaders, 80-card singleton decks, three counters to take; the most base HP left when someone falls wins.' },
     ] },
-    ...[0, 1, 2, 3].map(n => ({ key: `deck${n}`, hint: `Seat ${n + 1}'s sample deck: its leader, base and cards`, default: ['luke', 'vader', 'sabine', 'tarkin'][n], ...(n > 1 ? { players: n > 2 ? [4] : [3, 4] } : {}), when: o => o.format !== 'twinSuns', choices: [...DECK_TILES.map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random sample deck`, detail: 'One of the sample decks, drawn when the game starts.', icon: '🎲', hint: 'A sample deck chosen at random.' }] })),
+    { key: 'pool', label: 'Cards allowed', hint: 'Which sets and cards the decks may use', default: 'eternal', when: o => o.format !== 'twinSuns', choices: [
+      { value: 'eternal', title: 'Eternal', detail: 'Every set, with every built-in and saved deck.', icon: '♾', hint: 'Eternal: cards from every set; only Data Vault is suspended.' },
+      { value: 'premier', title: 'Premier', detail: 'The current sets only, without suspended cards.', icon: '📅', hint: 'Premier: rotated sets and suspended cards are out, so only legal decks are offered.' },
+    ] },
+    ...[0, 1, 2, 3].map(n => ({ key: `deck${n}`, hint: `Seat ${n + 1}'s sample deck: its leader, base and cards`, default: ['luke', 'vader', 'sabine', 'tarkin'][n], ...(n > 1 ? { players: n > 2 ? [4] : [3, 4] } : {}), when: o => o.format !== 'twinSuns' && o.pool !== 'premier', choices: [...DECK_TILES.map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random sample deck`, detail: 'One of the sample decks, drawn when the game starts.', icon: '🎲', hint: 'A sample deck chosen at random.' }] })),
+    ...[0, 1, 2, 3].map(n => ({ key: `pdeck${n}`, hint: `Seat ${n + 1}'s Premier-legal deck: its leader, base and cards`, default: ['spotLawLeia', 'spotLawJabba', 'spotAshEmperor', 'spotAshLuke'][n], ...(n > 1 ? { players: n > 2 ? [4] : [3, 4] } : {}), when: o => o.format !== 'twinSuns' && o.pool === 'premier', choices: [...DECK_TILES.filter(t => PREMIER_KEYS.includes(t.value)).map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random Premier deck`, detail: 'One of the Premier-legal sample decks, drawn when the game starts.', icon: '🎲', hint: 'A Premier-legal sample deck chosen at random.' }] })),
     ...[0, 1, 2, 3].map(n => ({ key: `ts${n}`, hint: `Seat ${n + 1}'s Twin Suns sample deck: its two leaders, base and cards`, default: n % 2 ? 'tsVillains' : 'tsHeroes', players: n > 2 ? [4] : [3, 4], when: o => o.format === 'twinSuns', choices: [...TS_TILES.map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random Twin Suns sample deck`, detail: 'One of the Twin Suns sample decks, drawn when the game starts.', icon: '🎲', hint: 'A Twin Suns sample deck chosen at random.' }] })),
   ],
   speed: { penalties: {}, actions: { ans: 'Answer', play: 'Play a card', attack: 'Attack', ability: 'Use an ability', init: 'Take the initiative', pass: 'Pass', res: 'Resource a card', mull: 'Mulligan' }, maxTurns: 400, note: 'Every choice is one move.' },

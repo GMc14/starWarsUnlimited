@@ -4,6 +4,22 @@ Source: the Comprehensive Rules v8.0 (**CR**, on the gmc14 rulebook shelf, BGG 3
 opinion where the CR leaves a card open. Code is in `rules.js` unless noted (`core.js` for computed values and
 damage, `cards.js` for abilities); tests are the named cases in `rules-test.js`.
 
+## Deck legality: Premier and Eternal (data.js `LEGALITY`, checked 2026-12-28)
+
+| Rule | Code | Test (`legality-test.js`) |
+|---|---|---|
+| Premier sets: JTL, LOF, IBH, SEC, LAW, ASH, HMW, IC27; a reprint there makes every printing legal | `LEGALITY.premierSets`, `legalityProblems` | "rotated cards are Eternal only", "a reprint in a current set…" |
+| Premier suspensions: ASH 11, 52, 79, 248 and SEC 179 | `LEGALITY.suspended.premier` | "suspensions…" |
+| Eternal (and Twin Suns) suspensions: JTL 24 Data Vault | `LEGALITY.suspended.eternal` | "suspensions…" |
+
+Sources: [set rotation and card legality](https://www.starwarsunlimited.com/set-rotation-and-card-legality),
+[Premier update, November 2026](https://www.starwarsunlimited.com/news/premier-format-update-november-2026),
+[Cad Bane](https://www.starwarsunlimited.com/news/cad-banned),
+[Eternal update, November 2026](https://www.starwarsunlimited.com/news/eternal-format-update-november-2026),
+[Updates and rotations](https://www.starwarsunlimited.com/news/updates-and-rotations) (reprints), CR 9.0 §9.2. The event
+guide v1.6 and the /premier page's fallback text still list no suspensions; the announcements are newer.
+JTL, LOF and SEC rotate with Legacy of Skywalker (February 2027): edit `LEGALITY` then.
+
 ## Setup and the round (CR 5)
 
 | Rule | Code | Test |

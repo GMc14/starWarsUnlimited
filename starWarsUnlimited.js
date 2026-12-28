@@ -391,16 +391,17 @@ export const loadDecks = () => adapter.saved.list();
 export function addSavedDecks(game = rules) {
   const saved = loadDecks();
   const ready = saved.filter(v => !deckProblems(decodeDeck(v)).length);
+  const readyPremier = ready.filter(v => !deckProblems(decodeDeck(v), { format: 'premier' }).length);
   const readyTs = saved.filter(v => !deckProblems(decodeDeck(v), { format: 'twinSuns' }).length);
   game.options.forEach(o => {
-    const m = /^(deck|ts)(\d)$/.exec(o.key);
+    const m = /^(deck|pdeck|ts)(\d)$/.exec(o.key);
     if (!m || !o.choices) return;
     const seat = Number(m[2]) + 1, ts = m[1] === 'ts';
     const at = o.choices.findIndex(c => c.value === 'random');
-    const tiles = (ts ? readyTs : ready).filter(v => !o.choices.some(c => c.value === v)).map(v => {
+    const tiles = (ts ? readyTs : m[1] === 'pdeck' ? readyPremier : ready).filter(v => !o.choices.some(c => c.value === v)).map(v => {
       const d = decodeDeck(v); const n = Object.values(d.deck).reduce((a, b) => a + b, 0);
       const leaders = [d.leader, d.leader2].filter(Boolean).map(x => CARDS[x].n).join(' and ');
-      return { value: v, title: `Seat ${seat}: ${d.name}`, detail: `Your deck: ${leaders} and ${CARDS[d.base].n}, ${n} cards.`, icon: '🗂️', hint: `Your saved deck: ${leaders}, ${CARDS[d.base].n}, ${n} cards.` };
+      return { value: v, title: `Seat ${seat}: ${d.name}`, detail: `Your deck: ${leaders} and ${CARDS[d.base].n}, ${n} cards.${ts ? '' : readyPremier.includes(v) ? ' Premier-legal.' : ' Eternal only.'}`, icon: '🗂️', hint: `Your saved deck: ${leaders}, ${CARDS[d.base].n}, ${n} cards.` };
     });
     o.choices.splice(at < 0 ? o.choices.length : at, 0, ...tiles);
   });

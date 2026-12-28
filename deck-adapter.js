@@ -6,7 +6,7 @@
 import './rules.js';   // the card abilities register themselves, and deckProblems asks for them
 import { CARDS } from './core.js';
 import { SETS } from './cards-data.js';
-import { DECK_TILES, TS_TILES, copyLimit, deckFor, deckProblems, decodeDeck, encodeDeck, implemented, parseSwuDb } from './data.js';
+import { DECK_TILES, TS_TILES, copyLimit, deckFor, deckProblems, decodeDeck, encodeDeck, implemented, legalityProblems, parseSwuDb } from './data.js';
 import { REAL_ART } from './art-list.js';
 import { savedDecks } from '../common/cards/lcg/saved-decks.js?v=20261227';
 
@@ -39,7 +39,7 @@ export function tidy(dk) {
   for (const [id, k] of Object.entries(dk.deck)) deck[kept(id)] = (deck[kept(id)] || 0) + k;
   return { ...dk, leader: kept(dk.leader), base: kept(dk.base), deck, ...(dk.leader2 ? { leader2: kept(dk.leader2) } : {}) };
 }
-const rulesOf = (dk, view) => ((view ? view.format === 'twinSuns' : dk.leader2) ? { format: 'twinSuns' } : {});
+const rulesOf = (dk, view) => ({ format: view ? view.format : dk.leader2 ? 'twinSuns' : 'eternal' });
 
 /** Resources a card costs beyond its price: 2 for each aspect icon the deck's leaders and base do not cover. */
 export function extraCost(dk, id) {
@@ -79,8 +79,8 @@ export const adapter = {
     };
   },
   view: { format: 'premier' },
-  viewOf: dk => ({ format: dk.leader2 ? 'twinSuns' : 'premier' }),
-  heads: (dk, view) => [{ name: 'format', label: 'Format', title: 'Premier: one leader and 50 or more cards. Twin Suns (three or four players): two leaders and 80 or more different cards.', options: [['premier', 'Premier'], ['twinSuns', 'Twin Suns']], value: view.format }],
+  viewOf: dk => ({ format: dk.leader2 ? 'twinSuns' : legalityProblems(dk, 'premier').length ? 'eternal' : 'premier' }),
+  heads: (dk, view) => [{ name: 'format', label: 'Format', title: 'Premier: one leader, 50 or more cards, current sets only. Eternal: the same from any set. Twin Suns (three or four players): two leaders and 80 or more different cards.', options: [['premier', 'Premier'], ['eternal', 'Eternal (any set)'], ['twinSuns', 'Twin Suns']], value: view.format }],
   set(dk, view, name, value) {
     if (name !== 'format') return { dk, view };
     const { leader2, ...one } = dk;
@@ -121,7 +121,7 @@ export const adapter = {
   summary: dk => [dk.leader, dk.leader2, dk.base].filter(x => CARDS[x]).map(x => CARDS[x].n).join(' · '),
   rules: (dk, view) => (view.format === 'twinSuns'
     ? 'Twin Suns: two different leaders (not Heroism with Villainy), one base, at least 80 cards, one copy of each.'
-    : 'Premier: one leader, one base, at least 50 cards, at most 3 copies of each. A card costs 2 more for each aspect icon your leader and base do not cover.'),
+    : `${view.format === 'eternal' ? 'Eternal (cards from any set)' : 'Premier (current sets, no suspended cards)'}: one leader, one base, at least 50 cards, at most 3 copies of each. A card costs 2 more for each aspect icon your leader and base do not cover.`),
   starts: [...DECK_TILES, ...TS_TILES].map(t => [t.value, t.title]),
   start: v => { const d = deckFor(v), t = [...DECK_TILES, ...TS_TILES].find(x => x.value === v); return tidy({ name: t.title.replace(/^[^:]*: /, '').slice(0, 40), leader: d.leader, base: d.base, deck: { ...d.deck }, ...(d.leader2 ? { leader2: d.leader2 } : {}) }); },
   importHelp: 'Paste a list like the one below, or the JSON a deck on swudb.com gives (Export → JSON).',

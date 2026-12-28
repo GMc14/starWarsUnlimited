@@ -117,7 +117,7 @@ export function deckFor(v, o = {}) {
   if (TS_SPECS[v]) return tsSample(v);
   const d = decodeDeck(v);
   if (d && !deckProblems(d, o).length) return d;
-  return DECKS.luke;
+  return DECKS[o.format === 'premier' ? PREMIER_KEYS[0] : 'luke'];
 }
 
 /** SWU-DB's JSON export ({ metadata: { name }, leader: { id }, base: { id }, deck: [{ id, count }], sideboard }) as a deck. */
@@ -147,9 +147,46 @@ export function copyLimit(nm, o = {}) {
 }
 let moreCopies = null;   // built when first asked: cards.js fills REG after this module loads
 /**
+ * Which cards the formats allow: an update (a rotation, a suspension) is an edit here and nowhere else. Sources in
+ * RULES-AUDIT.md. A card is Premier-legal if any printing of it (the same name and subtitle) is in premierSets; a
+ * suspension covers every printing. JTL, LOF and SEC rotate out with Legacy of Skywalker (February 2027).
+ */
+export const LEGALITY = {
+  checked: '2026-12-28',
+  premierSets: ['JTL', 'LOF', 'IBH', 'SEC', 'LAW', 'ASH', 'HMW', 'IC27'],
+  suspended: {
+    premier: ['ASH_011', 'ASH_052', 'ASH_079', 'ASH_248', 'SEC_179'],   // Cad Bane, Chimaera, Koska Reeves, Neel, Aggressive Negotiations
+    eternal: ['JTL_024'],   // Data Vault; Twin Suns too
+  },
+};
+const cardKey = d => `${d.t}|${d.n}|${d.sub || ''}`;
+let premierCards = null;
+const inPremier = d => {
+  if (!premierCards) premierCards = new Set(Object.values(CARDS).filter(c => LEGALITY.premierSets.includes(c.id.split('_')[0])).map(cardKey));
+  return premierCards.has(cardKey(d));
+};
+/** Why cards of a deck are not allowed in the format: 'premier' (rotation and its suspensions), else Eternal's suspensions. */
+export function legalityProblems(dk, format = 'eternal') {
+  const premier = format === 'premier';
+  const banned = new Set(LEGALITY.suspended[premier ? 'premier' : 'eternal'].map(id => CARDS[id] && cardKey(CARDS[id])));
+  const out = [], rotated = [];
+  for (const id of new Set([dk.leader, dk.leader2, dk.base, ...Object.keys(dk.deck || {})])) {
+    const d = CARDS[id];
+    if (!d) continue;
+    const nm = d.n + (d.sub ? `, ${d.sub}` : '');
+    if (banned.has(cardKey(d))) out.push(`${nm} is suspended in ${premier ? 'Premier' : format === 'twinSuns' ? 'Twin Suns' : 'Eternal'}.`);
+    else if (premier && !inPremier(d)) rotated.push(nm);
+  }
+  if (rotated.length) out.push(`Not Premier-legal (rotated out, or never in Premier): ${rotated.slice(0, 4).join('; ')}${rotated.length > 4 ? ` and ${rotated.length - 4} more` : ''}. Choose Eternal to play them.`);
+  return out;
+}
+/** The built-in decks that are Premier-legal: what the Premier card pool's lobby rows offer. */
+export const PREMIER_KEYS = SAMPLE_KEYS.filter(k => !legalityProblems(DECKS[k], 'premier').length);
+/**
  * What is wrong with a deck for this version (an empty list: it can be played). o.format 'twinSuns' (CR 12.2): exactly 2
  * different leaders whose leader sides are not Heroism and Villainy together, 1 base, at least 80 other cards, and one
- * copy of each card.
+ * copy of each card. o.format 'premier' also checks rotation and the Premier suspensions; with none given the deck is
+ * checked as Eternal (any set), which every built-in and saved deck is played as.
  */
 export function deckProblems(dk, o = {}) {
   const out = [];
@@ -184,7 +221,7 @@ export function deckProblems(dk, o = {}) {
   if (total < min) out.push(`The deck has ${total} cards; it needs at least ${min}.`);
   const most = nm => copyLimit(nm, o);
   for (const [nm, k] of byName) if (k > most(nm)) out.push(`${k} copies of ${nm}: at most ${most(nm)}.`);
-  return out;
+  return [...out, ...legalityProblems(dk, o.format)];
 }
 
 /**
