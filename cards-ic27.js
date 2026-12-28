@@ -31,7 +31,7 @@ import {
   leavePlay, emit, reveal, shuffleDeck, isUpgraded, CARDS, players, zoneOf,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, canPayN, pay } from './rules.js';
-import { A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, bottomRandom, playFromHand, rearrangeTop, opps, pickOpp } from './cards.js';
+import { defUnits, A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, bottomRandom, playFromHand, rearrangeTop, opps, pickOpp } from './cards.js';
 
 const others = (st, c) => mine(st, c).filter(u => u !== c.me);
 const unitCard = (st, u) => data(st, u).t === 'unit';
@@ -547,7 +547,7 @@ A.IC27_155 = { played: (st, c) => {
   if (h.length) discardFromHand(st, c.p, h[Math.floor(rnd(st) * h.length)]);
 } };
 // The Mandalorian, From the Shadows (Shielded: from the card data)
-A.IC27_157 = { attack: (st, c) => { const t = c.ev.t; if (t !== 'base' && isUnit(st, t) && card(st, t).x) { addFx(st, { k: 'mod', u: t, v: { p: -4, h: 0 }, until: 'attack' }); say(st, `${nameOf(st, t)} gets -4/-0 for this attack`); } } };
+A.IC27_157 = { attack: (st, c) => { for (const t of defUnits(st, c)) if (card(st, t).x) { addFx(st, { k: 'mod', u: t, v: { p: -4, h: 0 }, until: 'attack' }); say(st, `${nameOf(st, t)} gets -4/-0 for this attack`); } } };
 // Millennium Falcon, Ya-Hoo!: "When Attack Ends"
 const smallFriend = (st, c) => mine(st, c).filter(u => costOfCard(st, u) <= 3);
 A.IC27_158 = { completes: (st, c) => {

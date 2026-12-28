@@ -1,11 +1,29 @@
 /** hmw/part-3.js — Homeworlds cards HMW_181–272 (cards-hmw-3.js; see ../hmw-test.js). */
 import assert from 'node:assert/strict';
-import { enter, card, P, units, power, hasKw, nameOf, isUnit, baseDmg } from '../../test-st.js';
+import { enter, card, P, units, power, hasKw, nameOf, isUnit, baseDmg, listAbilities, giveShield, upgradesOn } from '../../test-st.js';
 import { test, table, go, uid, play, attack, ans, dmg } from '../../test-kit.js';
 
 const ansIf = (st, which) => (st.g.ask ? ans(st, which) : st);
 const U = (st, p) => { enter(st); return units(p).map(u => nameOf(u)); };
 
+test('Defoliator Tank\'s On Attack on Darth Maul (Improvised Identity): paid once, both non-Vehicle defenders get 2 Weakness tokens', () => {
+  const st = table({ 0: { ground: ['TWI_135'], hand: ['ASH_230'], deck: ['HMW_248', 'Wampa', 'Wampa'] }, 1: { ground: ['Wampa', 'Battlefield Marine'] } });
+  play(st, 'Improvised Identity', { to: uid(st, 'Darth Maul', 0) });
+  st.g.act = 0;
+  go(st, { t: 'ability', seat: 0, id: listAbilities(0).find(a => /Improvised/.test(a.label)).id });
+  for (const a of [/Defoliator/, /^Yes/, 'Wampa', 'Battlefield Marine']) { if (!st.g.ask) break; const o = st.g.ask.opts.find(o => (a.test ? a.test(o.label) : o.label === a)); if (o) ans(st, o.v); }
+  for (let i = 0; i < 6 && st.g.ask; i++) ans(st, (st.g.ask.opts.find(o => /^Yes|Wampa|Battlefield/.test(o.label)) || st.g.ask.opts[0]).v);
+  assert.ok(st.log.includes('Wampa gets 2 Weakness tokens') && st.log.includes('Battlefield Marine gets 2 Weakness tokens'), st.log.slice(-12).join(' | '));
+});
+test('token upgrades cost 0: Frenzied Tri-Fighters may defeat a Shield token, Sandcrawler Sales Team may return one', () => {
+  for (const [name, base] of [['HMW_249', undefined], ['HMW_222', 'HMW_019']]) {
+    const st = table({ 0: { base, hand: [name] }, 1: { ground: ['Wampa'] } });
+    enter(st); const w = uid(st, 'Wampa', 1); giveShield(w, 1);
+    play(st, name === 'HMW_249' ? 'Frenzied Tri-Fighters' : 'Sandcrawler Sales Team');
+    ans(st, /Shield/);
+    enter(st); assert.equal(upgradesOn(w).length, 0, name);
+  }
+});
 test('Ritual Dragon: with a Tatooine base, friendly units enter play ready', () => {
   const st = table({ 0: { base: 'HMW_019', ground: ['HMW_234'], hand: ['Battlefield Marine'] }, 1: {} });
   play(st, 'Battlefield Marine');

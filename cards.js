@@ -153,6 +153,9 @@ function divide(st, p, n, cands, prompt) {
     damage(st, u, k); left -= k;
   }
 }
+/** The units "the defender" / "the defending unit" means for an On Attack: both, when a unit attacks 2 (Darth Maul; a gained
+ *  ability applies to each, as Forceteki has it). */
+export const defUnits = (st, c) => [c.ev.t, c.ev.t2].filter(t => t !== undefined && t !== 'base' && isUnit(st, t));
 const pickUpgrade = (st, p, prompt, hosts, o = {}) => {
   const opts = hosts.flatMap(h => upgradesOn(st, h).filter(it => !o.filter || o.filter(it)).map(it => ({ v: it.v, u: h, label: `${nameOf(st, h)}: ${it.label}`, it })));
   const v = ask1(st, p, prompt, opts, o);
@@ -319,7 +322,7 @@ A.SOR_135 = { played: (st, c) => divide(st, c.p, 6, () => foes(st, c), 'Deal 6 d
 A.SOR_140 = { played: (st, c) => { const t = pick(st, c, 'A unit loses Sentinel for this phase', all(st).filter(u => hasKw(st, u, 'sentinel')), { hint: 'foe' }); if (t !== null) { addFx(st, { k: 'mod', u: t, v: { loseKw: ['sentinel'] }, until: 'phase' }); say(st, `${nameOf(st, t)} loses Sentinel for this phase`); } } };
 A.SOR_142 = {
   stat: (st, s, u) => { if (u !== s) return null; const asp = new Set(units(st, ctrlOf(st, s)).filter(x => x !== s).flatMap(x => aspectsOf(st, x))); return asp.size >= 3 ? { kw: { untargetable: true } } : null; },
-  attack: (st, c) => { const opts = []; if (c.ev.t !== 'base' && isUnit(st, c.ev.t)) opts.push(c.ev.t); const t = pickUnitOrBase(st, c.p, 'You may deal 1 damage to the defender or to a base', opts, { may: true, hint: 'foe' }); if (t !== null) hitAny(st, t, 1, c.p); },
+  attack: (st, c) => { const opts = defUnits(st, c); const t = pickUnitOrBase(st, c.p, 'You may deal 1 damage to the defender or to a base', opts, { may: true, hint: 'foe' }); if (t !== null) hitAny(st, t, 1, c.p); },
 };
 A.SOR_143 = { when: [{ ev: 'played', if: (st, c) => c.ev.p === c.p && c.ev.u !== c.me && hasAspect(st, c.ev.u, 'Aggression'), run: (st, c) => { const t = pickUnitOrBase(st, c.p, 'Fighters For Freedom: you may deal 1 damage to a base', [], { may: true, hint: 'foe' }); if (t !== null) hitAny(st, t, 1, c.p); } }] };
 A.SOR_144 = { stat: (st, s, u) => (u !== s && ctrlOf(st, u) === ctrlOf(st, s) && hasAspect(st, u, 'Heroism') ? { kw: { raid: 1 } } : null) };
@@ -343,7 +346,7 @@ A.SOR_163 = { defeated: (st, c) => { if (hasInitiative(st, c.p)) draw(st, c.p, 2
 A.SOR_176 = { played: (st, c) => { const ev = P(st, c.p).hand.filter(u => data(st, u).t === 'event'); const e = pick(st, c, 'You may reveal an event from your hand', ev, { may: true }); if (e === null) return; say(st, `${seatName(st, c.p)} reveals ${nameOf(st, e)}`); const t = pick(st, c, 'Deal 1 damage to a unit', all(st), { hint: 'foe' }); if (t !== null) damage(st, t, 1); } };
 A.SOR_177 = { action: [{ label: 'Play an event from your hand (it costs 1 less)', cost: { exh: 1 }, run: (st, c) => playFromHand(st, c.p, { filter: u => data(st, u).t === 'event', reduce: 1, prompt: 'Play an event (it costs 1 less)' }) }] };
 A.SOR_178 = { played: (st, c) => { if (!mine(st, c).some(u => u !== c.me && hasAspect(st, u, 'Cunning'))) return; const t = pick(st, c, 'Exhaust an enemy unit that costs 4 or less', foes(st, c).filter(u => costOfCard(st, u) <= 4), { hint: 'foe' }); if (t !== null) exhaust(st, t); } };
-A.SOR_179 = { attack: (st, c) => { const t = c.ev.t; if (t !== 'base' && isUnit(st, t) && card(st, t).x && card(st, t).ent !== G(st).round) damage(st, t, 3); } };
+A.SOR_179 = { attack: (st, c) => { for (const t of defUnits(st, c)) if (card(st, t).x && card(st, t).ent !== G(st).round) damage(st, t, 3); } };
 A.SOR_181 = {
   costMod: (st, s, p, u) => (ctrlOf(st, s) === p && data(st, u).t === 'event' && hasTrait(st, u, 'Trick') ? -1 : 0),
   played: (st, c) => searchTop(st, c.p, 8, u => data(st, u).t === 'event' && hasTrait(st, u, 'Trick'), 1),
@@ -573,7 +576,7 @@ E('SOR_252', (st, c) => { const ch = pickMany(st, c.p, 'Choose a card in a disca
 // ---------------------------------------------------------------------------------------------
 const host = (st, s) => card(st, s).on;
 A.SOR_053 = { played: (st, c) => { const h = c.ev.host; if (nameOf(st, h) === 'Luke Skywalker') { heal(st, h, card(st, h).d); giveShield(st, h); } } };
-A.SOR_054 = { grant: { attack: (st, c) => { if (hasTrait(st, c.me, 'Force') && c.ev.t !== 'base' && isUnit(st, c.ev.t)) stFx(st, c.ev.t, -2, -2); } } };
+A.SOR_054 = { grant: { attack: (st, c) => { if (hasTrait(st, c.me, 'Force')) for (const t of defUnits(st, c)) stFx(st, t, -2, -2); } } };
 A.SOR_057 = { stat: (st, s, u) => (host(st, s) === u ? { kw: { sentinel: true } } : null) };
 A.SOR_070 = { stat: (st, s, u) => (host(st, s) === u ? { kw: { restore: 2 } } : null) };
 A.SOR_071 = { stat: (st, s, u) => { const a = atkNow(st); return a && a.t === host(st, s) && a.u === u ? { p: -1 } : null; } };

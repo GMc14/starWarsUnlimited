@@ -25,7 +25,7 @@ import {
   atHome, leadersHome, opponents, players, idOf, zoneOf, moveArena,
 } from './core.js';
 import { attackWith, playCard, canPlay, upgradeHosts, attach, pilotToArena, deployPilot, extraAction, pilotingCost, canAttack, pay, canPay } from './rules.js';
-import {
+import { defUnits,
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, playFromHand,
   pickUpgrade, host, opps, pickOpp, defender,
 } from './cards.js';
@@ -651,7 +651,7 @@ A.JTL_182 = { noReadyIf: (st, u) => power(st, u) < 4 };
 A.JTL_183 = { defeated: (st, c) => indirectTo(st, c, 2) };
 A.JTL_185 = { stat: (st, s, u) => { const a = atkNow(st); return u === s && a && a.u === s && a.t !== 'base' && isUnit(st, a.t) && card(st, a.t).x && card(st, a.t).ent !== G(st).round ? { kw: { first: true } } : null; } };
 A.JTL_186 = { attack: (st, c) => { if (ph(st).played[c.p].some(u => hasTrait(st, u, 'Bounty Hunter') || hasTrait(st, u, 'Pilot')) && yn(st, c.p, 'Mist Hunter: draw a card?')) draw(st, c.p, 1); } };
-const bossk = (st, c) => { const t = c.ev.t; if (t === 'base' || !isUnit(st, t)) return; exhaust(st, t); damage(st, t, 1); };
+const bossk = (st, c) => { for (const t of defUnits(st, c)) { exhaust(st, t); damage(st, t, 1); } };
 A.JTL_187 = { attack: bossk, pilot: { grant: { attack: bossk } } };
 A.JTL_188 = { combat: (st, c) => { if (!c.ev.toBase) return; const q = defender(st, c); addFx(st, { k: 'cost', p: q, n: 1, req: { unit: true }, until: 'phase' }); say(st, `Each unit ${seatName(st, q)} plays this phase costs 1 more`); } };
 A.JTL_189 = { pilot: { played: (st, c) => { const n = hasTrait(st, c.ev.host, 'Transport') ? 2 : 1; const t = pick(st, c, `You may deal ${n} damage to a unit`, all(st), { may: true, hint: 'foe' }); if (t !== null) damage(st, t, n); } } };

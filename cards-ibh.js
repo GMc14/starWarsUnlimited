@@ -13,7 +13,7 @@ import {
   sweep, arenaOf, seatName, nameOf,
 } from './core.js';
 import { attackWith } from './rules.js';
-import { A, E, opp, foes, mine, all, stFx, pick, nonLeader, ground, pickUnitOrBase, hitAny, canAttackU, opps, pickOpp } from './cards.js';
+import { defUnits, A, E, opp, foes, mine, all, stFx, pick, nonLeader, ground, pickUnitOrBase, hitAny, canAttackU, opps, pickOpp } from './cards.js';
 
 const space = (st, u) => arenaOf(st, u) === 'space';
 /** "If you control a <aspect> unit" (the unit itself counts: Forceteki hasSomeArenaUnit). */
@@ -41,7 +41,7 @@ A.IBH_053 = {   // Darth Vader, Don't Fail Me Again
 // ---------------------------------------------------------------------------------------------
 // Units: Leia Organa's deck (IBH_003–052)
 // ---------------------------------------------------------------------------------------------
-A.IBH_010 = { attack: (st, c) => { const t = c.ev.t; if (t !== 'base' && isUnit(st, t)) stFx(st, t, -2, 0, 'attack'); } };   // Han Solo: the defender gets -2/-0
+A.IBH_010 = { attack: (st, c) => { for (const t of defUnits(st, c)) stFx(st, t, -2, 0, 'attack'); } };   // Han Solo: the defender gets -2/-0
 same('IBH_010', 'IBH_042');
 A.IBH_011 = { attack: (st, c) => {   // R2-D2, Known to Make Mistakes
   if (!controlsAspect(st, c.p, 'Command')) return;

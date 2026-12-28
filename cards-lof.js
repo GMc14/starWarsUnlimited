@@ -24,7 +24,7 @@ import {
   atHome, leaderCards, opponents, players, zoneOf, toDeck,
 } from './core.js';
 import { attackWith, playCard, canPlay, upgradeHosts, moveUpgrade, keywordsOf, pay, playCost, canPay, funds } from './rules.js';
-import {
+import { defUnits,
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, searchTop, bottomRandom,
   playFromHand, divide, pickUpgrade, nameACard, canAttackU, host, opps, pickOpp, defender,
 } from './cards.js';
@@ -135,7 +135,7 @@ A.LOF_012 = {
 A.LOF_013 = { lead: { action: [{ label: 'Play an event from your hand (1 less)', cost: exhForce, run: playEvent1 }] }, unit: { action: [{ label: 'Play an event from your hand (1 less)', cost: { force: 1 }, run: playEvent1 }] } };
 A.LOF_014 = {
   lead: { action: [{ label: 'Attack with a friendly unit; the defender gets -2/-0', cost: exhForce, run: (st, c) => attackWith(st, c.p, { dp: -2 }) }] },
-  unit: { attack: (st, c) => { const t = c.ev.t; if (t !== 'base' && isUnit(st, t)) stFx(st, t, -2, 0, 'attack'); } },
+  unit: { attack: (st, c) => { for (const t of defUnits(st, c)) stFx(st, t, -2, 0, 'attack'); } },
 };
 A.LOF_015 = { lead: { action: [{ label: 'An opponent exhausts a ready unit they control', cost: exhForce, run: calKestis }] }, unit: { attack: calKestis } };
 A.LOF_016 = {
@@ -524,9 +524,7 @@ E('LOF_202', (st, c) => {
 E('LOF_203', (st, c) => { addFx(st, { k: 'delayed', ev: 'takeInit', p: c.p, name: 'premonition', until: 'phase' }); say(st, `The next time ${seatName(st, c.p)} takes the initiative this phase, all units are exhausted`); });
 DELAYED.premonition = { label: 'Premonition of Doom: exhaust all units', if: (st, f, d) => d.p === f.p, run: st => { for (const u of all(st)) exhaust(st, u); say(st, 'All units are exhausted'); } };
 GRANTS.forceSpeed = (st, c) => {
-  const t = c.ev.t;
-  if (t === 'base' || !isUnit(st, t)) return;
-  for (;;) { const it = pickUpgrade(st, c.p, 'Return a non-unique upgrade on the defender to its owner\'s hand', [t], { may: true, hint: 'foe', filter: x => nonUniqueUp(st, x) }); if (!it) break; stripUpgrade(st, it); sweep(st); if (!isUnit(st, t)) break; }
+  for (const t of defUnits(st, c)) for (;;) { const it = pickUpgrade(st, c.p, 'Return a non-unique upgrade on the defender to its owner\'s hand', [t], { may: true, hint: 'foe', filter: x => nonUniqueUp(st, x) }); if (!it) break; stripUpgrade(st, it); sweep(st); if (!isUnit(st, t)) break; }
 };
 E('LOF_205', (st, c) => { attackWith(st, c.p, { grant: 'forceSpeed', prompt: 'Attack with a unit (On Attack: return non-unique upgrades on the defender)' }); });
 E('LOF_216', (st, c) => { if (!ph(st).left.some(x => x.ctrl === c.p)) return; createForce(st, c.p); const t = pick(st, c, 'You may give a Shield token to a unit', all(st), { may: true, hint: 'ally' }); if (t !== null) giveShield(st, t); });
@@ -600,7 +598,7 @@ A.LOF_139 = { grant: { attack: (st, c) => { const t = pickUnit(st, c.p, 'Battle 
 A.LOF_140 = { played: (st, c) => { const h = c.ev.host; if (nameOf(st, h) === 'Darth Maul' && ctrlOf(st, h) === c.p && canAttackU(st, h) && yn(st, c.p, 'Attack with Darth Maul (Overwhelm, not a base)?')) attackWith(st, c.p, { filter: u => u === h, kw: { overwhelm: true }, noBase: true }); } };
 A.LOF_151 = {};   // Knight's Saber: "Attach to a Jedi non-Vehicle unit." and +3/+2
 A.LOF_171 = { played: (st, c) => { const t = pick(st, c, 'You may deal 1 damage to a ground unit, three times', all(st).filter(x => ground(st, x)), { may: true, hint: 'foe' }); if (t === null) return; for (let k = 0; k < 3 && isUnit(st, t); k++) damage(st, t, 1); } };
-A.LOF_187 = { grant: { attack: (st, c) => { const t = c.ev.t; if (force(st, c.me) && t !== 'base' && isUnit(st, t)) stFx(st, t, -2, 0, 'attack'); } } };
+A.LOF_187 = { grant: { attack: (st, c) => { if (force(st, c.me)) for (const t of defUnits(st, c)) stFx(st, t, -2, 0, 'attack'); } } };
 A.LOF_201 = { played: (st, c) => {
   if (nameOf(st, c.ev.host) !== 'Qui-Gon Jinn') return;
   let left = 6; const got = [];

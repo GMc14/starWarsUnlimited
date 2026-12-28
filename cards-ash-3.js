@@ -17,7 +17,7 @@ import {
   baseDmg, takeControl, addFx, discardFromHand, draw, giveAdv, GRANTS, DELAYED, abilLost, other, num,
 } from './core.js';
 import { attackWith, canAttack } from './rules.js';
-import { E, foes, mine, all, stFx, pick, nonLeader, ground, pickUnitOrBase, hitAny, divide, pickUpgrade, host, readyResOf, pickOpp } from './cards.js';
+import { defUnits, E, foes, mine, all, stFx, pick, nonLeader, ground, pickUnitOrBase, hitAny, divide, pickUpgrade, host, readyResOf, pickOpp } from './cards.js';
 
 const A = REG.abil;
 const others = (st, c) => mine(st, c).filter(u => u !== c.me);
@@ -87,9 +87,7 @@ A.ASH_153 = { defeated: (st, c) => { mayHit(st, c, 2, all(st)); } };
 A.ASH_155 = { when: [{ ev: 'takeInit', if: (st, c) => c.ev.p === c.p && mine(st, c).some(u => canAttack(st, u)), run: (st, c) => attackWith(st, c.p, { may: true, prompt: 'Grogu: you may attack with a unit' }) }] };
 // R5-D4, Built for Adventure
 A.ASH_156 = { attack: (st, c) => {
-  const t = c.ev.t;
-  if (t === 'base' || t === undefined || !isUnit(st, t)) return;
-  for (const it of upgradesOn(st, t)) if (isUnit(st, t)) defeatUpgrade(st, it);
+  for (const t of defUnits(st, c)) for (const it of upgradesOn(st, t)) if (isUnit(st, t)) defeatUpgrade(st, it);
 } };
 // Danger Squadron Wingmen
 A.ASH_157 = { attack: (st, c) => { advTo(st, c, 1, all(st).filter(u => u !== c.me), true, 'You may give an Advantage token to another unit'); } };
@@ -138,7 +136,7 @@ A.ASH_165 = { defeated: (st, c) => {
 const flarestar = (st, c) => { advTo(st, c, 1, all(st), true); };
 A.ASH_167 = { played: flarestar, defeated: flarestar };
 // Migs Mayfeld, How About a Toast?
-A.ASH_168 = { attack: (st, c) => { const t = c.ev.t; if (t !== 'base' && t !== undefined && isUnit(st, t)) damage(st, t, isUpgraded(st, c.me) ? 2 : 1); } };
+A.ASH_168 = { attack: (st, c) => { for (const t of defUnits(st, c)) damage(st, t, isUpgraded(st, c.me) ? 2 : 1); } };
 // Axe Woves, Undaunted
 A.ASH_169 = { when: [{ ev: 'drew', if: (st, c) => c.ev.p === c.p, run: (st, c) => giveAdv(st, c.me) }] };
 // Desert Sharpshooter

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test, table, go, uid, play, attack, ans, ask, dmg } from '../test-kit.js';
 import { card, units, P, enter, battleDroids, cloneTroopers, power, maxHp, hasKw, readyRes, isUnit, nameOf, traitsOf, isUnique, baseDmg, kwOf } from '../test-st.js';
 import { legalOf } from '../rules.js';
+import { newCard, upgradeHosts } from '../test-st.js';
 import { listAbilities } from '../test-st.js';
 import { implemented, deckProblems } from '../data.js';
 import { CARDS } from '../cards-data.js';
@@ -63,6 +64,20 @@ test('Coordinate: Echo gets +2/+2 only while its controller has 3 or more units'
   assert.equal(power(e), 2);
   enter(st); cloneTroopers(0);
   assert.equal(power(e), 4); assert.equal(maxHp(e), 4);
+});
+
+test('every upgrade that says what unit it attaches to can attach to some unit', () => {
+  // one unit of every trait, both arenas, both sides, a damaged one, a token and a leader unit are on this table
+  const traits = new Map();
+  for (const d of Object.values(CARDS)) if (d.t === 'unit') for (const tr of d.tr || []) if (!traits.has(tr)) traits.set(tr, d.id);
+  const units0 = [...new Set([...traits.values()])];
+  const unique = Object.values(CARDS).find(d => d.t === 'unit' && d.u && !(d.tr || []).includes('Vehicle')).id;
+  const st = table({ 0: { ground: [...units0, unique, 'Wampa'] }, 1: { ground: [...units0, unique] } });
+  enter(st); card(uid(st, 'Wampa', 0)).d = 1; cloneTroopers(0);
+  const none = Object.values(CARDS).filter(d => d.t === 'upgrade' && /^Attach to an? [^.]*unit/i.test(d.text || '') && implemented(d.id)).filter(d => {
+    const u = newCard(d.id, 0); st.g.P[0].hand.push(u); return !upgradeHosts(0, u).length;
+  });
+  assert.deepEqual(none.map(d => `${d.id} ${d.n}`), []);
 });
 
 test('Darth Maul, Revenge At Last attacks two units: both take his damage, he takes both of theirs', () => {

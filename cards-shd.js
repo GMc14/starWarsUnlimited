@@ -18,7 +18,7 @@ import {
   opponents, players, idOf, zoneOf, detach, hang,
 } from './core.js';
 import { attackWith, playCard, canPlay, attackTargets, pay, canPay, smuggleOpts, printedSmuggle, upgradeHosts } from './rules.js';
-import {
+import { defUnits,
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, hasForce, controls, peek, pickUnitOrBase, hitAny,
   searchTop, bottomRandom, playFromHand, divide, nameACard, canAttackU, host, readyResOf, opps, pickOpp, defender,
 } from './cards.js';
@@ -537,13 +537,13 @@ A.SHD_214 = { played: (st, c) => {
   if (top !== undefined && yn(st, c.p, 'Put the top card of your deck into play as a resource?')) { addResource(st, c.p, top); say(st, `${seatName(st, c.p)} puts the top card of their deck into play as a resource`); }
 } };
 A.SHD_215 = { played: (st, c) => { if (!mine(st, c).some(u => u !== c.me && hasTrait(st, u, 'Underworld'))) return; const t = pick(st, c, 'Give an enemy unit -3/-0 for this phase', foes(st, c), { hint: 'foe' }); if (t !== null) stFx(st, t, -3, 0); } };
-A.SHD_216 = { attack: (st, c) => { const t = c.ev.t; if (t !== 'base' && isUnit(st, t) && hasBounty(st, t)) stFx(st, t, -4, 0, 'attack'); } };
+A.SHD_216 = { attack: (st, c) => { for (const t of defUnits(st, c)) if (hasBounty(st, t)) stFx(st, t, -4, 0, 'attack'); } };
 A.SHD_217 = { when: [{ ev: 'played', if: (st, c) => c.ev.p === c.p && c.ev.t !== 'unit' && once(st, c), run: (st, c) => {
   const t = pick(st, c, `You may exhaust a unit that costs ${c.ev.printed} or less`, all(st).filter(u => costOfCard(st, u) <= c.ev.printed), { may: true, hint: 'foe' });
   if (t !== null) { used(st, c); exhaust(st, t); }
 } }] };
 A.SHD_219 = { stat: (st, s, u) => { const a = atkNow(st); return a && defending(st, u, a) && a.o.ambush && ctrlOf(st, a.u) === ctrlOf(st, s) && ctrlOf(st, u) !== ctrlOf(st, s) ? { p: -3 } : null; } };
-A.SHD_220 = { attack: (st, c) => { const t = c.ev.t; if (t === 'base' || !isUnit(st, t)) return; const n = new Set(P(st, c.p).disc.map(x => costOfCard(st, x))).size; if (n) damage(st, t, n); } };
+A.SHD_220 = { attack: (st, c) => { const n = new Set(P(st, c.p).disc.map(x => costOfCard(st, x))).size; if (n) for (const t of defUnits(st, c)) damage(st, t, n); } };
 A.SHD_234 = { stat: (st, s, u) => { const a = atkNow(st); return u === s && a && a.u === s ? { kw: { first: true } } : null; } };
 A.SHD_235 = { played: (st, c) => { const t = pick(st, c, 'Deal 2 damage to a friendly unit', mine(st, c), { hint: 'sac' }); if (t !== null) damage(st, t, 2); } };
 A.SHD_239 = { when: [{ ev: 'played', if: (st, c) => c.ev.p === c.p && c.ev.t === 'unit' && c.ev.u !== c.me && hasTrait(st, c.ev.u, 'Bounty Hunter') && isUnit(st, c.ev.u) && once(st, c), may: 'deal 1 damage to that Bounty Hunter to ready Toro Calican', run: (st, c) => { used(st, c); damage(st, c.ev.u, 1); ready(st, c.me); } }] };

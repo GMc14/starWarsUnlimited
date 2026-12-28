@@ -11,7 +11,7 @@ import {
   upgradesOn, defeatUpgrade, takeControl, resources, baseUpgrades, rnd, addFx, DELAYED, hasInitiative, leadersHome, baseDmg, detach, zoneOf, ownerOf,
 } from './core.js';
 import { attackWith, playCard, canPlay, canPayN, pay } from './rules.js';
-import { A, E, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, host, pickOpp, canAttackU, opps, pickUpgrade, readyResOf } from './cards.js';
+import { defUnits, A, E, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, host, pickOpp, canAttackU, opps, pickUpgrade, readyResOf } from './cards.js';
 
 const unitCard = (st, u) => data(st, u).t === 'unit';
 const others = (st, c) => mine(st, c).filter(u => u !== c.me);
@@ -290,9 +290,9 @@ A.HMW_246 = { played: (st, c) => { const t = pick(st, c, 'Give a unit Sentinel f
 A.HMW_247 = { played: (st, c) => { if (opponents(st, c.p).some(q => ['Endor', 'Kashyyyk', 'Naboo', 'Tatooine'].some(t => baseHas(st, q, t)))) draw(st, c.p, 1); } };
 // Defoliator Tank (Overwhelm: from the card data)
 A.HMW_248 = { attack: (st, c) => {
-  const t = c.ev.t;
-  if (t === 'base' || t === undefined || !isUnit(st, t) || hasTrait(st, t, 'Droid') || hasTrait(st, t, 'Vehicle')) return;
-  if (canPayN(st, c.p) >= 2 && yn(st, c.p, `Defoliator Tank: pay 2 to give 2 Weakness tokens to ${nameOf(st, t)}?`, { src: c.me })) { pay(st, c.p, 2); giveWeak(st, t, 2); }
+  const ts = defUnits(st, c).filter(t => !hasTrait(st, t, 'Droid') && !hasTrait(st, t, 'Vehicle'));
+  // paid once; each defender that qualifies gets the tokens (Darth Maul with this ability: Improvised Identity)
+  if (ts.length && canPayN(st, c.p) >= 2 && yn(st, c.p, `Defoliator Tank: pay 2 to give 2 Weakness tokens to ${ts.map(t => nameOf(st, t)).join(' and ')}?`, { src: c.me })) { pay(st, c.p, 2); for (const t of ts) giveWeak(st, t, 2); }
 } };
 // Frenzied Tri-Fighters
 A.HMW_249 = { played: (st, c) => { const it = pickUpgrade(st, c.p, 'You may defeat an upgrade that costs 3 or less', all(st), { may: true, filter: upCostsAtMost(st, 3), hint: 'foe' }); if (it) defeatUpgrade(st, it); } };

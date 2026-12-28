@@ -29,7 +29,7 @@ rulings) and the Comprehensive Rules, change the code if needed, and take the en
    Look up: nothing: bot behaviour, not a rule.
    Forceteki: has no bots to compare with ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
 
-## Cards (2)
+## Cards (3)
 
 1. **Twin Suns: one enemy base or one opponent's resources**: "for each Heroism card, deal 1 damage to an enemy base" (For a Cause I Believe In) deals it all to one enemy base its player chooses; "3 enemy resources" (Scanning Officer, Elia Kane) and "2 enemy resources" (The Wrong Ride) are one opponent's, chosen by the card's player.
    Look up: the cards' rulings for multiplayer.
@@ -39,3 +39,7 @@ rulings) and the Comprehensive Rules, change the code if needed, and take the en
    Look up: CR 11.3 (player elimination); the cards' rulings.
    Cards: [Final Showdown](https://swudb.com/card/SHD/208), [Confidence in Victory](https://swudb.com/card/SEC/145).
    Forceteki: is two-player only: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
+3. **Two defenders: "the defender"**: when a unit attacks 2 units (Darth Maul) and has an ability that names "the defender" or "the defending unit" (gained through Support, Improvised Identity, an upgrade or an event), the ability applies to each of them, and a cost in it is paid once (Defoliator Tank); "the defending unit was defeated" is met by either. Corner the Prey still counts the damage on the first only. CR 9.0 and the card database say nothing about a second defender.
+   Look up: a ruling on abilities that name "the defending unit" while Darth Maul attacks two.
+   Cards: [Darth Maul](https://swudb.com/card/TWI/135), [Defoliator Tank](https://swudb.com/card/HMW/248), [R5-D4](https://swudb.com/card/ASH/156).
+   Forceteki: applies the ability to every defender (getAllTargets) ([cards/09_HMW/units/DefoliatorTank.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/cards/09_HMW/units/DefoliatorTank.ts)).

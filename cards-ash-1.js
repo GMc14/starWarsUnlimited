@@ -19,7 +19,7 @@ import {
 } from './core.js';
 const drawOne = (st, p) => draw(st, p, 1);
 import { attackWith, playCard, canPlay, canPay, pay, deployLeader, upgradeHosts } from './rules.js';
-import {
+import { defUnits,
   A, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, playFromHand, pickUpgrade, canAttackU,
   host, opps, pickOpp, defender,
 } from './cards.js';
@@ -163,7 +163,7 @@ A.ASH_012 = {
   } }] },
   unit: { attack: (st, c) => {
     if (!friendlyUps(st, c.p).length || !defeatFriendlyUp(st, c, 'You may defeat a friendly upgrade (then deal 2 damage to the defending unit or a base)', true)) return;
-    const t = pickUnitOrBase(st, c.p, 'Deal 2 damage to the defending unit or a base', c.ev.t !== 'base' && isUnit(st, c.ev.t) ? [c.ev.t] : [], { hint: 'foe' }); if (t !== null) hitAny(st, t, 2, c.p);
+    const t = pickUnitOrBase(st, c.p, 'Deal 2 damage to the defending unit or a base', defUnits(st, c), { hint: 'foe' }); if (t !== null) hitAny(st, t, 2, c.p);
   } },
 };
 // Ezra Bridger, It's Now or Never (unit side: Saboteur)

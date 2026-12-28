@@ -289,11 +289,12 @@ export function canPlay(st, p, u, o = {}) {
 export function upgradeHosts(st, p, u) {
   // Fortify (Homeworlds): "Attach this to your base, not a unit"
   if (printedKw(idOf(st, u)).fortify) return [P(st, p).base];
-  const m =/^Attach to an? ([^.]*?)\s*unit\b/i.exec(data(st, u).text || '');
-  const words = m ? m[1].split(/\s+/).filter(Boolean) : [];
+  const m =/^Attach to an? ([^.]*?)\s*unit\b/i.exec((data(st, u).text || '').replace(/\u2013/g, '-'));
   const own = abilOf(st, u).host;
+  // "a Capital Ship or Transport unit": a choice of traits is the card's own host()
+  const words = m && !(own && / or /i.test(m[1])) ? m[1].split(/\s+/).filter(Boolean) : [];
   // "Attach to a damaged unit" (Mark My Words, ASH)
-  const is = (h, w) => { const x = w.toLowerCase(); return x === 'token' ? isToken(st, h) : x === 'leader' ? isLeader(st, h) : x === 'unique' ? isUnique(st, h) : x === 'damaged' ? card(st, h).d > 0 : hasTrait(st, h, w); };
+  const is = (h, w) => { const x = w.toLowerCase(); return x === 'token' ? isToken(st, h) : x === 'leader' ? isLeader(st, h) : x === 'unique' ? isUnique(st, h) : x === 'damaged' ? card(st, h).d > 0 : x === 'ground' || x === 'space' ? arenaOf(st, h) === x : hasTrait(st, h, w); };
   return [...units(st, p), ...opponents(st, p).flatMap(x => units(st, x))].filter(h => (!own || own(st, h, p)) && words.every(w => {
     if (/^friendly$/i.test(w)) return ctrlOf(st, h) === p;
     if (/^enemy$/i.test(w)) return ctrlOf(st, h) !== p;
@@ -557,6 +558,7 @@ export function doAttack(st, u, t, o = {}) {
     const more = attackTargets(st, u, o).filter(x => !isBaseT(x) && x !== t && ctrlOf(st, x) === q);
     t2 = pickUnit(st, p, `${nameOf(st, u)} may also attack a second unit`, more, { may: true, hint: 'foe' });
     if (t2 === null) t2 = undefined;
+    if (t2 !== undefined && o.before) o.before(u, t2);   // what an event does to "the defender" (One Way Out), to the second too
   }
   g.atk = { u, t, ...(t2 !== undefined ? { t2 } : {}), ...(g.P.length > 2 ? { q } : {}), o: Object.fromEntries(Object.entries(o).filter(([k, v]) => ['p', 'kw', 'first', 'defeatSelf', 'sab', 'noBase', 'dp', 'ambush', 'noDmg', 'grant', 'hpDmg', 'defeatAfter', 'sup'].includes(k) && v !== undefined)) };
   g.lastAttacker = u;
@@ -634,11 +636,12 @@ export function doAttack(st, u, t, o = {}) {
   sweep(st);
   // "when a unit is dealt combat damage" (Phase-III Dark Trooper, Tarfful): the unit, how much, and whether it survived
   for (const [x, n] of [[t, dealtToUnit], [u, dealtToAtk]]) if (x !== 'base' && n > 0) emit(st, 'combatDamaged', { u: x, n, alive: isUnit(st, x), atk: u });
-  const defeatedT = t !== 'base' && !isUnit(st, t);
+  // with two defenders, "the defending unit was defeated" if either was
+  const deadT = t === 'base' ? undefined : [t, t2].find(x => x !== undefined && !isUnit(st, x)), defeatedT = deadT !== undefined;
   // "When this unit attacks and defeats a unit" (Jango Fett, Arquitens, Ruthlessness): a defender its combat damage defeated
   if (isUnit(st, u)) for (const x of [t, t2]) if (x !== undefined && x !== 'base' && card(st, x) && !isUnit(st, x) && g.atk.alive.includes(x)) fireSelf(st, u, 'defeats', { t: x, leader: CARDS[idOf(st, x)].t === 'leader' });
   // "When a (friendly) unit attacks and defeats a unit" (Darth Revan, Drengir Spawn, Oggdo Bogdo)
-  if (defeatedT) emit(st, 'attackDefeats', { u, t, p, cost: data(st, t).cost || 0 });
+  if (defeatedT) emit(st, 'attackDefeats', { u, t: deadT, p, cost: data(st, deadT).cost || 0 });
   const da = g.atk.o.defeatAfter;   // read now: an ability below may start (and end) another attack
   if (isUnit(st, u)) fireSelf(st, u, 'completes', { t, defeated: defeatedT, excess: excess0 });
   // "When Attack Ends" / "when a friendly unit's attack ends" (A Lawless Time): who attacked, whether the defender was

@@ -42,6 +42,8 @@ Two-player games take the old code paths unchanged; every rule below applies onl
 |---|---|---|
 | +2 per aspect icon not covered one for one by the leader's and base's icons | `aspectPenalty` | "aspect penalty…" |
 | Increases before decreases, never below 0; additional costs (Saw Gerrera) | `playCost`, `playCard` | "Del Meeko…", "Saw Gerrera…" |
+| Token upgrades cost 0 (CR 3.7), so "an upgrade that costs 3 or less" includes them (Frenzied Tri-Fighters, Sandcrawler Sales Team) | `cards-hmw-3.js` `upCostsAtMost` | "token upgrades cost 0 …" |
+| An upgrade's "Attach to a ground / space / non-leader / Capital Ship or Transport unit" | `rules.js` `upgradeHosts` | "every upgrade that says what unit it attaches to …" |
 
 ## Units, combat and keywords (CR 3, 7.5, 8)
 
