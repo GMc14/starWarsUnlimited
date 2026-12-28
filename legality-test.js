@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import rules from './rules.js';
 import { CARDS, idOf } from './core.js';
-import { LEGALITY, PREMIER_KEYS, deckFor, deckProblems, encodeDeck, legalityProblems } from './data.js';
-import { newMatch } from '../common/board/engine.js';
+import { DECK_TILES, LEGALITY, PREMIER_KEYS, deckFor, deckProblems, encodeDeck, legalityProblems } from './data.js';
+import { apply, botAction, newMatch } from '../common/board/engine.js';
 
 const uses = (leader, base, id, more = {}) => ({ name: 't', leader, base, deck: { [id]: 1, ...more } });
 const legal = deckFor('spotLawLeia');
@@ -35,4 +35,18 @@ test('the Premier pool deals only legal decks, and replaces an illegal one', () 
   const st = newMatch(rules, { seats: [{ name: 'A' }, { name: 'B' }], seed: 2, options: { pool: 'premier', pdeck0: encodeDeck(deckFor('luke')), pdeck1: 'spotAshLuke' } });
   const ids = st.g.P.map(z => z.deck.map(u => idOf(st, u)));
   for (const list of ids) assert.deepEqual(legalityProblems({ leader: legal.leader, base: legal.base, deck: Object.fromEntries(list.map(i => [i, 1])) }, 'premier'), []);
+});
+test('the Shadows and Twilight starter decks: 50 cards, no problems, a lobby tile, and the bots play them', () => {
+  for (const k of ['shdMando', 'shdGideon', 'twiAhsoka', 'twiGrievous']) {
+    const dk = deckFor(k);
+    assert.equal(Object.values(dk.deck).reduce((a, b) => a + b, 0), 50, k);
+    assert.deepEqual(deckProblems(dk), [], k);
+    assert.ok(DECK_TILES.some(t => t.value === k && t.hint), k);
+    let st = newMatch(rules, { seats: [{ name: 'A' }, { name: 'B' }], seed: 7, options: { deck0: k, deck1: 'luke' } });
+    for (let i = 0; i < 300 && !rules.isOver(st); i++) {
+      const seat = [].concat(rules.toMove(st))[0];
+      const r = apply(rules, st, botAction(rules, st, seat, (...m) => { throw new Error(m.join(" ")); }));
+      assert.ok(r.ok, r.error);
+    }
+  }
 });

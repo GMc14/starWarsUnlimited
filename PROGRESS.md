@@ -13,7 +13,7 @@
   the defender is gone), Sentinel per arena, Saboteur, Shield and Experience tokens, upgrades.
 - Every Spark of Rebellion card (cards.js). No card is left unwritten: `deckProblems` refuses only cards from later
   sets, which arrive with their tickets.
-- Lobby: 2 starter decks, 3 sample decks, a random sample deck, and imported SWU-DB JSON decks.
+- Lobby: the two-player starter decks, 3 sample decks, a random sample deck, and imported SWU-DB JSON decks.
 - 2026-12-08: what just happened plays as beats (the shared ../common/cards/playback.js: a banner per log line,
   named cards lit, base damage floating up; bots wait), and simultaneous triggers are ordered by the players
   (../common/lib/triggers.js, CR 7.6.10).
@@ -32,8 +32,8 @@
   Exploit, Coordinate, Battle Droid and Clone Trooper tokens, two defenders, Clone's copy, a double-sided leader,
   blank leaders, granted actions and When Defeated (RULES-AUDIT.md). Its capture cards use SHD's capture; Outflank,
   Take Captive and Daring Raid (SHD reprints) are written in `cards-twi.js` until SHD's cards land. 21 TWI cases in
-  `set-tests/twi-test.js`; a 460-game random TWI deck stress run found no errors. No official TWI starter deck is
-  known, so no new lobby tile.
+  `set-tests/twi-test.js`; a 460-game random TWI deck stress run found no errors. Its two-player starter decks (Ahsoka Tano,
+  General Grievous) are published and were added on 2026-12-28.
 - 2026-12-10: Legends of the Force (LOF) playable: all 264 cards (`cards-lof.js`, each written from its Forceteki
   file; Guardian of the Whills reuses SOR's entry), the Force token and "use the Force", Hidden, and the engine pieces
   the set needed (RULES-AUDIT.md). 34 LOF cases in `set-tests/lof-test.js`, including bot games with random LOF decks;
@@ -44,8 +44,8 @@
   plays from the discard pile, units enemy abilities can't touch, "when this unit attacks and defeats a unit" (the
   `defeats` key) and resources an opponent controls until a unit leaves play (DJ). TWI's Outflank, Take Captive and
   Daring Raid now alias the SHD entries. 64 SHD cases in `set-tests/shd-test.js` (119 set cases in all, 54 rules
-  cases); a 430-game random SHD deck stress run found no errors. No official SHD starter deck is known, so no new
-  lobby tile.
+  cases); a 430-game random SHD deck stress run found no errors. Its two-player starter decks (The Mandalorian, Moff
+  Gideon) are published and were added on 2026-12-28.
 - 2026-12-10: Intro Battle: Hoth (IBH) playable: all 104 cards (`cards-ibh.js`, each written from its Forceteki file). The
   set is two fixed decks, now lobby tiles: Leia Organa (IBH_001–052) and Darth Vader (IBH_053–104). Most cards are
   printed two or three times in the set; repeats reuse the first printing's entry, and no card reprints an earlier set.
