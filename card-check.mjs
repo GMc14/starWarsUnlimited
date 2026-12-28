@@ -7,11 +7,11 @@ const type = c => (['unit', 'event', 'upgrade'].includes(c.t) ? 'deck' : c.t ===
 await cardCheck({
   url: import.meta.url, config, cards: CARDS, typeOf: type,
   slots: st => {
-    const out = st.g.p.flatMap(z => [z.lead, z.base, ...z.hand]), decks = st.g.p.map(z => z.deck);
+    const { P, code } = st.g, out = P.flatMap(z => [z.lead, z.base, ...z.hand]), decks = P.map(z => z.deck);
     for (let i = 1; decks.some(d => d.length >= i); i++) for (const d of decks) if (d.length >= i) out.push(d[d.length - i]);
-    return out.map(u => [u, st.g.c[u].id]);
+    return out.map(u => [u, code[u]]);
   },
-  put: (st, u, id) => { st.g.c[u].id = id; },
-  used: (st, u) => ['ground', 'space', 'up', 'lead', 'base'].includes(st.g.c[u].z),
-  prepare: st => { if (!st.g.ask) for (const z of st.g.p) for (const u of z.res) st.g.c[u].x = false; },   // resources stay ready
+  put: (st, u, id) => { st.g.code[u] = id; },
+  used: (st, u) => !!st.g.cs[u] && ['ground', 'space', 'up', 'lead', 'base'].includes(st.g.cs[u].z),
+  prepare: st => { if (!st.g.ask) for (const z of st.g.P) for (const u of z.res) if (st.g.cs[u]) st.g.cs[u].x = 0; },   // resources stay ready
 });
