@@ -6,7 +6,7 @@
 import './rules.js';   // the card abilities register themselves, and deckProblems asks for them
 import { CARDS } from './core.js';
 import { SETS } from './cards-data.js';
-import { DECK_TILES, TS_TILES, copyLimit, deckFor, deckProblems, decodeDeck, encodeDeck, implemented, legalityProblems, parseSwuDb } from './data.js';
+import { DECK_TILES, INTRO, TS_TILES, copyLimit, deckFor, deckProblems, decodeDeck, encodeDeck, implemented, legalityProblems, parseSwuDb } from './data.js';
 import { REAL_ART } from './art-list.js';
 import { savedDecks } from '../common/cards/lcg/saved-decks.js?v=20261227';
 
@@ -122,7 +122,7 @@ export const adapter = {
   rules: (dk, view) => (view.format === 'twinSuns'
     ? 'Twin Suns: two different leaders (not Heroism with Villainy), one base, at least 80 cards, one copy of each.'
     : `${view.format === 'eternal' ? 'Eternal (cards from any set)' : 'Premier (current sets, no suspended cards)'}: one leader, one base, at least 50 cards, at most 3 copies of each. A card costs 2 more for each aspect icon your leader and base do not cover.`),
-  starts: [...DECK_TILES, ...TS_TILES].map(t => [t.value, t.title]),
+  starts: [...DECK_TILES, ...TS_TILES].filter(t => !INTRO[t.value]).map(t => [t.value, t.title]),   // a 30-card intro deck is no start for a built one
   start: v => { const d = deckFor(v), t = [...DECK_TILES, ...TS_TILES].find(x => x.value === v); return tidy({ name: t.title.replace(/^[^:]*: /, '').slice(0, 40), leader: d.leader, base: d.base, deck: { ...d.deck }, ...(d.leader2 ? { leader2: d.leader2 } : {}) }); },
   importHelp: 'Paste a list like the one below, or the JSON a deck on swudb.com gives (Export → JSON).',
   async parse(text) {

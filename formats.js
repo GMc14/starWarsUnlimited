@@ -140,7 +140,7 @@ export const deckLeft = (tri, p) => [0, 1, 2].filter(i => i !== tri.banned[p] &&
 
 /** Before game 1: clashing decks are replaced, each player bans one opposing deck, then both pick. Secrets stay local until both are in. */
 export function trilogyStart(st) {
-  const g = st.g, tri = g.tri, all = g.premier ? PREMIER_KEYS : SAMPLE_KEYS;
+  const g = st.g, tri = g.tri, all = g.premier ? PREMIER_KEYS : SAMPLE_KEYS.filter(k => !DECKS[k].min);   // Trilogy is constructed: no 30-card intro deck
   for (const p of [0, 1]) for (let i = 1; i < 3; i++) {
     const before = tri.decks[p].slice(0, i);
     const clash = trioProblems([...before, tri.decks[p][i]]);

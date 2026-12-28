@@ -42,7 +42,14 @@ export const SPOTLIGHTS = {
     spotHmwTarkin: { leader: 'HMW_004', base: 'SEC_022', deck: {'ASH_048': 2, 'ASH_050': 2, 'ASH_072': 2, 'ASH_097': 2, 'ASH_098': 2, 'ASH_103': 2, 'ASH_133': 2, 'HMW_037': 1, 'HMW_059': 2, 'HMW_060': 3, 'HMW_061': 3, 'HMW_063': 2, 'HMW_066': 1, 'HMW_081': 2, 'HMW_085': 2, 'HMW_095': 2, 'HMW_113': 3, 'HMW_205': 1, 'HMW_206': 3, 'JTL_033': 2, 'JTL_043': 1, 'LAW_103': 1, 'LAW_171': 2, 'LOF_091': 1, 'SEC_080': 2, 'SHD_030': 2} },
     spotHmwChewbacca: { leader: 'HMW_009', base: 'HMW_029', deck: {'ASH_034': 1, 'ASH_108': 1, 'ASH_166': 2, 'HMW_045': 1, 'HMW_115': 2, 'HMW_116': 2, 'HMW_121': 3, 'HMW_127': 3, 'HMW_162': 1, 'HMW_163': 2, 'HMW_164': 1, 'HMW_168': 1, 'HMW_170': 2, 'HMW_171': 3, 'HMW_176': 2, 'HMW_177': 2, 'HMW_255': 3, 'HMW_257': 3, 'JTL_095': 2, 'JTL_096': 2, 'JTL_151': 2, 'JTL_164': 1, 'JTL_168': 2, 'LAW_056': 1, 'LAW_062': 2, 'LAW_146': 2, 'SEC_103': 1} },
   };
-export const DECKS = { ...STARTERS, ...SAMPLES, ...SPOTLIGHTS };
+// The Icons 2027 Starter Box's two first-game decks: 30 cards each (min: what deckProblems asks of them). FFG prints no
+// card list; these are Into_the_Swamp's https://swudb.com/deck/hBdSrycdTReh and /wjrvLaQscfNy (read 2026-12-29), each
+// card by its IC27 printing where it has one (GUESSES).
+export const INTRO = {
+  ic27Leia: { leader: 'IC27_008', base: 'IC27_012', min: 30, deck: {'IC27_154': 1, 'IC27_161': 1, 'IC27_164': 1, 'IC27_169': 2, 'IC27_173': 3, 'IC27_175': 1, 'IC27_186': 1, 'IC27_188': 1, 'IC27_189': 3, 'IC27_190': 2, 'IC27_191': 2, 'IC27_192': 2, 'IC27_194': 1, 'ASH_207': 1, 'LAW_241': 1, 'LAW_254': 3, 'SEC_258': 2, 'SOR_237': 2} },
+  ic27Vader: { leader: 'IC27_001', base: 'IC27_009', min: 30, deck: {'IC27_015': 2, 'IC27_016': 1, 'IC27_017': 2, 'IC27_022': 1, 'IC27_025': 1, 'IC27_027': 1, 'IC27_028': 1, 'IC27_030': 2, 'IC27_178': 3, 'IC27_180': 2, 'IC27_181': 1, 'IC27_182': 1, 'IC27_185': 1, 'ASH_049': 1, 'ASH_051': 2, 'ASH_239': 2, 'ASH_242': 2, 'LAW_097': 2, 'LAW_099': 1, 'LAW_131': 1} },
+};
+export const DECKS = { ...STARTERS, ...SAMPLES, ...SPOTLIGHTS, ...INTRO };
 const NAMES = {
   luke: ['Starter: Luke Skywalker', 'The two-player starter deck: Luke Skywalker, Administrator\'s Tower, Vigilance, Cunning and Heroism. Rebels, shields and the Millennium Falcon.', '🟦'],
   shdMando: ['Starter: The Mandalorian', 'Shadows of the Galaxy\'s starter deck: The Mandalorian, Remote Village, Vigilance, Cunning and Heroism. Upgrades, shields and Grogu.', '⛑'],
@@ -55,6 +62,8 @@ const NAMES = {
   sabine: ['Sample: Sabine Wren aggro', 'A built deck: Sabine Wren and Kestro City, cheap Aggression and Heroism units that hit the base early and often.', '🟧'],
   boba: ['Sample: Boba Fett cunning', 'A built deck: Boba Fett and Jedha City, bounty hunters, tricks and exhausting the opponent\'s units.', '🟨'],
   tarkin: ['Sample: Grand Moff Tarkin command', 'A built deck: Grand Moff Tarkin and Echo Base, Imperial troopers that grow with Experience tokens and resources.', '🟩'],
+  ic27Leia: ['Icons 2027 Starter: Leia Organa', "The Icons 2027 Starter Box's first-game deck: Princess Leia and Mos Eisley, Cunning and Heroism, 30 cards.", '📦'],
+  ic27Vader: ['Icons 2027 Starter: Darth Vader', "The Icons 2027 Starter Box's first-game deck: Darth Vader and City in the Clouds, Vigilance and Villainy, 30 cards.", '📦'],
   spotJtlBoba: ['Spotlight: Boba Fett', "The Jump to Lightspeed Spotlight Deck as printed: Boba Fett and Jabba's Palace, Aggression and Villainy, 50 cards.", '🔦'],
   spotJtlHan: ['Spotlight: Han Solo', "The Jump to Lightspeed Spotlight Deck as printed: Han Solo and Echo Base, Cunning and Heroism, 50 cards.", '🔦'],
   spotLofQuiGon: ['Spotlight: Qui-Gon Jinn', "The Legends of the Force Spotlight Deck as printed: Qui-Gon Jinn and Jedi Temple, Cunning and Heroism, 50 cards.", '🔦'],
@@ -196,7 +205,7 @@ export function legalityProblems(dk, format = 'eternal') {
   return out;
 }
 /** The built-in decks that are Premier-legal: what the Premier card pool's lobby rows offer. */
-export const PREMIER_KEYS = SAMPLE_KEYS.filter(k => !legalityProblems(DECKS[k], 'premier').length);
+export const PREMIER_KEYS = SAMPLE_KEYS.filter(k => !DECKS[k].min && !legalityProblems(DECKS[k], 'premier').length);
 /**
  * What is wrong with a deck for this version (an empty list: it can be played). o.format 'twinSuns' (CR 12.2): exactly 2
  * different leaders whose leader sides are not Heroism and Villainy together, 1 base, at least 80 other cards, and one
@@ -232,7 +241,7 @@ export function deckProblems(dk, o = {}) {
   }
   if (missing.length) out.push(`Not in this version yet (later sets come as lobby options): ${missing.join(', ')}.`);
   // "Your minimum deck size is increased by 10 cards" (Data Vault) and the like: the base's REG entry minDeck
-  const min = (ts ? 80 : 50) + (((B && REG.abil[dk.base]) || {}).minDeck || 0);
+  const min = (ts ? 80 : dk.min || 50) + (((B && REG.abil[dk.base]) || {}).minDeck || 0);
   if (total < min) out.push(`The deck has ${total} cards; it needs at least ${min}.`);
   const most = nm => copyLimit(nm, o);
   for (const [nm, k] of byName) if (k > most(nm)) out.push(`${k} copies of ${nm}: at most ${most(nm)}.`);
@@ -244,6 +253,7 @@ export function deckProblems(dk, o = {}) {
  * teki: Forceteki's code for the question (github.com/SWU-Karabast/forceteki, under server/game/).
  */
 export const GUESSES = [
+  { what: 'Icons 2027 Starter Box decks', why: 'FFG describes the two 30-card decks but prints no card list, so both are one player\'s decks published on swudb.com (Into_the_Swamp, 2026-11-08). They fit the official description (30 cards, one aspect plus Heroism or Villainy, no upgrades, uniques once, a Vigilance and a Cunning base), but no second source was found. The box\'s deckbuilding packs for games 2 to 4 are not offered', lookUp: 'the card list printed in the Starter Box, or a second published copy', cards: ['IC27_001', 'IC27_008'], teki: 'core/Game.ts', checked: 'has no lobby decks: nothing to compare' },
   { what: 'Twin Suns lobby decks', why: 'the official site publishes no full 2026 Twin Suns list, so three of the box decks (Aggressive Negotiations, Improvised Tactics, Blood Brothers) come from a fan transcription OCR\'d from photos of the box lists, with two OCR slips corrected (Improvised Tactics\' "Maul 003" read as TS26_030 Maul, One Last Lesson; "c-3po" as TS26_015); Master and Apprentice is a fan site\'s list of card names (sw-unlimited-db, 80 different cards), so which printing a reprinted card is was not stated. The two older sample decks stay, built here: Luke Skywalker and Leia Organa, Darth Vader and Grand Moff Tarkin, each with the first 80 different written Spark of Rebellion cards their aspects allow (no Villainy card in the heroes\' deck, no Heroism card in the villains\')', lookUp: 'an official Twin Suns starter or sample list, if one is published', teki: 'core/Game.ts', checked: 'has no lobby decks: nothing to compare' },
   { what: 'Twin Suns deck import', why: 'a SWU-DB JSON export\'s second leader is read from "secondleader" (or "secondLeader" / "leader2"); a deck with two leaders is checked by the Twin Suns deck rules and offered on the Twin Suns rows only', lookUp: 'a SWU-DB Twin Suns deck exported as JSON', teki: 'core/Game.ts', checked: 'reads no deck files: nothing to compare' },
   { what: 'Twin Suns: For a Cause I Believe In\'s one enemy base', why: '"for each Heroism card revealed this way, deal 1 damage to an enemy base" deals it all to one enemy base its player chooses, not split between bases', lookUp: 'the card\'s ruling for multiplayer', cards: ['SOR_152'], teki: 'core/Game.ts', checked: 'is two-player only: nothing to compare. Searched: CR 9.0, the card database and Forceteki\'s Twin Suns rulings, none of which names the card' },

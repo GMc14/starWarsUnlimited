@@ -3,11 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { adapter as ad, tidy, extraCost } from './deck-adapter.js';
 import { CARDS } from './core.js';
-import { SAMPLE_KEYS, TS_SAMPLE_KEYS, deckProblems, deckFor } from './data.js';
+import { DECKS, SAMPLE_KEYS, TS_SAMPLE_KEYS, deckProblems, deckFor } from './data.js';
 import { deckHtml, find, fromText, isReady, startView, tileHtml, toText } from '../common/cards/lcg/deck-builder.js';
 
 test('every ready-made deck opens, is ready, and survives text and the saved form', async () => {
-  for (const k of [...SAMPLE_KEYS, ...TS_SAMPLE_KEYS]) {
+  for (const k of [...SAMPLE_KEYS.filter(k => !DECKS[k].min), ...TS_SAMPLE_KEYS]) {   // not the 30-card intro decks
     const dk = ad.start(k), before = deckProblems(deckFor(k), dk.leader2 ? { format: 'twinSuns' } : {});
     assert.deepEqual(ad.problems(dk, startView(ad, dk)), before, k);
     assert.deepEqual(ad.decode(ad.encode(dk)), dk, k);

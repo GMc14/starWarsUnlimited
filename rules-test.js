@@ -10,7 +10,7 @@ import { knownAt } from '../common/lib/known.js';
 import { CARDS, REG, emit, addFx } from './core.js';
 import { enter, card, P, units, power, remaining, maxHp, kwOf, baseLeft, newCard, nameOf } from './test-st.js';
 import * as data from './data.js';
-import { encodeDeck, decodeDeck, deckProblems, parseSwuDb, STARTERS, SAMPLES, SPOTLIGHTS, SAMPLE_KEYS, DECK_TILES, implemented } from './data.js';
+import { encodeDeck, decodeDeck, deckProblems, parseSwuDb, STARTERS, SAMPLES, SPOTLIGHTS, SAMPLE_KEYS, DECK_TILES, implemented, INTRO } from './data.js';
 
 import { PRINTINGS } from './printings.js';
 import { test, stats, done, seats, id, FILLER, table, go, uid, play, attack, ans, ask, dmg } from './test-kit.js';
@@ -551,7 +551,7 @@ test('a base at 0 HP ends the game: the other player wins', () => {
 // Decks
 // ---------------------------------------------------------------------------------------------
 test('the starter and sample decks are legal and complete', () => {
-  for (const [k, d] of Object.entries({ ...STARTERS, ...SAMPLES, ...SPOTLIGHTS })) assert.deepEqual(deckProblems(d), [], k);
+  for (const [k, d] of Object.entries({ ...STARTERS, ...SAMPLES, ...SPOTLIGHTS, ...INTRO })) assert.deepEqual(deckProblems(d), [], k);
   // the twelve Spotlight Decks as printed (Homeworlds back to Jump to Lightspeed): 50 cards each, a lobby tile each
   assert.equal(Object.keys(SPOTLIGHTS).length, 12);
   for (const [k, d] of Object.entries(SPOTLIGHTS)) {
@@ -559,7 +559,15 @@ test('the starter and sample decks are legal and complete', () => {
     assert.ok(DECK_TILES.some(t => t.value === k && /^Spotlight: /.test(t.title)), k);
   }
   assert.equal(SPOTLIGHTS.spotSecChancellor.deck.SEC_084, 2, 'Mas Amedda, printed 85, is SWU-DB SEC_084');
-  // three 2026 Twin Suns box decks (a fan transcription): 80 different cards each, legal for Twin Suns, a Twin Suns tile each
+  // the two Icons 2027 Starter Box decks: 30 cards, a tile each, not offered as Premier; a built deck still needs 50
+  assert.equal(Object.keys(INTRO).length, 2);
+  for (const [k, d] of Object.entries(INTRO)) {
+    assert.equal(Object.values(d.deck).reduce((a, b) => a + b, 0), 30, k);
+    assert.ok(DECK_TILES.some(t => t.value === k && /^Icons 2027 Starter: /.test(t.title)), k);
+    assert.ok(!data.PREMIER_KEYS.includes(k), k);
+    assert.ok(deckProblems(decodeDeck(encodeDeck(d))).some(p => /at least 50/.test(p)), k);
+  }
+  // the four 2026 Twin Suns box decks (fan copies of the box lists): 80 different cards each, legal for Twin Suns, a Twin Suns tile each
   for (const k of ['tsMaster', 'tsAggressive', 'tsImprovised', 'tsBrothers']) {
     const d = data.deckFor(k);
     assert.equal(Object.keys(d.deck).length, 80, k);

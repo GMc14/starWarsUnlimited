@@ -189,7 +189,5 @@ luke 8/16, vader 5/16, sabine 13/16, boba 10/16, tarkin 4/16 (from `npm test`; n
 
 ## Not done
 
-- Preconstructed decks with no published list: the Icons 2027 Leia and Vader starters
-  ([GMC-5288](https://linear.app/gmc14/issue/GMC-5288)).
 - The open points in GUESSES.md.
 - Browser and phone layout checked 2026-12-12 in the browser pane (2 and 4 players, desktop and 375 px phone): the phone board spilled off the screen and is fixed. On a phone, a four-player table's cards are small (the board fits its height); tap a card to read it.

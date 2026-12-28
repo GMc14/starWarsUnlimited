@@ -32,17 +32,21 @@ rulings) and the Comprehensive Rules, change the code if needed, and take the en
    Look up: nothing: bot behaviour, not a rule.
    Forceteki: has no bots to compare with ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
 
-## Cards (3)
+## Cards (4)
 
-1. **Twin Suns: For a Cause I Believe In's one enemy base**: "for each Heroism card revealed this way, deal 1 damage to an enemy base" deals it all to one enemy base its player chooses, not split between bases.
+1. **Icons 2027 Starter Box decks**: FFG describes the two 30-card decks but prints no card list, so both are one player's decks published on swudb.com (Into_the_Swamp, 2026-11-08). They fit the official description (30 cards, one aspect plus Heroism or Villainy, no upgrades, uniques once, a Vigilance and a Cunning base), but no second source was found. The box's deckbuilding packs for games 2 to 4 are not offered.
+   Look up: the card list printed in the Starter Box, or a second published copy.
+   Cards: [Darth Vader](https://swudb.com/card/IC27/001), [Princess Leia](https://swudb.com/card/IC27/008).
+   Forceteki: has no lobby decks: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
+2. **Twin Suns: For a Cause I Believe In's one enemy base**: "for each Heroism card revealed this way, deal 1 damage to an enemy base" deals it all to one enemy base its player chooses, not split between bases.
    Look up: the card's ruling for multiplayer.
    Cards: [For a Cause I Believe In](https://swudb.com/card/SOR/152).
    Forceteki: is two-player only: nothing to compare. Searched: CR 9.0, the card database and Forceteki's Twin Suns rulings, none of which names the card ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
-2. **Two defenders: "the defender"**: when a unit attacks 2 units (Darth Maul) and has an ability that names "the defender" or "the defending unit" (gained through Support, Improvised Identity, an upgrade or an event), the ability applies to each of them, and a cost in it is paid once (Defoliator Tank); "the defending unit was defeated" is met by either. Corner the Prey still counts the damage on the first only. CR 9.0 and the card database say nothing about a second defender.
+3. **Two defenders: "the defender"**: when a unit attacks 2 units (Darth Maul) and has an ability that names "the defender" or "the defending unit" (gained through Support, Improvised Identity, an upgrade or an event), the ability applies to each of them, and a cost in it is paid once (Defoliator Tank); "the defending unit was defeated" is met by either. Corner the Prey still counts the damage on the first only. CR 9.0 and the card database say nothing about a second defender.
    Look up: a ruling on abilities that name "the defending unit" while Darth Maul attacks two.
    Cards: [Darth Maul](https://swudb.com/card/TWI/135), [Defoliator Tank](https://swudb.com/card/HMW/248), [R5-D4](https://swudb.com/card/ASH/156).
    Forceteki: applies the ability to every defender (getAllTargets) ([cards/09_HMW/units/DefoliatorTank.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/cards/09_HMW/units/DefoliatorTank.ts)).
-3. **Twin Suns: a unit attacking 2 units of different opponents**: Darth Maul's two units may belong to different opponents, who are then both defending players, following Karabast's judge ruling (Forceteki Twin Suns R60, not from Fantasy Flight Games); CR 9.0 speaks of one defending player. Excess Overwhelm damage goes to each owner's base, and Thrawn's Restore check looks at the first defender only.
+4. **Twin Suns: a unit attacking 2 units of different opponents**: Darth Maul's two units may belong to different opponents, who are then both defending players, following Karabast's judge ruling (Forceteki Twin Suns R60, not from Fantasy Flight Games); CR 9.0 speaks of one defending player. Excess Overwhelm damage goes to each owner's base, and Thrawn's Restore check looks at the first defender only.
    Look up: a Fantasy Flight Games ruling on multiplayer attacks on two units.
    Cards: [Darth Maul](https://swudb.com/card/TWI/135).
    Forceteki: follows its judge ruling ([core/attack/Attack.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/attack/Attack.ts)).

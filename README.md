@@ -18,10 +18,10 @@ adds a resource and readies everything. Destroy the opponent's base to win. Boar
 - **Card pool**: Eternal (every set, the default) or Premier (set rotation and the suspended list, `LEGALITY` in
   `data.js`), checked on imported and saved decks.
 - **Decks**: the two-player starters (Spark of Rebellion, Shadows of the Galaxy, Twilight of the Republic), Intro
-  Battle: Hoth's two, the Spotlight decks of the later sets, sample decks (Twin Suns too), and any deck imported as
-  SWU-DB JSON (kept on the signed-in account).
+  Battle: Hoth's two, the Icons 2027 Starter Box's two
+  30-card decks, the Spotlight decks of the later sets, sample decks (Twin Suns too), and any deck imported as SWU-DB JSON (kept on the signed-in account).
 - **Play**: against bots (easy or medium), pass and play, or online rooms.
-- Missing: two preconstructed decks with no published list (PROGRESS.md) and the points in GUESSES.md.
+- Missing: the points in GUESSES.md.
 
 ## Files
 
