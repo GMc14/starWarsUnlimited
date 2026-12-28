@@ -4,7 +4,7 @@
  * Warship, Outer Rim Garrison, Filthy Dianoga, Corpo Thugs, Champions of Endor, Dune Sea Nomads, Maul, Fennec Shand,
  * Desperate Nantex, Feisty Blurrg.
  */
-import {
+import { defeatAll,
   G, card, data, nameOf, ctrlOf, P, say, isLeader, isUnit, units, hasTrait, hasAspect, costOfCard, power, isDamaged, kwOf, yn,
   choose, topCards, addResource, damage, damageBase, healBase, heal, giveShield, giveWeak, beasts, exhaust, ready, defeat, arenaOf,
   ph, seatName, opponents, players, discardFromHand, draw, resources, hasInitiative, reveal, sweep, traitsOf, pickUnit, moveTo,
@@ -39,7 +39,7 @@ A.HMW_094 = { played: (st, c) => {
     if (t === null) break;
     got.push(t); sum += power(st, t);
   }
-  for (const u of got) defeat(st, u);
+  defeatAll(st, got);
   if (sum && isUnit(st, c.me)) damage(st, c.me, sum);
 } };
 // Carbonite Chamber (Fortify)

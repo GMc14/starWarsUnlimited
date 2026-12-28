@@ -646,7 +646,7 @@ E('SHD_181', (st, c) => { const q = pickPlayer(st, c.p, 'Choose a player: they d
 A.SHD_182 = { costSelf: (st, u, p) => (ph(st).defeated.some(x => x.ctrl !== p && x.by === p) ? -2 : 0), event: (st, c) => { const t = pick(st, c, 'Ready a unit', all(st), { hint: 'ally' }); if (t !== null) ready(st, t); } };
 E('SHD_194', (st, c) => {
   const u = searchPlay(st, c.p, 7, x => hasTrait(st, x, 'Vehicle') && data(st, x).t !== 'upgrade', { reduce: 5, ready: true }, 'Play a VEHICLE (it costs 5 less and enters play ready)');
-  if (u !== null && isUnit(st, u)) addFx(st, { k: 'bounceAtEnd', u });
+  if (u !== null && isUnit(st, u)) addFx(st, { k: 'bounceAtEnd', u, p: c.p });
 });
 E('SHD_205', (st, c) => {
   const q = pickOpp(st, c, 'Let the Wookiee Win: which opponent chooses?');
@@ -718,7 +718,7 @@ A.SHD_126 = {
   ignoreAsp: (st, u, p, o) => (o.to !== undefined && hasTrait(st, o.to, 'Mandalorian') ? true : null),
   grant: { attack: (st, c) => { for (const u of mine(st, c).filter(x => x !== c.me && hasTrait(st, x, 'Mandalorian'))) giveExp(st, u); } },
 };
-A.SHD_143 = { grant: { defeats: (st, c) => damageBase(st, defender(st, c), 2, { by: c.p }) } };
+A.SHD_143 = { grant: { defeats: (st, c) => { const a = st.g.atk; damageBase(st, a && a.q2 !== undefined && c.ev.t === a.t2 ? a.q2 : defender(st, c), 2, { by: c.p }); } } };
 A.SHD_155 = { giveAction: (st, s, u) => (host(st, s) === u && !abilLost(st, u) ? [{
   label: 'Attack with this unit (+4/+0 and Overwhelm); defeat Heroic Resolve', cost: { res: 2, defeatUp: 1 }, up: s,
   can: (st, c) => canAttackU(st, c.me),

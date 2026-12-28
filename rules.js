@@ -540,7 +540,7 @@ export function attackWith(st, p, o = {}) {
   if (typeof o.grant === 'string') addFx(st, { k: 'grant', u, key: 'attack', name: o.grant, until: 'attack' });
   // effects that last for this attack, set once attacker and defender are known (One Way Out: the defender loses all abilities)
   if (o.before) o.before(u, t);
-  doAttack(st, u, t, { ...o, p: (o.p || 0) + (o.bonusFn ? o.bonusFn(u) : 0) + (o.bonusT ? o.bonusT(u, t) : 0), dp: (o.dp || 0) + (o.dpT ? o.dpT(u, t) : 0) || undefined, ...(o.kwFn ? { kw: { ...(o.kw || {}), ...o.kwFn(u, t) } } : {}) });
+  doAttack(st, u, t, { ...o, p: (o.p || 0) + (o.bonusFn ? o.bonusFn(u) : 0) + (o.bonusT ? o.bonusT(u, t) : 0), second: o.bonusT && ((x, t2) => (o.anyDefender ? Math.max(0, o.bonusT(x, t2) - o.bonusT(x, t)) : o.bonusT(x, t2))), dp: (o.dp || 0) + (o.dpT ? o.dpT(u, t) : 0) || undefined, ...(o.kwFn ? { kw: { ...(o.kw || {}), ...o.kwFn(u, t) } } : {}) });
   return true;
 }
 /**
@@ -557,12 +557,16 @@ export function doAttack(st, u, t, o = {}) {
   // "This unit can attack 2 units instead of 1" (Darth Maul, Revenge at Last): a second defender among the legal ones
   let t2;
   if (t !== 'base' && abilOf(st, u).twoDefenders && !abilLost(st, u)) {
-    const more = attackTargets(st, u, o).filter(x => !isBaseT(x) && x !== t && ctrlOf(st, x) === q);
+    const more = attackTargets(st, u, o).filter(x => !isBaseT(x) && x !== t);
     t2 = pickUnit(st, p, `${nameOf(st, u)} may also attack a second unit`, more, { may: true, hint: 'foe' });
     if (t2 === null) t2 = undefined;
     if (t2 !== undefined && o.before) o.before(u, t2);   // what an event does to "the defender" (One Way Out), to the second too
+    // "for each unit the defending player controls" (Fearless Attack, Masterstroke): a second defending player's count too
+    if (t2 !== undefined && ctrlOf(st, t2) !== q && o.second) o = { ...o, p: (o.p || 0) + o.second(u, t2) };
   }
-  g.atk = { u, t, ...(t2 !== undefined ? { t2 } : {}), ...(g.P.length > 2 ? { q } : {}), o: Object.fromEntries(Object.entries(o).filter(([k, v]) => ['p', 'kw', 'first', 'defeatSelf', 'sab', 'noBase', 'dp', 'ambush', 'noDmg', 'grant', 'hpDmg', 'defeatAfter', 'sup'].includes(k) && v !== undefined)) };
+  // with two defenders of different players both are defending players (Twin Suns): q2 is the second one
+  const q2 = t2 !== undefined && ctrlOf(st, t2) !== q ? ctrlOf(st, t2) : undefined;
+  g.atk = { u, t, ...(t2 !== undefined ? { t2 } : {}), ...(g.P.length > 2 ? { q } : {}), ...(q2 !== undefined ? { q2 } : {}), o: Object.fromEntries(Object.entries(o).filter(([k, v]) => ['p', 'kw', 'first', 'defeatSelf', 'sab', 'noBase', 'dp', 'ambush', 'noDmg', 'grant', 'hpDmg', 'defeatAfter', 'sup'].includes(k) && v !== undefined)) };
   g.lastAttacker = u;
   // "While attacking or defending, this unit deals combat damage after the other attacking or defending unit" (Greedo,
   // Big-Timer, Icons 2027: dmgLast): the other side deals its combat damage first (o.defFirst / o.first)
@@ -588,11 +592,15 @@ export function doAttack(st, u, t, o = {}) {
   const tUnit = t !== 'base' && isUnit(st, t);
   g.atk.alive = aliveA ? [t, t2].filter(x => x !== undefined && x !== 'base' && isUnit(st, x)) : [];
   let dealtToUnit = 0, dealtToBase = 0, excess0 = 0, dealtToAtk = 0;
+  const hit = [];   // whose bases its combat damage reached
+  const toBaseOf = (s, n) => { if (n <= 0) return; damageBase(st, s, n, { by: p, src: u, combat: true }); dealtToBase += n; hit.push(s); };
+  // Overwhelm: what each defender did not need goes to the base of the player who controls it
+  const spill = (a, b) => { if (!hasKw(st, u, 'overwhelm')) return; if (q2 === undefined) toBaseOf(q, a + b); else { toBaseOf(q, a); toBaseOf(q2, b); } };
   if (aliveA) {
     let aP = noCombatDamage(st, u) ? 0 : g.atk.o.hpDmg ? Math.max(0, remaining(st, u)) : power(st, u);
     // Asajj Ventress, Death From Above (Icons 2027): she may take the attacker's place before it damages the base
     if (t === 'base' && aP > 0) { const h = deathFromAbove(st, u, p); if (h !== null) { u = h; aP = noCombatDamage(st, u) ? 0 : power(st, u); } }
-    if (t === 'base') { if (aP > 0) { damageBase(st, q, aP, { by: p, src: u, combat: true }); dealtToBase = aP; } } else if (tUnit) {
+    if (t === 'base') toBaseOf(q, aP); else if (tUnit) {
       const exc = () => Math.max(0, aP - remaining(st, t));
       excess0 = exc();
       const shielded = card(st, t).sh > 0;
@@ -604,17 +612,16 @@ export function doAttack(st, u, t, o = {}) {
         sweep(st);
         if (isUnit(st, u)) {
           const aP2 = noCombatDamage(st, u) ? 0 : g.atk.o.hpDmg ? Math.max(0, remaining(st, u)) : power(st, u);
-          const over = (!shielded && isUnit(st, t) ? Math.max(0, aP2 - remaining(st, t)) : 0) + (two && !shielded2 && isUnit(st, t2) ? Math.max(0, aP2 - remaining(st, t2)) : 0);
+          const over = !shielded && isUnit(st, t) ? Math.max(0, aP2 - remaining(st, t)) : 0, over2 = two && !shielded2 && isUnit(st, t2) ? Math.max(0, aP2 - remaining(st, t2)) : 0;
           if (isUnit(st, t)) dealtToUnit = damage(st, t, aP2, { defer: true, combat: true, src: u });
           if (two && isUnit(st, t2)) dealtToUnit += damage(st, t2, aP2, { defer: true, combat: true, src: u });
-          if (hasKw(st, u, 'overwhelm') && over > 0) { damageBase(st, q, over, { by: p, src: u, combat: true }); dealtToBase = over; }
+          spill(over, over2);
         }
       } else if (g.atk.o.first) {
         const before = exc();
         dealtToUnit = damage(st, t, aP, { defer: true, combat: true, src: u });
         if (two) dealtToUnit += damage(st, t2, aP, { defer: true, combat: true, src: u });
-        const over = (!shielded ? before : 0) + (two && !shielded2 ? exc2 : 0);
-        if (hasKw(st, u, 'overwhelm') && over > 0) { damageBase(st, q, over, { by: p, src: u, combat: true }); dealtToBase = over; }
+        spill(shielded ? 0 : before, two && !shielded2 ? exc2 : 0);
         sweep(st);
         const back = (isUnit(st, t) ? power(st, t) : 0) + (two && isUnit(st, t2) ? power(st, t2) : 0);
         if ((isUnit(st, t) || (two && isUnit(st, t2))) && isUnit(st, u)) dealtToAtk = damage(st, u, back, { defer: true, combat: true, src: isUnit(st, t) ? t : t2 });
@@ -625,10 +632,9 @@ export function doAttack(st, u, t, o = {}) {
         if (two) dealtToUnit += damage(st, t2, aP, { defer: true, combat: true, src: u });
         dealtToAtk = damage(st, u, dP, { defer: true, combat: true, src: t });
         if (two) dealtToAtk += damage(st, u, dP2, { defer: true, combat: true, src: t2 });
-        const over = (!shielded ? excess : 0) + (two && !shielded2 ? exc2 : 0);
-        if (hasKw(st, u, 'overwhelm') && over > 0) { damageBase(st, q, over, { by: p, src: u, combat: true }); dealtToBase = over; }
+        spill(shielded ? 0 : excess, two && !shielded2 ? exc2 : 0);
       }
-    } else if (hasKw(st, u, 'overwhelm') && aP > 0) { damageBase(st, q, aP, { by: p, src: u, combat: true }); dealtToBase = aP; }
+    } else if (hasKw(st, u, 'overwhelm')) toBaseOf(q, aP);
   }
   g.atk.combat = true;   // defeats from here on are the combat damage's (core.js defeatedBy)
   if (dealtToUnit || dealtToBase) {
@@ -649,7 +655,7 @@ export function doAttack(st, u, t, o = {}) {
   // "When Attack Ends" / "when a friendly unit's attack ends" (A Lawless Time): who attacked, whether the defender was
   // defeated, whether the attacker survived and dealt combat damage to a base
   // q: the defending player (Whistling Birds, Rash Action, ASH: "that opponent")
-  const endD = { u, t, p, q, tr: tr0, defeated: defeatedT, survived: isUnit(st, u), toBase: dealtToBase, tUnit: t !== 'base' };
+  const endD = { u, t, p, q: hit[0] ?? q, hit, tr: tr0, defeated: defeatedT, survived: isUnit(st, u), toBase: dealtToBase, tUnit: t !== 'base' };
   // Advantage tokens on the attacker and the defenders now: defeated when this attack ends (after the When Attack Ends window)
   const advs = [u, t, t2].filter(x => x !== undefined && x !== 'base' && isUnit(st, x) && card(st, x).adv > 0).map(x => [x, card(st, x).adv]);
   // Support: the Support unit's When Attack Ends, used by the attacker (c.me = the attacker)
@@ -1044,20 +1050,49 @@ function startRound(st) {
     for (const f of fs) { const r = P(st, q).res; if (r.length) { const u = pickUnit(st, q, 'Defeat a resource', r, { hint: 'res' }); moveTo(st, u, 'disc'); say(st, `${seatName(st, q)} defeats a resource`); } }
   }
   // delayed: "at the start of the next action phase" (The Eye of Aldhani): { k: 'atAction', p, name } → REG.delayed[name](st, f)
-  const now = dropFx(st, f => f.k === 'atAction');
-  runDelayed(st, now);
-  emit(st, 'phaseStart', { round: g.round });
+  emit(st, 'phaseStart', { round: g.round }, delayedItems(st, dropFx(st, f => f.k === 'atAction')));
+  sweep(st);
 }
-function runDelayed(st, fx) {
-  for (const f of fx) if (REG.delayed[f.name]) runStep(lcg(st), null, () => asActor(st, f.p, () => REG.delayed[f.name](st, f)));
+const DELAYED_LABEL = {
+  ash200: 'its owner takes control of', lawMaz: 'Maz Kanata puts on the bottom of its owner\'s deck', lawSalvaged: 'defeat the upgrade',
+  eyeOfAldhani: 'The Eye of Aldhani', arrest: 'release the captive', zorii: 'Zorii Bliss: discard a card', jetpack: 'the Jetpack\'s Shield is defeated on',
+  defeatIt: 'defeat', sundariPalace: 'Sundari Palace',
+};
+/**
+ * Delayed effects that fall due together, as trigger-window items: their players order them among themselves and with
+ * the triggered abilities of the same moment (CR 7.7.4.E). Each is the player's whose card created it (f.p).
+ */
+function delayedItems(st, list) {
+  return list.map((f, i) => {
+    const [label, run] = f.k === 'loseAtRegroup' ? ['Final Showdown: you lose the game', () => loseGame(st, f)]
+      : f.k === 'winAtRegroup' ? [`Confidence in Victory: the ${f.arena} arena`, () => winByArena(st, f)]
+      : f.k === 'defeatAtRegroup' ? [`defeat ${nameOf(st, f.u)}`, () => { if (isUnit(st, f.u)) defeat(st, f.u); }]
+      : f.k === 'bounceAtRegroup' || f.k === 'bounceAtEnd' ? [`return ${nameOf(st, f.u)} to its owner's hand`, () => { if (isUnit(st, f.u)) bounce(st, f.u); }]
+      : [DELAYED_LABEL[f.name] + (f.u === undefined || ['lawSalvaged', 'arrest'].includes(f.name) ? '' : ` ${nameOf(st, f.u)}`), () => { if (REG.delayed[f.name]) REG.delayed[f.name](st, f); }];
+    return { seat: f.p, src: f.u, key: `due:${f.k}:${f.name || ''}:${f.u ?? ''}:${i}`, label, run: () => asActor(st, f.p, run) };
+  });
+}
+function loseGame(st, f) {
+  const g = G(st);
+  say(st, `${seatName(st, f.p)} loses the game (Final Showdown)`);
+  if (g.P.length === 2) { g.lost = f.p; throw new End(); }
+  eliminate(st, f.p);
+  if (players(st).length <= 1) throw new End();
+}
+// Confidence in Victory: "if you are the only player who controls units in that arena, you win the game"
+function winByArena(st, f) {
+  const g = G(st), z = f.arena;
+  if (isOut(st, f.p) || !P(st, f.p)[z].length || opponents(st, f.p).some(q => P(st, q)[z].length)) return;
+  if (g.P.length > 2) g.won = f.p; else g.lost = other(st, f.p);
+  g.wonBy = 'Confidence in Victory';
+  say(st, `${seatName(st, f.p)} is the only player with units in the ${z} arena and wins the game (Confidence in Victory)`);
+  throw new End();
 }
 function endAction(st) {
   const g = G(st);
   // end of the action phase: "this phase" effects expire, delayed ones fire
-  defeatAll(st, fxAll(st, 'defeatAtRegroup').map(f => f.u).filter(x => isUnit(st, x)));
-  for (const f of fxAll(st, 'bounceAtEnd')) if (isUnit(st, f.u)) bounce(st, f.u);   // Triple Dark Raid
   for (const f of fxAll(st, 'controlBack')) if (isUnit(st, f.u)) shift(st, f.u, zoneOf(st, f.u), f.p);
-  dropFx(st, f => ['defeatAtRegroup', 'controlBack', 'bounceAtEnd'].includes(f.k));
+  dropFx(st, f => f.k === 'controlBack');
   expireFx(st, 'phase');
   // a player was eliminated: the game ends with the phase (CR 12.7.1), after "this phase" effects expire (12.7.2)
   if (g.endAfterPhase) throw new End();
@@ -1073,23 +1108,10 @@ function startRegroup(st) {
   // REG.delayed[name](st, f)) and triggered abilities (when ev 'regroupStart')
   // Twin Suns: the blast and plan counters go back to the middle (CR 12.5.5)
   if (g.ts) { g.blast = -1; g.plan = -1; }
-  const [lose] = fxAll(st, 'loseAtRegroup');
-  if (lose && g.P.length > 2) { dropFx(st, lose); say(st, `${seatName(st, lose.p)} loses the game (Final Showdown)`); eliminate(st, lose.p); if (players(st).length <= 1) throw new End(); }
-  else if (lose) { g.lost = lose.p; say(st, `${seatName(st, lose.p)} loses the game (Final Showdown)`); throw new End(); }
-  // Confidence in Victory: "At the start of the regroup phase, if you are the only player who controls units in that arena, you win the game"
-  for (const f of fxAll(st, 'winAtRegroup')) {
-    const z = f.arena;
-    if (g.P.length > 2 && !isOut(st, f.p) && P(st, f.p)[z].length && !opponents(st, f.p).some(q => P(st, q)[z].length)) { g.won = f.p; g.wonBy = 'Confidence in Victory'; say(st, `${seatName(st, f.p)} is the only player with units in the ${z} arena and wins the game (Confidence in Victory)`); throw new End(); }
-    if (g.P.length === 2 && P(st, f.p)[z].length && !P(st, other(st, f.p))[z].length) { g.lost = other(st, f.p); g.wonBy = 'Confidence in Victory'; say(st, `${seatName(st, f.p)} is the only player with units in the ${z} arena and wins the game (Confidence in Victory)`); throw new End(); }
-  }
-  dropFx(st, f => f.k === 'winAtRegroup');
-  const later = dropFx(st, f => f.k === 'atRegroup');
-  runDelayed(st, later);
-  // "at the start of the next regroup phase, return that unit to its owner's hand" (Commandeer)
-  const back = dropFx(st, f => f.k === 'bounceAtRegroup');
-  for (const f of back) if (isUnit(st, f.u)) as(st, undefined, f.p, () => bounce(st, f.u));
+  const due = ['loseAtRegroup', 'winAtRegroup', 'atRegroup', 'defeatAtRegroup', 'bounceAtEnd', 'bounceAtRegroup'];
+  const items = delayedItems(st, due.flatMap(k => dropFx(st, f => f.k === k)));
   sweep(st);
-  emit(st, 'regroupStart', { round: g.round });   // "when the regroup phase starts (before drawing cards)": Vergence Temple, Dume
+  emit(st, 'regroupStart', { round: g.round }, items);   // "when the regroup phase starts (before drawing cards)": Vergence Temple, Dume
   sweep(st);
   // "Draw 1 more card during the regroup phase" (Admiral Holdo, Icons 2027): regroupDraw on a friendly unit
   for (const q of order(st)) draw(st, q, 2 + units(st, q).filter(u => !abilLost(st, u)).reduce((n, u) => n + (abilOf(st, u).regroupDraw || 0), 0));

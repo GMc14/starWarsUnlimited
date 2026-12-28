@@ -80,6 +80,8 @@ function enemyRes(st, c, n, what, pool = q => st.g.P[q].res) {
 }
 /** "The defending player" during an attack: the defender's controller or the attacked base's owner. */
 const defender = (st, c) => { const a = G(st).atk; return a && a.q !== undefined ? a.q : a && a.t !== 'base' && G(st).code[a.t] && ctrlOf(st, a.t) !== c.p ? ctrlOf(st, a.t) : other(st, c.p); };
+/** Each defending player: two when a unit attacks units of two opponents (Darth Maul in Twin Suns). */
+export const defenders = (st, c) => { const a = G(st).atk; return a && a.q2 !== undefined ? [a.q, a.q2] : [defender(st, c)]; };
 const stFx = (st, u, p, h, until = 'phase') => { if (isUnit(st, u)) { addFx(st, { k: 'mod', u, v: { p, h }, until }); say(st, `${nameOf(st, u)} gets ${p >= 0 ? '+' : ''}${p}/${h >= 0 ? '+' : ''}${h}`); sweep(st); } };
 const kwFx = (st, u, kw, until = 'phase') => { if (isUnit(st, u)) addFx(st, { k: 'mod', u, v: { kw }, until }); };
 const pick = (st, c, prompt, cands, o = {}) => pickUnit(st, c.p, prompt, cands, o);
@@ -601,7 +603,7 @@ A.SOR_122 = {
   onDetach: (st, c) => { const h = c.ev.host; if (isUnit(st, h) && ctrlOf(st, h) !== ownerOf(st, h)) takeControl(st, h, ownerOf(st, h)); },
 };
 A.SOR_136 = { played: (st, c) => { if (nameOf(st, c.ev.host) !== 'Darth Vader') return; const t = pick(st, c, 'You may deal 4 damage to a ground unit', all(st).filter(x => ground(st, x)), { may: true, hint: 'foe' }); if (t !== null) damage(st, t, 4); } };
-A.SOR_137 = { grant: { attack: (st, c) => { if (!hasTrait(st, c.me, 'Force')) return; const q = defender(st, c); for (const u of units(st, q).filter(x => ground(st, x))) damage(st, u, 1, { defer: true }); sweep(st); } } };
+A.SOR_137 = { grant: { attack: (st, c) => { if (!hasTrait(st, c.me, 'Force')) return; for (const u of defenders(st, c).flatMap(q => units(st, q)).filter(x => ground(st, x))) damage(st, u, 1, { defer: true }); sweep(st); } } };
 A.SOR_166 = { stat: (st, s, u) => (host(st, s) === u ? { kw: { saboteur: true } } : null) };
 A.SOR_214 = { grant: { attack: (st, c) => { const r = P(st, c.p).res.find(u => card(st, u).x); if (r !== undefined) { ready(st, r); say(st, `${seatName(st, c.p)} readies a resource`); } } } };
 A.SOR_215 = { played: (st, c) => { const h = c.ev.host; if (ctrlOf(st, h) === c.p && canAttackU(st, h) && yn(st, c.p, `Attack with ${nameOf(st, h)}?`)) attackWith(st, c.p, { filter: u => u === h }); } };
@@ -655,7 +657,7 @@ A.SOR_011 = {
   unit: { attack: (st, c) => { const t = pick(st, c, 'You may deal 1 damage to another friendly unit with 3 or less power and ready it', mine(st, c).filter(u => u !== c.me && power(st, u) <= 3), { may: true, hint: 'sac' }); if (t === null) return; damage(st, t, 1); if (isUnit(st, t)) ready(st, t); } },
 };
 A.SOR_012 = {
-  lead: { action: [{ label: 'Attack with a unit (+1/+0 if you control more units)', cost: { exh: 1 }, run: (st, c) => attackWith(st, c.p, opps(st, c).length === 1 ? { p: units(st, c.p).length > units(st, opp(st, c)).length ? 1 : 0 } : { bonusT: (u, t) => (units(st, c.p).length > units(st, t === 'base' ? opp(st, c) : /^b\d$/.test(t) ? Number(t.slice(1)) : ctrlOf(st, t)).length ? 1 : 0) }) }] },
+  lead: { action: [{ label: 'Attack with a unit (+1/+0 if you control more units)', cost: { exh: 1 }, run: (st, c) => attackWith(st, c.p, opps(st, c).length === 1 ? { p: units(st, c.p).length > units(st, opp(st, c)).length ? 1 : 0 } : { anyDefender: true, bonusT: (u, t) => (units(st, c.p).length > units(st, t === 'base' ? opp(st, c) : /^b\d$/.test(t) ? Number(t.slice(1)) : ctrlOf(st, t)).length ? 1 : 0) }) }] },
   unit: { stat: (st, s, u) => (u !== s && ctrlOf(st, u) === ctrlOf(st, s) ? { kw: { raid: 1 } } : null) },
 };
 A.SOR_013 = {

@@ -7,7 +7,7 @@ rulings) and the Comprehensive Rules, change the code if needed, and take the en
 
 ## Rules and scope (8)
 
-1. **Twin Suns lobby decks**: the official site publishes no full 2026 Twin Suns list, so three of the four box decks (Aggressive Negotiations, Improvised Tactics, Blood Brothers) come from a fan transcription OCR'd from photos of the box lists, with two OCR slips corrected (Improvised Tactics' "Maul 003" read as TS26_030 Maul, One Last Lesson; "c-3po" as TS26_015); Master and Apprentice is left out (79 cards read, one of them "Raxus Assembly", which is no card). The two older sample decks stay, built here: Luke Skywalker and Leia Organa, Darth Vader and Grand Moff Tarkin, each with the first 80 different written Spark of Rebellion cards their aspects allow (no Villainy card in the heroes' deck, no Heroism card in the villains').
+1. **Twin Suns lobby decks**: the official site publishes no full 2026 Twin Suns list, so three of the box decks (Aggressive Negotiations, Improvised Tactics, Blood Brothers) come from a fan transcription OCR'd from photos of the box lists, with two OCR slips corrected (Improvised Tactics' "Maul 003" read as TS26_030 Maul, One Last Lesson; "c-3po" as TS26_015); Master and Apprentice is a fan site's list of card names (sw-unlimited-db, 80 different cards), so which printing a reprinted card is was not stated. The two older sample decks stay, built here: Luke Skywalker and Leia Organa, Darth Vader and Grand Moff Tarkin, each with the first 80 different written Spark of Rebellion cards their aspects allow (no Villainy card in the heroes' deck, no Heroism card in the villains').
    Look up: an official Twin Suns starter or sample list, if one is published.
    Forceteki: has no lobby decks: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
 2. **Twin Suns deck import**: a SWU-DB JSON export's second leader is read from "secondleader" (or "secondLeader" / "leader2"); a deck with two leaders is checked by the Twin Suns deck rules and offered on the Twin Suns rows only.
@@ -42,7 +42,7 @@ rulings) and the Comprehensive Rules, change the code if needed, and take the en
    Look up: a ruling on abilities that name "the defending unit" while Darth Maul attacks two.
    Cards: [Darth Maul](https://swudb.com/card/TWI/135), [Defoliator Tank](https://swudb.com/card/HMW/248), [R5-D4](https://swudb.com/card/ASH/156).
    Forceteki: applies the ability to every defender (getAllTargets) ([cards/09_HMW/units/DefoliatorTank.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/cards/09_HMW/units/DefoliatorTank.ts)).
-3. **Twin Suns: a unit attacking 2 units of different opponents**: Darth Maul's second unit must be controlled by the same player as the first. Karabast's judge ruling (Forceteki Twin Suns R60, not from Fantasy Flight Games) lets the two belong to different opponents, both then defending players; CR 9.0 speaks of one defending player, and this version does not do it.
-   Look up: an official ruling on Darth Maul with three or more players.
+3. **Twin Suns: a unit attacking 2 units of different opponents**: Darth Maul's two units may belong to different opponents, who are then both defending players, following Karabast's judge ruling (Forceteki Twin Suns R60, not from Fantasy Flight Games); CR 9.0 speaks of one defending player. Excess Overwhelm damage goes to each owner's base, and Thrawn's Restore check looks at the first defender only.
+   Look up: a Fantasy Flight Games ruling on multiplayer attacks on two units.
    Cards: [Darth Maul](https://swudb.com/card/TWI/135).
-   Forceteki: is two-player only: nothing to compare ([core/Game.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/Game.ts)).
+   Forceteki: follows its judge ruling ([core/attack/Attack.ts](https://github.com/SWU-Karabast/forceteki/blob/main/server/game/core/attack/Attack.ts)).

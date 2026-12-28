@@ -66,7 +66,8 @@ Sources: CR 9.0, and Forceteki's Twin Suns rulings (github.com/SWU-Karabast/forc
 | The last player to damage an eliminated player's base heals | CR 12.6.2 | unchanged |
 | Sentinel guards only its controller, checked per player | CR 11.4.4; R63 | unchanged |
 
-Not done: delayed effects falling due together resolve in the order they were made, without asking (CR 7.7.4.E, R59).
+Delayed effects falling due together, and the triggers of units defeated together, are ordered by their players in one
+window (CR 7.7.4.E, R59). A unit attacking 2 units may pick units of two opponents (R60).
 
 ## Costs (CR 8.1)
 

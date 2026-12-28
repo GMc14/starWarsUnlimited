@@ -21,7 +21,7 @@ adds a resource and readies everything. Destroy the opponent's base to win. Boar
   Battle: Hoth's two, the Spotlight decks of the later sets, sample decks (Twin Suns too), and any deck imported as
   SWU-DB JSON (kept on the signed-in account).
 - **Play**: against bots (easy or medium), pass and play, or online rooms.
-- Missing: three preconstructed decks with no published list (PROGRESS.md) and the points in GUESSES.md.
+- Missing: two preconstructed decks with no published list (PROGRESS.md) and the points in GUESSES.md.
 
 ## Files
 

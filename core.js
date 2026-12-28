@@ -1119,7 +1119,7 @@ export function defeatAll(st, list, o = {}) {
   const k = list.map(u => (isUnit(st, u) ? krellsFor(st, u) : 0));
   const gd = list.map(u => (isUnit(st, u) ? gainedDefeated(st, u) : []));
   const bs = list.map(u => (isUnit(st, u) ? bountiesOf(st, u) : []));
-  list.forEach((u, i) => { if (isUnit(st, u)) defeat(st, u, { ...o, krells: k[i], gained: gd[i], bounties: bs[i] }); });
+  atOnce(st, () => list.forEach((u, i) => { if (isUnit(st, u)) defeat(st, u, { ...o, krells: k[i], gained: gd[i], bounties: bs[i] }); }));
 }
 /**
  * Which player defeated a unit (Bravado: "if you've defeated an enemy unit this phase"): in combat, the other side of the
@@ -1386,6 +1386,15 @@ export function emit(st, ev, d, own = []) {
   if (!list.length) return;
   const { hold } = running(st);
   if (hold) { hold.push(...list); return; }
+  resolveWindow(st, e, list);
+}
+/** Run fn with its triggers held back, then resolve them together: things that happen at the same time (CR 7.6.10). */
+export function atOnce(st, fn) {
+  if (running(st).hold) return void fn();   // already part of something larger
+  const held = holdTriggers(st, fn);
+  if (held.length) resolveWindow(st, { type: 'together', d: {}, sweep: true }, held);
+}
+function resolveWindow(st, e, list) {
   // Ambush is a triggered ability like the rest, but list it last so that the bots' default keeps it after the others
   list.sort((a, b) => (a.last ? 1 : 0) - (b.last ? 1 : 0));
   st.g.emitting = (st.g.emitting || 0) + 1;

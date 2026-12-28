@@ -30,7 +30,7 @@ import {
   leadersHome, players, opponents, idOf, zoneOf, KEYWORD_NAMES,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, upgradeHosts, canPlot, playWithPlot, canPayN, pay, canPay } from './rules.js';
-import { A, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, playFromHand, pickUpgrade, nameACard, controls, opps, pickOpp, enemyRes, defender } from './cards.js';
+import { A, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, playFromHand, pickUpgrade, nameACard, controls, opps, pickOpp, enemyRes, defender, defenders } from './cards.js';
 const enemyUnits = (st, p) => opponents(st, p).flatMap(x => units(st, x));
 
 const space = (st, u) => arenaOf(st, u) === 'space';
@@ -248,7 +248,7 @@ A.SEC_037 = { played: (st, c) => {
 } };
 A.SEC_038 = {   // Condemn
   blankAttacking: true,
-  grant: { keep: true, attack: (st, c) => { const q = defender(st, c); if (disclose(st, q, ['Vigilance', 'Villainy'], { prompt: `Condemn: disclose Vigilance Villainy to give ${nameOf(st, c.me)} -6/-0 for this attack?` })) stFx(st, c.me, -6, 0, 'attack'); } },
+  grant: { keep: true, attack: (st, c) => { for (const q of defenders(st, c)) if (disclose(st, q, ['Vigilance', 'Villainy'], { prompt: `Condemn: disclose Vigilance Villainy to give ${nameOf(st, c.me)} -6/-0 for this attack?` })) stFx(st, c.me, -6, 0, 'attack'); } },
 };
 A.SEC_039 = { grant: { defeated: (st, c) => { const t = pick(st, c, 'You may defeat a unit with 3 or less remaining HP', all(st).filter(u => remaining(st, u) <= 3), { may: true, hint: 'foe' }); if (t !== null) defeat(st, t); } } };
 E2('SEC_040', (st, c) => {
@@ -594,11 +594,11 @@ A.SEC_207 = { defeated: (st, c) => { const z = choose(st, c.p, 'Choose an arena:
 A.SEC_208 = { attack: (st, c) => { for (const t of [c.ev.t, c.ev.t2]) if (t !== undefined && t !== 'base' && isUnit(st, t) && card(st, t).x) stFx(st, t, -4, 0, 'attack'); } };
 A.SEC_209 = { when: [{ ev: 'attackDefeats', if: (st, c) => c.ev.u === c.me && foes(st, c).some(x => nonLeader(st, x)), run: (st, c) => { const t = pick(st, c, 'You may choose an enemy non-leader unit: The Mandalorian captures it', foes(st, c).filter(x => nonLeader(st, x)), { may: true, hint: 'foe' }); if (t !== null && isUnit(st, c.me)) capture(st, c.me, t); } }] };
 A.SEC_210 = { grant: { attack: (st, c) => {
-  const q = defender(st, c); if (!P(st, q).hand.length) return;
+  const qs = defenders(st, c).filter(q => P(st, q).hand.length); if (!qs.length) return;
   const n = nameACard(st, c, 'Name a card: the defending player reveals their hand; a Spy token for each card with that name');
   say(st, `${seatName(st, c.p)} names ${n}`);
-  reveal(st, q, P(st, q).hand.slice());
-  const k = P(st, q).hand.filter(u => nameOf(st, u) === n).length;
+  for (const q of qs) reveal(st, q, P(st, q).hand.slice());
+  const k = qs.flatMap(q => P(st, q).hand).filter(u => nameOf(st, u) === n).length;
   if (k) spy(st, c, k);
 } } };
 E2('SEC_211', (st, c) => { searchTop(st, c.p, 3, () => true, 1); if (disc(st, c, ['Cunning', 'Cunning', 'Cunning', 'Heroism', 'Heroism'])) spy(st, c, 2); });

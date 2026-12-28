@@ -7,7 +7,7 @@ import game, { legalOf, secrets } from './rules.js';
 import { newPh, idOf, aspectPenalty, zoneOf, ctrlOf, setDown } from './test-st.js';
 import { newMatch, apply, replay, botAction, canUndo, check } from '../common/board/engine.js';
 import { knownAt } from '../common/lib/known.js';
-import { CARDS, REG, emit } from './core.js';
+import { CARDS, REG, emit, addFx } from './core.js';
 import { enter, card, P, units, power, remaining, maxHp, kwOf, baseLeft, newCard, nameOf } from './test-st.js';
 import * as data from './data.js';
 import { encodeDeck, decodeDeck, deckProblems, parseSwuDb, STARTERS, SAMPLES, SPOTLIGHTS, SAMPLE_KEYS, DECK_TILES, implemented } from './data.js';
@@ -356,6 +356,27 @@ test('triggers of both players at once: the active player chooses whose resolve 
   assert.equal(st.g.P[0].hand.length, 1);
 });
 
+test('units defeated at the same time: all their When Defeated abilities are one window, the active player orders the players (CR 7.6.10)', () => {
+  const st = table({ 0: { leader: 'Darth Vader', base: 'Command Center', hand: ['Superlaser Blast'], ground: ['Yoda'] }, 1: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['Yoda'] } });
+  play(st, 'Superlaser Blast');
+  assert.equal(st.g.ask.seat, 0);
+  assert.match(ask(st), /whose resolve first/);
+  assert.equal(st.g.P[0].ground.length + st.g.P[1].ground.length, 0, 'both are defeated before either ability resolves');
+});
+
+test('delayed effects due at the same time: their player orders them (CR 7.7.4.E)', () => {
+  const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['Battlefield Marine', 'R2-D2'] }, 1: { leader: 'Darth Vader', base: 'Command Center' } });
+  const [a, b] = ['Battlefield Marine', 'R2-D2'].map(n => uid(st, n));
+  st.g.fx.push({ id: 901, k: 'defeatAtRegroup', u: a, p: 0 }, { id: 902, k: 'bounceAtRegroup', u: b, p: 0 });
+  go(st, { t: 'pass', seat: 0 }); go(st, { t: 'pass', seat: 1 });
+  assert.equal(st.g.ask.seat, 0);
+  assert.match(ask(st), /which resolves next/);
+  assert.deepEqual(st.g.ask.opts.map(o => o.label), ['defeat Battlefield Marine', 'return R2-D2 to its owner\'s hand']);
+  ans(st, /return R2-D2/);
+  assert.equal(st.g.P[0].ground.length, 0);
+  assert.equal(st.g.phase, 'regroup');
+});
+
 test('two of one player\'s triggers at once: they choose which resolves next', () => {
   const st = table({ 0: { leader: 'Luke Skywalker', base: 'Administrator\'s Tower', ground: ['General Krell', 'Agent Kallus', 'R2-D2'], deck: ['Battlefield Marine', 'Alliance X-Wing'] }, 1: { leader: 'Darth Vader', base: 'Command Center', ground: ['AT-ST'] } });
   st.g.act = 1;
@@ -539,7 +560,7 @@ test('the starter and sample decks are legal and complete', () => {
   }
   assert.equal(SPOTLIGHTS.spotSecChancellor.deck.SEC_084, 2, 'Mas Amedda, printed 85, is SWU-DB SEC_084');
   // three 2026 Twin Suns box decks (a fan transcription): 80 different cards each, legal for Twin Suns, a Twin Suns tile each
-  for (const k of ['tsAggressive', 'tsImprovised', 'tsBrothers']) {
+  for (const k of ['tsMaster', 'tsAggressive', 'tsImprovised', 'tsBrothers']) {
     const d = data.deckFor(k);
     assert.equal(Object.keys(d.deck).length, 80, k);
     assert.deepEqual(deckProblems(d, { format: 'twinSuns' }), [], k);
@@ -740,6 +761,20 @@ test('Twin Suns attacks: any opponent\'s units or base; a Sentinel guards only i
   assert.deepEqual(ts.sort(), [String(s), String(v), 'b2'].sort(), 'seat 1\'s Sentinel guards seat 1 only');
   go(st, { t: 'attack', seat: 0, unit: u, target: 'b2' });
   assert.equal(baseOf(st, 2).d, 3); assert.equal(baseOf(st, 1).d, 0);
+});
+
+test('Twin Suns: Darth Maul attacks units of two opponents; both are defending players (Karabast R60)', () => {
+  const st = tsGame(3);
+  enter(st); const u = newCard('TWI_135', 0); setDown(u, 0, 'ground', { ent: 0 });
+  const a = put(st, 1, 'Battlefield Marine'), b = put(st, 2, 'Battlefield Marine');
+  addFx(st, { k: 'mod', u, v: { kw: { overwhelm: true } }, until: 'phase' });
+  go(st, { t: 'attack', seat: 0, unit: u, target: String(a) });
+  assert.match(ask(st), /second unit/);
+  ans(st, /Battlefield Marine/);
+  assert.equal(st.g.P[1].ground.length, 0); assert.equal(st.g.P[2].ground.length, 0);
+  const p = power(u);
+  assert.equal(baseOf(st, 1).d, p - 3, 'excess damage goes to the first defender\'s base');
+  assert.equal(baseOf(st, 2).d, p - 3, 'and the second\'s to theirs');
 });
 
 test('Twin Suns game end: a destroyed base eliminates its player, the eliminator heals 5, the game ends with the phase, most HP wins', () => {

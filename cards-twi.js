@@ -6,7 +6,7 @@
  * for each ruling.
  */
 import { see } from '../common/lib/known.js?v=20261208';
-import {
+import { defeatAll,
   REG, G, card, data, nameOf, ctrlOf, ownerOf, other, P, say, isLeader, isUnit, isToken, units, hasTrait, traitsOf, isUnique, costOfCard, aspectsOf,
   hasAspect, power, remaining, isDamaged, kwOf, hasKw, resources, readyRes, hasInitiative, pickUnit, pickMany, yn, choose, num, ask1, pickPlayer,
   moveTo, shuffleDeck, draw, topCards, discardFromHand, discardTop, putOnBottom, addResource, addFx, damage, damageBase, healBase, heal, giveExp,
@@ -185,7 +185,7 @@ A.TWI_034 = {
   attack: (st, c) => {
     if (card(st, c.me).att.filter(x => hasTrait(st, x, 'Lightsaber')).length < 4) return;
     const n = Math.min(4, foes(st, c).length);
-    for (const t of pickMany(st, c.p, 'Defeat an enemy unit', foes(st, c), n, { min: n, hint: 'foe' })) defeat(st, t);
+    defeatAll(st, pickMany(st, c.p, 'Defeat an enemy unit', foes(st, c), n, { min: n, hint: 'foe' }));
   },
 };
 A.TWI_035 = { attack: (st, c) => { const t = pick(st, c, 'You may defeat another friendly unit (then draw a card)', mine(st, c).filter(u => u !== c.me), { may: true, hint: 'sac' }); if (t !== null && defeat(st, t)) draw(st, c.p, 1); } };
@@ -414,14 +414,14 @@ E('TWI_073', (st, c) => { healUnit(st, c, 3); droid(st, c); });
 E('TWI_074', (st, c) => { const t = pick(st, c, 'Give a unit Sentinel for this phase', all(st), { hint: 'ally' }); if (t === null) return; kwFx(st, t, { sentinel: true }); if (hasInitiative(st, c.p)) stFx(st, t, 2, 2); });
 E('TWI_075', (st, c) => forPhase(st, foes(st, c), -1, -1, 'Each enemy unit gets -1/-1 for this phase'));
 E('TWI_076', (st, c) => { const t = pick(st, c, 'Defeat a unit that costs 3 or less', all(st).filter(u => costOfCard(st, u) <= 3), { hint: 'foe' }); if (t !== null) defeat(st, t); battleDroids(st, c.p, 2); });
-E('TWI_078', (st, c) => { const q = pickOpp(st, c, 'The Invasion of Christophsis: choose an opponent (each unit they control is defeated)', { hint: 'foe' }); for (const u of units(st, q)) defeat(st, u); });
+E('TWI_078', (st, c) => { const q = pickOpp(st, c, 'The Invasion of Christophsis: choose an opponent (each unit they control is defeated)', { hint: 'foe' }); defeatAll(st, units(st, q)); });
 E('TWI_088', (st, c) => { const ts = upTo(st, c, 'Put a unit from your discard pile on the bottom of your deck (a Battle Droid token each)', P(st, c.p).disc.filter(u => data(st, u).t === 'unit'), 4, 'worst'); bottomRandom(st, ts.map(u => { moveTo(st, u, 'deck'); return u; })); if (ts.length) battleDroids(st, c.p, ts.length); });
 E('TWI_089', (st, c) => {
   const ch = upTo(st, c, 'Choose a friendly unit (they are defeated afterwards)', mine(st, c), mine(st, c).length, 'sac');
   const sum = ch.reduce((n, u) => n + power(st, u), 0);
   const u = pick(st, c, `You may play a unit that costs ${sum} or less from your hand for free`, P(st, c.p).hand.filter(x => data(st, x).t === 'unit' && costOfCard(st, x) <= sum), { may: true, hint: 'play' });
   if (u !== null) playCard(st, c.p, u, { free: true });
-  for (const x of ch) if (isUnit(st, x)) defeat(st, x);
+  defeatAll(st, ch);
 });
 E('TWI_099', (st, c) => { const t = pick(st, c, 'Deal damage to an enemy unit equal to the number of units you control in its arena', foes(st, c), { hint: 'foe' }); if (t !== null) damage(st, t, mine(st, c).filter(u => arenaOf(st, u) === arenaOf(st, t)).length); });
 E('TWI_100', (st, c) => { if (mine(st, c).filter(u => hasTrait(st, u, 'Official')).length >= 3) draw(st, c.p, 3); });
@@ -466,7 +466,7 @@ E('TWI_189', (st, c) => {
   const cands = P(st, c.p).disc.filter(u => data(st, u).t === 'unit' && defeatedThisPhase(st, u) && canPlay(st, c.p, u, { reduce: 2 }));
   const u = pick(st, c, 'Play a unit that was defeated this phase from your discard pile (2 less; it enters play ready and is defeated as the regroup phase starts)', cands, { hint: 'play' }); if (u === null) return;
   playCard(st, c.p, u, { reduce: 2, ready: true });
-  if (isUnit(st, u)) addFx(st, { k: 'defeatAtRegroup', u });
+  if (isUnit(st, u)) addFx(st, { k: 'defeatAtRegroup', u, p: c.p });
 });
 E('TWI_190', (st, c) => battleDroids(st, c.p, 3, { ready: true }));
 E('TWI_199', (st, c) => {
@@ -522,7 +522,7 @@ E('TWI_238', (st, c) => {
   // each player chooses (opponents first, as before), then those units are defeated
   const es = opps(st, c).map(q => pickUnit(st, q, 'Merciless Contest: choose a non-leader unit you control (it is defeated)', units(st, q).filter(x => nonLeader(st, x)), { hint: 'sac' }));
   const f = pick(st, c, 'Merciless Contest: choose a non-leader unit you control (it is defeated)', mine(st, c).filter(x => nonLeader(st, x)), { hint: 'sac' });
-  for (const u of [...es, f]) if (u !== null && isUnit(st, u)) defeat(st, u);
+  defeatAll(st, [...es, f].filter(u => u !== null));
 });
 E('TWI_239', (st, c) => {
   const jedi = all(st).filter(u => hasTrait(st, u, 'Jedi')).map(u => ({ u, p: ctrlOf(st, u) }));

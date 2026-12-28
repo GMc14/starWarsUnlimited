@@ -114,7 +114,7 @@ A.ASH_161 = {
   ],
 };
 // Rash Action: the gained When Attack Ends is a delayed effect on this attack's end
-DELAYED.ash162 = { label: 'Rash Action: the opponent whose base was damaged discards a card', if: (st, f, d) => d.u === f.u, run: (st, f, d) => { if (d.toBase > 0 && d.q !== undefined && d.q !== f.p) discardOne(st, d.q); } };
+DELAYED.ash162 = { label: 'Rash Action: the opponent whose base was damaged discards a card', if: (st, f, d) => d.u === f.u, run: (st, f, d) => { if (d.toBase > 0 && d.q !== undefined) for (const q of d.hit || [d.q]) if (q !== f.p) discardOne(st, q); } };
 E('ASH_162', (st, c) => attackWith(st, c.p, { p: 1, before: u => addFx(st, { k: 'delayed', ev: 'attackEnds', p: c.p, name: 'ash162', u, until: 'attack' }) }));
 // Reckless Sacrifice
 E('ASH_163', (st, c) => {
@@ -192,9 +192,9 @@ A.ASH_181 = { stat: (st, s, u) => (host(st, s) === u ? { kw: { overwhelm: true }
 // Unfettered Ambition
 A.ASH_182 = { played: (st, c) => { const h = c.ev.host; if (h === undefined || !isUnit(st, h)) return; const n = upgradesOn(st, h).filter(it => it.k !== 'adv').length; if (n) giveAdv(st, h, n); } };
 // Whistling Birds
-A.ASH_183 = { when: [{ ev: 'attackEnds', if: (st, c) => liveHost(st, c.me) !== undefined && c.ev.u === host(st, c.me) && c.ev.toBase > 0 && c.ev.q !== undefined && c.ev.q !== c.p, run: (st, c) => {
+A.ASH_183 = { when: [{ ev: 'attackEnds', if: (st, c) => liveHost(st, c.me) !== undefined && c.ev.u === host(st, c.me) && c.ev.toBase > 0 && c.ev.q !== undefined && (c.ev.hit || [c.ev.q]).some(q => q !== c.p), run: (st, c) => {
   const z = arenaOf(st, host(st, c.me));
-  for (const u of units(st, c.ev.q).filter(x => arenaOf(st, x) === z)) damage(st, u, 2, { defer: true });
+  for (const u of (c.ev.hit || [c.ev.q]).filter(q => q !== c.p).flatMap(q => units(st, q)).filter(x => arenaOf(st, x) === z)) damage(st, u, 2, { defer: true });
   sweep(st);
 } }] };
 // Follow Me
