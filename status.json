@@ -1,0 +1,20 @@
+{
+  "aliases": ["SWU","Star Wars Unlimited"],
+  "coverage": [
+    {"group":"Sets","name":"Spark of Rebellion","total":252,"done":252},
+    {"group":"Sets","name":"Shadows of the Galaxy","total":262,"done":262},
+    {"group":"Sets","name":"Twilight of the Republic","total":257,"done":257},
+    {"group":"Sets","name":"Jump to Lightspeed","total":262,"done":262},
+    {"group":"Sets","name":"Legends of the Force","total":264,"done":264},
+    {"group":"Sets","name":"Intro Battle: Hoth","total":104,"done":104},
+    {"group":"Sets","name":"Secrets of Power","total":264,"done":264},
+    {"group":"Sets","name":"A Lawless Time","total":264,"done":264},
+    {"group":"Sets","name":"Twin Suns 2026","total":84,"done":84},
+    {"group":"Sets","name":"Ashes of the Empire","total":264,"done":264},
+    {"group":"Sets","name":"Homeworlds","total":272,"done":272},
+    {"group":"Sets","name":"Icons 2027","total":194,"done":194},
+    {"group":"Formats and modes","name":"Premier","total":1,"done":1,"hand":true},
+    {"group":"Formats and modes","name":"Twin Suns","total":1,"done":1,"hand":true}
+  ],
+  "engine": {"notApplicable":{}}
+}
