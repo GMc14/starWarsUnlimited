@@ -33,10 +33,10 @@
 import { CARDS } from './cards-data.js';
 import { orderTriggers } from '../common/lib/triggers.js?v=20261208';
 import { pick, rand } from '../common/cards/lcg/decide.js?v=20261227';
-import { windows } from '../common/cards/lcg/windows.js?v=20261227';
-import * as FX from '../common/cards/lcg/effects.js?v=20261228b';
-import { cardValues, addKw } from '../common/cards/lcg/values.js?v=20261228';
-import * as S from '../common/cards/lcg/state.js?v=20261228b';
+import { windows } from '../common/cards/lcg/windows.js?v=20261228c';
+import * as FX from '../common/cards/lcg/effects.js?v=20261228c';
+import { cardValues, addKw } from '../common/cards/lcg/values.js?v=20261228c';
+import * as S from '../common/cards/lcg/state.js?v=20261228c';
 import { see } from '../common/lib/known.js?v=20261208';
 import { safeMove, runStep } from '../common/cards/lcg/safety.js?v=20261228';
 export { CARDS };
