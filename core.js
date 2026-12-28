@@ -1323,7 +1323,8 @@ const trigger = w => {
 };
 /**
  * The trigger windows (../common/cards/lcg/windows.js). When several abilities trigger together the players choose the
- * order (CR 7.6.10, ../common/lib/triggers.js): the active player chooses whose resolve first if both players have some,
+ * order (CR 7.6.10, ../common/lib/triggers.js): the active player chooses whose resolve first if several players have some
+ * (with three or more, one player at a time: after that player's, the active player chooses again),
  * then each player picks which of theirs resolves next. Two triggers of the same ability on the same card are never
  * asked about between themselves.
  */
@@ -1334,11 +1335,20 @@ const WINDOWS = windows({
   order(v, list) {
     const st = v.match;
     if (list.length === 1) return list;
-    const first = st.g.act ?? 0;
-    return orderTriggers(list, {
-      n: st.g.P.length, first, chooser: first, names: st.seats.map(x => x.name),
-      pick: (seat, q) => question(st, seat, { k: 'pick', prompt: q.prompt, opts: q.opts.map(o => ({ v: o.v, label: o.label })), hint: 'order' }),
-    }).map(x => list[x.i]);
+    const first = st.g.act ?? 0, n = st.g.P.length;
+    const pick = (seat, q) => question(st, seat, { k: 'pick', prompt: q.prompt, opts: q.opts.map(o => ({ v: o.v, label: o.label })), hint: 'order' });
+    const run = (items, o) => orderTriggers(items, { n, names: st.seats.map(x => x.name), pick, ...o }).map(x => items[x.i]);
+    if (n === 2) return run(list, { first, chooser: first });
+    // Three or more players: the active player picks one player at a time (CR 7.6.10; Karabast's Twin Suns rulings R58)
+    const out = [], round = Array.from({ length: n }, (_, k) => (first + k) % n);
+    for (let rest = list.slice(); rest.length;) {
+      const seats = round.filter(s => rest.some(t => t.seat === s));
+      const chooser = isOut(st, first) ? round.find(s => !isOut(st, s)) : first;
+      const s = seats.length === 1 ? seats[0] : Number(pick(chooser, { prompt: 'Several players have abilities that triggered at the same time: whose resolve next?', opts: seats.map(q => ({ v: `p${q}`, label: q === chooser ? 'Yours' : `${st.seats[q].name}'s` })) }).slice(1));
+      out.push(...run(rest.filter(t => t.seat === s), { first: s }));
+      rest = rest.filter(t => t.seat !== s);
+    }
+    return out;
   },
   perform(v, t, ev, run) {
     const st = v.match;

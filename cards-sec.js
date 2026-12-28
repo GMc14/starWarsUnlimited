@@ -30,7 +30,7 @@ import {
   leadersHome, players, opponents, idOf, zoneOf, KEYWORD_NAMES,
 } from './core.js';
 import { attackWith, playCard, canPlay, canAttack, upgradeHosts, canPlot, playWithPlot, canPayN, pay, canPay } from './rules.js';
-import { A, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, playFromHand, pickUpgrade, nameACard, controls, opps, pickOpp, defender } from './cards.js';
+import { A, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, peek, pickUnitOrBase, hitAny, searchTop, bottomRandom, playFromHand, pickUpgrade, nameACard, controls, opps, pickOpp, enemyRes, defender } from './cards.js';
 const enemyUnits = (st, p) => opponents(st, p).flatMap(x => units(st, x));
 
 const space = (st, u) => arenaOf(st, u) === 'space';
@@ -667,7 +667,7 @@ E2('SEC_234', (st, c) => {
   exhaust(st, t);
   if (disc(st, c, ['Cunning'])) { const u = pick(st, c, 'Exhaust another unit', all(st).filter(x => x !== t), { hint: 'foe' }); if (u !== null) exhaust(st, u); }
 });
-E2('SEC_235', (st, c) => exhaustResN(st, pickOpp(st, c, 'The Wrong Ride: exhaust 2 resources of which opponent?', { hint: 'foe' }), 2));   // one opponent's 2 (GUESSES)
+E2('SEC_235', (st, c) => { for (const { r, q } of enemyRes(st, c, 2, 'The Wrong Ride: exhaust enemy resource', q => readyRes(st, q))) { exhaust(st, r); say(st, `${seatName(st, q)}'s resource is exhausted`); } });
 E2('SEC_236', (st, c) => { const t = pick(st, c, 'Ready a unit that was played this phase', all(st).filter(u => ph(st).played.some(l => l.includes(u))), { hint: 'ally' }); if (t === null) return; ready(st, t); if (costOfCard(st, t) <= 3) spy(st, c); });
 
 // ---------------------------------------------------------------------------------------------
@@ -677,11 +677,11 @@ A.SEC_239 = A.SOR_228;   // Viper Probe Droid (reprint)
 A.SEC_240 = { played: (st, c) => damage(st, c.me, 2) };
 A.SEC_241 = { played: (st, c) => { if (others(st, c).some(x => official(st, x))) dmg1(st, c, 2, 'You may deal 2 damage to a ground unit', all(st).filter(x => ground(st, x)), { may: true }); } };
 A.SEC_242 = { played: (st, c) => {   // Elia Kane: 3 enemy resources at random
-  const q = pickOpp(st, c, 'Elia Kane: look at 3 resources of which opponent?', { hint: 'foe' }), pool = P(st, q).res.slice(), look = [];   // one opponent's (GUESSES)
-  while (look.length < 3 && pool.length) look.push(pool.splice(Math.floor(rnd(st) * pool.length), 1)[0]);
+  const seen = enemyRes(st, c, 3, 'Elia Kane: look at enemy resource'), look = seen.map(x => x.r);
   if (!look.length) return;
   peek(st, c.p, look);
   const t = pick(st, c, `You looked at ${look.map(x => nameOf(st, x)).join(', ')}: you may defeat 1 of them`, look, { may: true, hint: 'best' }); if (t === null) return;
+  const { q } = seen.find(x => x.r === t);
   moveTo(st, t, 'disc'); say(st, `${seatName(st, c.p)} defeats ${seatName(st, q)}'s resource ${nameOf(st, t)}`);
   topAsResource(st, q, { ready: true });
 } };

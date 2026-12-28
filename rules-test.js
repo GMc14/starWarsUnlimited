@@ -7,7 +7,7 @@ import game, { legalOf, secrets } from './rules.js';
 import { newPh, idOf, aspectPenalty, zoneOf, ctrlOf, setDown } from './test-st.js';
 import { newMatch, apply, replay, botAction, canUndo, check } from '../common/board/engine.js';
 import { knownAt } from '../common/lib/known.js';
-import { CARDS } from './core.js';
+import { CARDS, REG, emit } from './core.js';
 import { enter, card, P, units, power, remaining, maxHp, kwOf, baseLeft, newCard, nameOf } from './test-st.js';
 import * as data from './data.js';
 import { encodeDeck, decodeDeck, deckProblems, parseSwuDb, STARTERS, SAMPLES, SPOTLIGHTS, SAMPLE_KEYS, DECK_TILES, implemented } from './data.js';
@@ -820,9 +820,44 @@ test('Twin Suns: 3- and 4-player games between bots finish ("an opponent" is the
   tsBotGame(3, 990, { plain: true });
 });
 
+test('three players: triggers of all three at once: the active player picks one player at a time (CR 7.6.10)', () => {
+  const ran = [];
+  CARDS.TST_ORD = { id: 'TST_ORD', n: 'Order Tester', t: 'unit', ar: ['ground'], cost: 1, p: 1, hp: 1, asp: [], text: '', rar: 'Common' };
+  REG.abil.TST_ORD = { when: [{ ev: 'tstPing', run: (st, c) => { ran.push(c.p); } }] };
+  CARDS.TST_ALL = { id: 'TST_ALL', n: 'Sweep Tester', t: 'event', cost: 0, asp: [], text: '', rar: 'Common' };
+  REG.abil.TST_ALL = { event: st => emit(st, 'tstPing', {}) };
+  const st = tsGame(3);
+  for (const p of [0, 1, 2]) put(st, p, 'Order Tester');
+  go(st, { t: 'play', seat: 0, card: inHand(st, 0, 'TST_ALL') });
+  assert.match(ask(st), /whose resolve next/);
+  ran.length = 0;
+  ans(st, 'p2');
+  assert.match(ask(st), /whose resolve next/, 'asked again once that player has been chosen');
+  ran.length = 0;
+  ans(st, 'p1');
+  assert.deepEqual(ran, [2, 1, 0]);
+});
+
 // "An opponent" asks which; "each opponent" means each (GMC-4658)
 /** A card into seat p's hand in a real match, and n more ready resources for p. */
 function inHand(st, p, cardId, n = 8) { enter(st); const g = st.g; const u = newCard(cardId, p); g.P[p].hand.push(u); for (let k = 0; k < n; k++) { const r = newCard(FILLER, p); setDown(r, p, 'res'); } return u; }
+test('three players: "enemy resources" may come from several opponents (Scanning Officer, The Wrong Ride)', () => {
+  const st = tsGame(3);
+  const officer = inHand(st, 0, 'SHD_114');
+  go(st, { t: 'play', seat: 0, card: officer });
+  assert.match(ask(st), /1 of 3: whose resource/); ans(st, 'p1');
+  assert.match(ask(st), /2 of 3: whose resource/); ans(st, 'p2');
+  assert.match(ask(st), /3 of 3: whose resource/); ans(st, 'p2');
+  assert.ok(st.log.some(l => /among Ben/.test(l)) && st.log.some(l => /among Cat/.test(l)));
+  enter(st);
+  const ride = inHand(st, st.g.act, 'SEC_235');
+  const me = st.g.act, [a, b] = [0, 1, 2].filter(q => q !== me);
+  go(st, { t: 'play', seat: me, card: ride });
+  const spent = q => st.g.P[q].res.filter(u => st.g.cs[u].x).length, before = [spent(a), spent(b)];
+  if (st.g.ask && /whose resource/.test(ask(st))) { ans(st, `p${a}`); if (st.g.ask) ans(st, `p${b}`); }
+  assert.deepEqual([spent(a) - before[0], spent(b) - before[1]], [1, 1]);
+});
+
 test('three players: "look at an opponent\'s hand" asks which opponent (Viper Probe Droid)', () => {
   const st = tsGame(3);
   const u = inHand(st, 0, 'SOR_228');
