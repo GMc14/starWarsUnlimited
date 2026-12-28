@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node status-test.js && node decide-test.js && node rules-test.js && node set-tests.mjs && node render-test.js",
+    "cards": "node card-check.mjs",
     "sets": "node set-tests.mjs",
     "data":"node swu-data.mjs",
     "printings":"node swu-printings.mjs",

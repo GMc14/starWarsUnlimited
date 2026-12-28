@@ -33,6 +33,7 @@ adds a resource and readies everything. Destroy the opponent's base to win. Boar
 | `bot.js` | the bots (rules of thumb, no search) |
 | `cards-data.js`, `art/`, `art-list.js` | card data and pictures, written by `npm run data` (`swu-data.mjs`) from SWU-DB |
 | `rules-test.js`, `render-test.js` | `npm test` |
+| `card-check.mjs` | `npm run cards`: every card and every lobby choice played by bots; reports crashes, refused moves and dead ends (`../common/cards/lcg/tools/card-check.mjs`) |
 | `GUESSES.md` (`node guesses.mjs`), `RULES-AUDIT.md`, `PROGRESS.md` | guesses, rules checked, what is left |
 
 Rooms sync through the shared Firebase Realtime Database at `games/starWarsUnlimited/rooms` (the default shape;
