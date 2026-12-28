@@ -443,6 +443,6 @@ const config = {
 if (typeof document !== 'undefined') {
   addSavedDecks();
   buildButton();
-  import('../common/board/table.js?v=20261225').then(m => m.mountTable(config));
+  import('../common/board/table.js?v=20261228').then(m => m.mountTable(config));
 }
 export { config, newPh, legalCheck };

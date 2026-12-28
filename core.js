@@ -32,12 +32,13 @@
  */
 import { CARDS } from './cards-data.js';
 import { orderTriggers } from '../common/lib/triggers.js?v=20261208';
-import { move, pick, rand } from '../common/cards/lcg/decide.js?v=20261227';
+import { pick, rand } from '../common/cards/lcg/decide.js?v=20261227';
 import { windows } from '../common/cards/lcg/windows.js?v=20261227';
 import * as FX from '../common/cards/lcg/effects.js?v=20261228b';
 import { cardValues, addKw } from '../common/cards/lcg/values.js?v=20261228';
 import * as S from '../common/cards/lcg/state.js?v=20261228b';
 import { see } from '../common/lib/known.js?v=20261208';
+import { safeMove, runStep } from '../common/cards/lcg/safety.js?v=20261228';
 export { CARDS };
 
 /** Ability registry filled by cards.js: REG.abil[cardId] (see cards.js for the shape); REG.delayed[name](st, f) runs a delayed "at the start of the regroup phase" effect. */
@@ -47,8 +48,10 @@ export const rnd = st => rand(st);
 /**
  * The match in the shape the LCG library (../common/cards/lcg/) reads. What it lists is what a move's snapshot holds: the
  * game, the random numbers and the question; txn (the move under way) and log are the library's to handle. The parts of g
- * (g is itself a state.js state) are there too, not listed.
+ * (g is itself a state.js state) are there too, not listed. faults, faultsOff (safety.js: the cards that failed) are the
+ * match's own, null here while there are none.
  */
+const FAULTS = ['faults', 'faultsOff'];
 const views = new WeakMap();
 export const lcg = st => {
   let v = views.get(st);
@@ -58,11 +61,13 @@ export const lcg = st => {
     get ask() { return st.g.ask; }, set ask(x) { st.g.ask = x; },
     get txn() { return st.g.pend; }, set txn(x) { st.g.pend = x; },
     get log() { return st.log; },
-  }, { ...Object.fromEntries(['code', 'owner', 'cs', 'P', 'nextUid', 'fx'].map(k => [k, { get: () => st.g && st.g[k], set: x => { st.g[k] = x; } }])), match: { value: st } }));
+    get faults() { return st.faults ?? null; }, set faults(x) { if (x) st.faults = x; else delete st.faults; },
+    get faultsOff() { return st.faultsOff ?? null; }, set faultsOff(x) { if (x) st.faultsOff = x; else delete st.faultsOff; },
+  }, { ...Object.fromEntries(['code', 'owner', 'cs', 'P', 'nextUid', 'fx'].map(k => [k, { get: () => st.g && st.g[k], set: x => { st.g[k] = x; } }])), match: { value: st }, ply: { get: () => st.ply } }));
   return v;
 };
 /** Thrown when a base has no HP left: the move stops and the game is over. */
-export class End { }
+export class End { flow = true; }   // flow: not a failure (safety.js)
 /**
  * A base with no HP left. Two players: the game is over at once. More (CR 11.3, 12.7): that player is eliminated and the
  * game ends when the current phase does; it ends at once when one player or none is left.
@@ -432,15 +437,16 @@ function question(st, seat, q) {
   if (t && !t.snap) t.cur ??= 0;   // a list of answers with no move under way (the tests call an effect directly)
   return pick(lcg(st), seat, { ...q, kind: 'option', cands: q.opts.map(o => o.v) });
 }
-/** Make the move a: a new one, or the answer { t: 'ans', v } to g.ask. run(action) is the whole move, run again for each answer. Returns whether it has drawn a random number. */
-export function runMove(st, a, run) {
+/** Make the move a: a new one, or the answer { t: 'ans', v } to g.ask. run(action) is the whole move, run again for each answer; a card that throws is left out (safety.js; opts: rules.js). Returns whether it has drawn a random number. */
+export function runMove(st, a, run, opts = {}) {
   const g = st.g;
   if (g.pend && g.pend.a) {   // a question asked before December 2026's change to decide.js: g.pend { a, ans } and g.snap (JSON)
     const o = JSON.parse(g.snap);
     g.pend = { snap: { keys: { g: { ...o.g, ask: null, pend: null }, rng: o.rng, ask: null }, logLen: o.log }, ans: [g.pend.a, ...g.pend.ans] };
   }
+  if (g.pend) for (const k of FAULTS) g.pend.snap.keys[k] ??= null;   // a move begun before safety.js
   const from = g.pend ? g.pend.snap.keys.rng : st.rng;   // when the move began
-  move(lcg(st), { v: a.t === 'ans' ? a.v : a }, (_, root) => { running(st).later = []; run(root); });
+  safeMove(lcg(st), { seat: a.seat, v: a.t === 'ans' ? a.v : a }, (_, root) => { running(st).later = []; run(root); }, { name: id => (CARDS[id] ? CARDS[id].n : id), ...opts });
   return st.rng !== from;
 }
 /**
@@ -1336,15 +1342,19 @@ const WINDOWS = windows({
   },
   perform(v, t, ev, run) {
     const st = v.match;
-    if (isOut(st, t.seat)) return;   // an eliminated player's triggers still waiting are ignored (CR 11.3.1)
-    if (t.w) {
-      const p = ctrlOf(st, t.u);
-      if (t.w.may && !yn(st, p, `${nameOf(st, t.u)}: ${t.w.may}?`, { src: t.u })) return;
-      as(st, t.u, p, run);
-    } else as(st, t.src, t.seat, run);
-    if (ev.sweep) sweep(st);
+    runStep(v, () => { const u = t.u ?? t.src; return u === undefined ? null : idOf(st, u); }, () => perform(st, t, ev, run));
   },
 });
+/** One trigger resolves (left out when it throws: runStep above). */
+function perform(st, t, ev, run) {
+  if (isOut(st, t.seat)) return;   // an eliminated player's triggers still waiting are ignored (CR 11.3.1)
+  if (t.w) {
+    const p = ctrlOf(st, t.u);
+    if (t.w.may && !yn(st, p, `${nameOf(st, t.u)}: ${t.w.may}?`, { src: t.u })) return;
+    as(st, t.u, p, run);
+  } else as(st, t.src, t.seat, run);
+  if (ev.sweep) sweep(st);
+}
 /**
  * One trigger window (CR 7.6.9–10, as Forceteki's TriggerWindowBase): every ability that triggers on this event — the
  * unit's own (When Played, On Attack, When Attacked, Ambush: `own`, from selfItems) and other cards' `when` reactions — is
@@ -1426,7 +1436,7 @@ function attackAgain(st, p, u, again) {
 /** A unit's own triggered abilities of one kind, resolved now in a window of their own (the controller orders several). */
 export function fireSelf(st, u, key, d) {
   const items = selfItems(st, u, key, d);
-  if (items.length > 1) emit(st, `self:${key}`, d, items); else if (items.length) as(st, items[0].src, items[0].seat, items[0].run);
+  if (items.length > 1) emit(st, `self:${key}`, d, items); else if (items.length) runStep(lcg(st), () => idOf(st, items[0].src), () => as(st, items[0].src, items[0].seat, items[0].run));
 }
 /** Delayed effects ({ k: 'delayed', ev, p, name } in g.fx): name → { label, if?(f, ev), run(f, ev) } (filled by the card files). */
 export const DELAYED = {};

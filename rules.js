@@ -20,6 +20,7 @@ import {
 import * as S from '../common/cards/lcg/state.js?v=20261228b';
 import { answers, isLegalAnswer } from '../common/cards/lcg/decide.js?v=20261227';
 import { makeSecrets } from '../common/cards/lcg/secrets.js?v=20261226';
+import { safeBot, runStep } from '../common/cards/lcg/safety.js?v=20261228';
 import { refresh } from '../common/lib/known.js?v=20261208';
 import { deckFor, DECK_TILES, SAMPLE_KEYS, TS_TILES, TS_SAMPLE_KEYS } from './data.js';
 import './cards.js';
@@ -37,6 +38,9 @@ import './cards-hmw.js';
 import './cards-ic27.js';
 
 import { botMove } from './bot.js';
+import { guardCards, faceUpSomewhere } from './guards.js';   // after every card is registered: a card that throws is left out
+
+guardCards();
 
 export const MIN_START = 6;
 
@@ -774,7 +778,7 @@ function useAbility(st, p, id) {
   if (c.exhFriendly) { const t = pickUnit(st, p, 'Exhaust a friendly unit', units(st, p).filter(x => !card(st, x).x), { hint: 'sac' }); exhaust(st, t); }
   say(st, `${seatName(st, p)} uses ${nameOf(st, a.u)}: ${a.label}`);
   // a Force cost: "when you use the Force" waits for the ability (CR 7.6.8)
-  as(st, a.u, p, () => { if (c.force) useForce(st, p); a.run(st, { me: a.u, p, ev: {} }); });
+  as(st, a.u, p, () => { if (c.force) useForce(st, p); runStep(lcg(st), () => idOf(st, a.u), () => a.run(st, { me: a.u, p, ev: {} })); });
   sweep(st);
 }
 
@@ -813,8 +817,19 @@ function setup(st, rng) {
 
 /** Make a move, or answer its question: core.js runMove. */
 const make = (st, a) => runMove(st, a, root => {
+  delete G(st).no;
   try { exec(st, root); settle(st); } catch (e) { if (!(e instanceof End)) throw e; finishGame(st); }
+}, {
+  shown: (v, id) => faceUpSomewhere(st, id),
+  stuck: () => G(st).phase !== 'over' && [].concat(toMove(st) ?? []).length === 0,
+  refuse: (v, { v: root }) => refuse(st, root),
 });
+/** A move nothing could carry out (../common/cards/lcg/safety.js) is not offered again until another is made (g.no), if there is another. */
+function refuse(st, root) {
+  if (root.t === '_start') return false;
+  G(st).no = [...(G(st).no || []), key(root)];
+  return legalActions(st, root.seat).length > 0;
+}
 function finishGame(st) {
   const g = G(st);
   if (g.P.length > 2) {
@@ -985,8 +1000,11 @@ function startRound(st) {
   }
   // delayed: "at the start of the next action phase" (The Eye of Aldhani): { k: 'atAction', p, name } → REG.delayed[name](st, f)
   const now = dropFx(st, f => f.k === 'atAction');
-  for (const f of now) if (REG.delayed[f.name]) asActor(st, f.p, () => REG.delayed[f.name](st, f));
+  runDelayed(st, now);
   emit(st, 'phaseStart', { round: g.round });
+}
+function runDelayed(st, fx) {
+  for (const f of fx) if (REG.delayed[f.name]) runStep(lcg(st), null, () => asActor(st, f.p, () => REG.delayed[f.name](st, f)));
 }
 function endAction(st) {
   const g = G(st);
@@ -1021,7 +1039,7 @@ function startRegroup(st) {
   }
   dropFx(st, f => f.k === 'winAtRegroup');
   const later = dropFx(st, f => f.k === 'atRegroup');
-  for (const f of later) if (REG.delayed[f.name]) asActor(st, f.p, () => REG.delayed[f.name](st, f));
+  runDelayed(st, later);
   // "at the start of the next regroup phase, return that unit to its owner's hand" (Commandeer)
   const back = dropFx(st, f => f.k === 'bounceAtRegroup');
   for (const f of back) if (isUnit(st, f.u)) as(st, undefined, f.p, () => bounce(st, f.u));
@@ -1093,6 +1111,10 @@ function toMove(st) {
   return null;
 }
 function legalActions(st, seat) {
+  const all = allActions(st, seat), { no } = st.g;
+  return no && !st.g.ask ? all.filter(a => !no.includes(key(a))) : all;
+}
+function allActions(st, seat) {
   const g = st.g;
   const mv = toMove(st);
   const who = Array.isArray(mv) ? mv : mv == null ? [] : [mv];
@@ -1189,7 +1211,7 @@ const rules = {
   isOver: st => st.g.phase === 'over',
   // takebacks (../common/board/engine.js): your own last move, if it drew nothing and showed you nothing hidden
   canUndo: st => !st.showed,
-  bot: (st, seat, rng, level) => botMove(st, seat, rng, level),
+  bot: safeBot((st, seat, rng, level) => botMove(st, seat, rng, level)),
   score: st => st.g.P.map((z, p) => { return isOut(st, p) ? 0 : Math.max(0, baseLeft(st, p)); }),
   outcome(st) {
     const g = st.g;

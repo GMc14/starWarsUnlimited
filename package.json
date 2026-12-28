@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node status-test.js && node decide-test.js && node rules-test.js && node set-tests.mjs && node render-test.js && node --test deck-adapter-test.js",
+    "test": "node status-test.js && node decide-test.js && node rules-test.js && node safety-test.js && node set-tests.mjs && node render-test.js && node --test deck-adapter-test.js",
     "cards": "node card-check.mjs",
     "sets": "node set-tests.mjs",
     "data":"node swu-data.mjs",
