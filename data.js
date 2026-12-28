@@ -138,6 +138,15 @@ export function parseSwuDb(text, printings = {}) {
 /** Is a card's ability written in cards.js (or has it none but keywords)? */
 export const implemented = id => { const d = CARDS[id]; return !!d && (!!REG.abil[id] || !d.text || KW_ONLY.test(d.text.trim())); };
 /**
+ * How many copies of a card, by its full name ("Luke Skywalker, Faithful Friend"), a deck may hold: 3, or what the card
+ * says ("A deck can have up to 15 copies of this card", Swarming Vulture Droid: REG copies); Twin Suns: 1 (CR 12.2.2).
+ */
+export function copyLimit(nm, o = {}) {
+  if (!moreCopies) moreCopies = new Map(Object.entries(REG.abil).filter(([id, a]) => a.copies && CARDS[id]).map(([id, a]) => [CARDS[id].n + (CARDS[id].sub ? `, ${CARDS[id].sub}` : ''), a.copies]));
+  return moreCopies.get(nm) || (o.format === 'twinSuns' ? 1 : 3);
+}
+let moreCopies = null;   // built when first asked: cards.js fills REG after this module loads
+/**
  * What is wrong with a deck for this version (an empty list: it can be played). o.format 'twinSuns' (CR 12.2): exactly 2
  * different leaders whose leader sides are not Heroism and Villainy together, 1 base, at least 80 other cards, and one
  * copy of each card.
@@ -173,8 +182,7 @@ export function deckProblems(dk, o = {}) {
   // "Your minimum deck size is increased by 10 cards" (Data Vault) and the like: the base's REG entry minDeck
   const min = (ts ? 80 : 50) + (((B && REG.abil[dk.base]) || {}).minDeck || 0);
   if (total < min) out.push(`The deck has ${total} cards; it needs at least ${min}.`);
-  // "A deck can have up to 15 copies of this card" (Swarming Vulture Droid): REG copies; Twin Suns: one of each (CR 12.2.2)
-  const most = nm => { const d = Object.values(CARDS).find(x => x.n + (x.sub ? `, ${x.sub}` : '') === nm && REG.abil[x.id] && REG.abil[x.id].copies); return d ? REG.abil[d.id].copies : ts ? 1 : 3; };
+  const most = nm => copyLimit(nm, o);
   for (const [nm, k] of byName) if (k > most(nm)) out.push(`${k} copies of ${nm}: at most ${most(nm)}.`);
   return out;
 }

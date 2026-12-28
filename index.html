@@ -29,10 +29,11 @@
     "./cards-twi.js": "./cards-twi.js?v=490bc7d2",
     "./cards.js": "./cards.js?v=40bba5c7",
     "./core.js": "./core.js?v=408a7524",
-    "./data.js": "./data.js?v=2594f8c4",
+    "./data.js": "./data.js?v=654f8329",
+    "./deck-adapter.js": "./deck-adapter.js?v=cc1b9788",
     "./printings.js": "./printings.js?v=071d9a2e",
     "./rules.js": "./rules.js?v=c780aa2e",
-    "./starWarsUnlimited.js": "./starWarsUnlimited.js?v=113f33fb"
+    "./starWarsUnlimited.js": "./starWarsUnlimited.js?v=a4ec7f58"
   }
 }
 </script>
@@ -40,12 +41,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Star Wars: Unlimited</title>
-<meta name="description" content="Play Star Wars: Unlimited in the browser on gmc14.com: Spark of Rebellion, the two starter decks, sample decks or your own deck from SWU-DB; leaders, bases, resources, the space and ground arenas. Against bots, pass and play, or online rooms.">
+<meta name="description" content="Play Star Wars: Unlimited in the browser on gmc14.com: twelve sets, starter and sample decks, or build your own; leaders, bases, resources, the space and ground arenas. Against bots, pass and play, or online rooms.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=04005168">
 <link rel="stylesheet" href="../common/board/table.css?v=20261225">
 <link rel="stylesheet" href="../common/cards/playback.css?v=20261208">
 <link rel="stylesheet" href="theme/palette.css?v=6eb5e960">
-<link rel="stylesheet" href="starWarsUnlimited.css?v=811eb004">
+<link rel="stylesheet" href="starWarsUnlimited.css?v=0d53142e">
 </head>
 <body>
 <div id="app"></div>
@@ -58,15 +59,9 @@
     </div>
   </div>
   <p>Each player has a leader, a base and a deck of 50 or more cards. Every round, starting with the player who holds the initiative, players take turns doing one thing: play a unit, event or upgrade by exhausting resources, attack with a ready unit, use an ability, take the initiative, or pass. Units fight in two arenas, space and ground, and attack enemy units in their own arena or the opponent's base. When both players pass in a row, the regroup phase draws 2 cards each, lets each player add a resource, and readies everything. Destroy the opponent's base to win. Your leader starts beside your base and deploys as a unit once you have enough resources.</p>
-  <p>Every Spark of Rebellion card is here with its abilities. Pick each seat's deck in the lobby: the two-player starter decks (Luke Skywalker and Darth Vader), three sample decks, or a deck you built on SWU-DB.</p>
+  <p>Twelve sets are here, from Spark of Rebellion on, with the cards' abilities. Pick each seat's deck in the lobby: the starter decks, a sample deck, or one you built.</p>
   <p>Three or four players: every player plays against every other, and the lobby's Format row picks Premier rules or <b>Twin Suns</b>: two leaders and 80 different cards per deck, and the Blast, Plan and Initiative counters to take instead of passing. A destroyed base eliminates its player; when that phase ends, the most HP left wins.</p>
-  <div id="sw-import">
-    <p><b>Import a deck from SWU-DB</b>: on <a href="https://swudb.com/" target="_blank" rel="noopener">swudb.com</a>, open your deck, choose Export → JSON, and paste it here. Spark of Rebellion cards only for now; later sets come as lobby options.</p>
-    <textarea aria-label="SWU-DB deck JSON" placeholder='{"metadata":{"name":"My deck"},"leader":{"id":"SOR_005","count":1},"base":{"id":"SOR_029","count":1},"deck":[{"id":"SOR_046","count":3}, …]}'></textarea>
-    <p><button type="button" class="sw-import-go">Save this deck</button></p>
-    <div class="sw-import-out" aria-live="polite"></div>
-    <ul class="sw-saved"></ul>
-  </div>
+  <p><button type="button" id="sw-build" title="Open the deck builder: every card, your saved decks, and import from SWU-DB">Build a deck</button> Search every card, build or import a deck (SWU-DB's Export → JSON works), and save it: it becomes a deck tile for each seat, on your account on every device.</p>
   <p class="sw-muted">How to play here: tap a lit card in your hand to play it (an upgrade, then the unit it goes on), tap one of your ready units and then what it attacks, or use a button under the board. Questions light the cards that answer them. Hover or tap any card for its full text and its state now. Card pictures are cut from the card scans on SWU-DB.</p>
   <ul>
     <li><a href="/projects/BoardgameRulebooks/?game=387866" target="_blank" rel="noopener">Read the rulebook</a> (the Comprehensive Rules) on the gmc14 rulebook shelf</li>
@@ -78,6 +73,6 @@
   <div><b>Decided or simplified</b><ul></ul></div>
 </details>
 <script src="../common/board/lobby-shell.js?v=20261225" data-game="starWarsUnlimited"></script>
-<script type="module" src="starWarsUnlimited.js?v=113f33fb"></script>
+<script type="module" src="starWarsUnlimited.js?v=a4ec7f58"></script>
 </body>
 </html>

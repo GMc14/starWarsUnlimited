@@ -10,11 +10,12 @@
  */
 import rules, { legalCheck, secrets, newPh, listAbilities } from './rules.js';
 import { card, data, power, maxHp, kwOf, baseLeft, baseHp, readyRes, isUnit, nameOf, CARDS, bountiesOf, capturedBy, idOf, zoneOf, ownerOf, ctrlOf, isOut } from './core.js';
-import { GUESSES, deckProblems, decodeDeck, encodeDeck, parseSwuDb } from './data.js';
+import { GUESSES, deckProblems, decodeDeck } from './data.js';
 import { REAL_ART } from './art-list.js';
 import { cardNames, createPlayback } from '../common/cards/playback.js?v=20261208';
 import { knownAt } from '../common/lib/known.js?v=20261208';
-import { savedDecks } from '../common/cards/lcg/saved-decks.js?v=20261227';
+import { adapter } from './deck-adapter.js';
+import { openBuilder } from '../common/cards/lcg/deck-builder.js?v=20261228';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ASPECT = { Vigilance: ['#3f7fd0', 'V'], Command: ['#3d9a4e', 'C'], Aggression: ['#c8413a', 'A'], Cunning: ['#d8b43a', 'Cu'], Heroism: ['#e8e4d8', 'H'], Villainy: ['#2a2a2a', 'Vi'] };
@@ -384,9 +385,8 @@ function status(st, ctx) {
 }
 const PHASES = { setup: 'Setup', action: 'Action phase', regroup: 'Regroup phase', over: 'Game over' };
 
-// ---------- saved decks: SWU-DB JSON import (on the account: common/cards/lcg/saved-decks.js) ----------
-const decks = savedDecks('starWarsUnlimited', { valid: v => !!decodeDeck(v), max: 12 });
-export const loadDecks = () => decks.list();
+// ---------- saved decks (on the account), built in the shared deck builder (deck-adapter.js) ----------
+export const loadDecks = () => adapter.saved.list();
 /** Saved decks that can be played become lobby tiles for each seat, before "random": Premier decks on the deck rows, Twin Suns decks (two leaders) on the ts rows. */
 export function addSavedDecks(game = rules) {
   const saved = loadDecks();
@@ -400,32 +400,17 @@ export function addSavedDecks(game = rules) {
     const tiles = (ts ? readyTs : ready).filter(v => !o.choices.some(c => c.value === v)).map(v => {
       const d = decodeDeck(v); const n = Object.values(d.deck).reduce((a, b) => a + b, 0);
       const leaders = [d.leader, d.leader2].filter(Boolean).map(x => CARDS[x].n).join(' and ');
-      return { value: v, title: `Seat ${seat}: ${d.name}`, detail: `Your imported deck: ${leaders} and ${CARDS[d.base].n}, ${n} cards.`, icon: '📥', hint: `Imported from SWU-DB: ${leaders}, ${CARDS[d.base].n}, ${n} cards.` };
+      return { value: v, title: `Seat ${seat}: ${d.name}`, detail: `Your deck: ${leaders} and ${CARDS[d.base].n}, ${n} cards.`, icon: '🗂️', hint: `Your saved deck: ${leaders}, ${CARDS[d.base].n}, ${n} cards.` };
     });
     o.choices.splice(at < 0 ? o.choices.length : at, 0, ...tiles);
   });
 }
-function importBox() {
-  const box = document.getElementById('sw-import');
-  if (!box) return;
-  const ta = box.querySelector('textarea'), out = box.querySelector('.sw-import-out'), list = box.querySelector('.sw-saved');
-  const show = () => { list.innerHTML = loadDecks().map((v, i) => { const d = decodeDeck(v); return `<li>${esc(d.name)} — ${esc(CARDS[d.leader] ? CARDS[d.leader].n : d.leader)} <button type="button" data-del="${i}">Remove</button></li>`; }).join(''); };
-  list.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; decks.remove(loadDecks()[+b.dataset.del]); show(); });
-  box.querySelector('button.sw-import-go').addEventListener('click', async () => {
-    // every other printing (promos, Hyperspace, Showcase) is 140 KB, so it loads only when a deck is imported
-    let printings = {};
-    try { ({ PRINTINGS: printings } = await import('./printings.js')); } catch { /* ids are read as written */ }
-    const d = parseSwuDb(ta.value.trim(), printings);
-    if (d.error) { out.textContent = d.error; return; }
-    // a deck with two leaders is a Twin Suns deck (CR 12.2), checked by that format's rules
-    const ts = !!d.leader2;
-    const probs = deckProblems(d, ts ? { format: 'twinSuns' } : {});
-    if (probs.length) { out.innerHTML = `Not playable here yet${ts ? ' as a Twin Suns deck' : ''}:<ul>${probs.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`; return; }
-    const v = encodeDeck(d);
-    out.textContent = decks.add(v) ? `Saved "${d.name}": reload the page and it is a deck tile for each seat in the lobby${ts ? ' (Twin Suns, three or four players)' : ''}. Signed in, it is on your account on every device.` : 'This browser would not save it (storage is full or blocked).';
-    ta.value = ''; show();
-  });
-  show();
+/** The "Build a deck" button of the page. Closing the builder after a save or a delete loads the page again: the lobby's tiles are made once. */
+function buildButton() {
+  const b = document.getElementById('sw-build');
+  if (!b) return;
+  let stale = false;
+  b.addEventListener('click', () => openBuilder(adapter, { onChange: () => { stale = true; }, onClosed: () => { if (stale) location.reload(); } }));
 }
 
 // ---------- the <!?> corner tag ----------
@@ -457,7 +442,7 @@ const config = {
 
 if (typeof document !== 'undefined') {
   addSavedDecks();
-  importBox();
+  buildButton();
   import('../common/board/table.js?v=20261225').then(m => m.mountTable(config));
 }
 export { config, newPh, legalCheck };
