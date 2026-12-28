@@ -162,6 +162,9 @@
 - Tests: 54 rules and card cases, bot matches between every deck pairing (with a replay check), and the page drawn
   for every position of four bot games for both seats and a spectator (`npm test`). A random-deck fuzz run (200
   games, every card played) found no errors.
+- 2026-12-28: Premier deck legality (set rotation and suspensions, beside Eternal), the Shadows of the Galaxy and
+  Twilight of the Republic two-player starters, booster draft, sealed and Trilogy, and the multiplayer rulings
+  (RULES-AUDIT.md): enemy resources from any opponent, trigger order for three or more players.
 
 ## Bot win rates (medium vs medium, 16 games per deck, information only)
 
@@ -186,5 +189,10 @@ luke 8/16, vader 5/16, sabine 13/16, boba 10/16, tarkin 4/16 (from `npm test`; n
 
 ## Not done
 
-- Two Linear issues: [GMC-5288](https://linear.app/gmc14/issue/GMC-5288) (preconstructed decks with no list yet: Twin Suns Master and Apprentice, the Icons 2027 Leia and Vader starters; parked until a source turns up) and [GMC-5289](https://linear.app/gmc14/issue/GMC-5289) (settle the open rulings in GUESSES.md). Every base set and every promo printing is in.
+- Preconstructed decks with no published list: Twin Suns Master and Apprentice, the Icons 2027 Leia and Vader starters
+  ([GMC-5288](https://linear.app/gmc14/issue/GMC-5288)).
+- The open points in GUESSES.md.
+- Delayed effects falling due together resolve in the order they were made; CR 7.7.4.E has the players choose.
+- Units defeated at the same time by one ability fire their triggers one unit at a time, so the players don't order
+  them against each other (CR 7.6.10).
 - Browser and phone layout checked 2026-12-12 in the browser pane (2 and 4 players, desktop and 375 px phone): the phone board spilled off the screen and is fixed. On a phone, a four-player table's cards are small (the board fits its height); tap a card to read it.

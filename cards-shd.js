@@ -20,7 +20,7 @@ import {
 import { attackWith, playCard, canPlay, attackTargets, pay, canPay, smuggleOpts, printedSmuggle, upgradeHosts } from './rules.js';
 import { defUnits,
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, hasForce, controls, peek, pickUnitOrBase, hitAny,
-  searchTop, bottomRandom, playFromHand, divide, nameACard, canAttackU, host, readyResOf, opps, pickOpp, defender,
+  searchTop, bottomRandom, playFromHand, divide, nameACard, canAttackU, host, readyResOf, opps, pickOpp, enemyRes, defender,
 } from './cards.js';
 const enemyUnits = (st, p) => opponents(st, p).flatMap(x => units(st, x));
 
@@ -376,15 +376,12 @@ A.SHD_107 = { defeated: (st, c) => {
 A.SHD_112 = { stat: otherAspect('Command', { sentinel: true }) };
 A.SHD_113 = { played: (st, c) => { if (c.ev.o && c.ev.o.smug) giveExp(st, c.me, 3); } };
 A.SHD_114 = { played: (st, c) => {
-  const q = pickOpp(st, c, 'Scanning Officer: reveal 3 resources of which opponent?', { hint: 'foe' });   // one opponent's (GUESSES)
-  const pool = P(st, q).res.slice();
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd(st) * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  const shown = pool.slice(0, 3);
+  const shown = enemyRes(st, c, 3, 'Scanning Officer: reveal enemy resource');
   if (!shown.length) return;
-  say(st, `${seatName(st, c.p)} reveals ${shown.map(x => nameOf(st, x)).join(', ')} among ${seatName(st, q)}'s resources`);
-  const hit = shown.filter(r => smuggleOpts(st, q, r).length > 0);
-  for (const r of hit) { moveTo(st, r, 'disc'); say(st, `${nameOf(st, r)} is defeated`); }
-  for (let k = 0; k < hit.length; k++) { const top = topCards(st, q, 1)[0]; if (top === undefined) break; addResource(st, q, top); say(st, `${seatName(st, q)} puts the top card of their deck into play as a resource`); }
+  for (const q of [...new Set(shown.map(x => x.q))]) say(st, `${seatName(st, c.p)} reveals ${shown.filter(x => x.q === q).map(x => nameOf(st, x.r)).join(', ')} among ${seatName(st, q)}'s resources`);
+  const hit = shown.filter(x => smuggleOpts(st, x.q, x.r).length > 0);
+  for (const { r } of hit) { moveTo(st, r, 'disc'); say(st, `${nameOf(st, r)} is defeated`); }
+  for (const { q } of hit) { const top = topCards(st, q, 1)[0]; if (top === undefined) continue; addResource(st, q, top); say(st, `${seatName(st, q)} puts the top card of their deck into play as a resource`); }
 } };
 A.SHD_115 = { defeated: (st, c) => {
   const got = searchTop(st, c.p, 10, u => data(st, u).t === 'unit' && costOfCard(st, u) <= 2, 1, 'discard');

@@ -64,6 +64,20 @@ function pickOpp(st, c, prompt = 'Choose an opponent', o = {}) {
   if (list.length <= 1) return list.length ? list[0] : other(st, c.p);
   return Number(ask1(st, c.p, prompt, list.map(q => ({ v: `p${q}`, label: seatName(st, q) })), { hint: o.hint || 'opp' }).slice(1));
 }
+/**
+ * n "enemy resources" (Scanning Officer, Elia Kane, The Wrong Ride): the card does not say "one player's", so with three or
+ * more players they can come from any of the opponents (Karabast's Twin Suns rulings R29). The card's player says whose
+ * each one is; which of that player's face-down resources it is, is drawn at random. Returns [{ r, q }].
+ */
+function enemyRes(st, c, n, what, pool = q => st.g.P[q].res) {
+  const left = new Map(opps(st, c).map(q => [q, pool(q).slice()])), out = [];
+  while (out.length < n) {
+    const qs = [...left.keys()].filter(q => left.get(q).length); if (!qs.length) break;
+    const q = qs.length === 1 ? qs[0] : pickOpp(st, c, `${what} ${out.length + 1} of ${n}: whose resource?`, { hint: 'foe', filter: s => qs.includes(s) });
+    const l = left.get(q); out.push({ r: l.splice(Math.floor(rnd(st) * l.length), 1)[0], q });
+  }
+  return out;
+}
 /** "The defending player" during an attack: the defender's controller or the attacked base's owner. */
 const defender = (st, c) => { const a = G(st).atk; return a && a.q !== undefined ? a.q : a && a.t !== 'base' && G(st).code[a.t] && ctrlOf(st, a.t) !== c.p ? ctrlOf(st, a.t) : other(st, c.p); };
 const stFx = (st, u, p, h, until = 'phase') => { if (isUnit(st, u)) { addFx(st, { k: 'mod', u, v: { p, h }, until }); say(st, `${nameOf(st, u)} gets ${p >= 0 ? '+' : ''}${p}/${h >= 0 ? '+' : ''}${h}`); sweep(st); } };
@@ -690,5 +704,5 @@ export const UNIMPLEMENTED = new Set(Object.values(CARDS).filter(d => d.t !== 't
 export {
   A, E, opp, foes, mine, all, stFx, kwFx, pick, nonLeader, ground, atkNow, hasForce, controls, playedThisPhase, peek, pickUnitOrBase, hitAny,
   searchTop, bottomRandom, playFromHand, chooseTwo, divide, pickUpgrade, rearrangeTop, allCardNames, nameACard, attackBonus, canAttackU, host,
-  readyResOf, opps, pickOpp, defender, searchCount,
+  readyResOf, opps, pickOpp, enemyRes, defender, searchCount,
 };

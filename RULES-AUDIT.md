@@ -52,6 +52,22 @@ Two-player games take the old code paths unchanged; every rule below applies onl
 | A Bounty is collected by the opponent who defeated or captured the unit; when its controller did it themself (or nobody did), they choose which opponent (CR 7.5.13F–G) | `core.js` `bountyItems` | "three players, Bounty…" |
 | The format is the players' choice: a lobby row for three or four players (Premier by default); Twin Suns decks on their own rows | `rules.js` options `format`, `ts0`…`ts3`, `setup` | `render-test.js` (3- and 4-player games, saved two-leader deck tiles) |
 
+### Multiplayer rulings checked 2026-12-28
+
+Sources: CR 9.0, and Forceteki's Twin Suns rulings (github.com/SWU-Karabast/forceteki,
+`long-term-project-docs/twin-suns/`). The latter are a Karabast judge's and deductions, not Fantasy Flight Games'.
+
+| Point | Source | Here |
+| --- | --- | --- |
+| A constant ability comparing you with "an opponent" is met by any opponent | CR 11.4.2; R1, R45 | unchanged |
+| "Enemy resources" may come from several opponents (Scanning Officer, Elia Kane, The Wrong Ride); the card's player says whose each one is | R29 | `cards.js` `enemyRes`; rules-test "enemy resources" |
+| Triggers of three or more players: the active player picks one player at a time | CR 7.6.10; R58 | `core.js` window order; rules-test "triggers of all three" |
+| Final Showdown eliminates its player; Confidence in Victory wins the game | R48, R49 | unchanged |
+| The last player to damage an eliminated player's base heals | CR 12.6.2 | unchanged |
+| Sentinel guards only its controller, checked per player | CR 11.4.4; R63 | unchanged |
+
+Not done: delayed effects falling due together resolve in the order they were made, without asking (CR 7.7.4.E, R59).
+
 ## Costs (CR 8.1)
 
 | Rule | Code | Test |

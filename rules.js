@@ -18,11 +18,13 @@ import {
   supportAbil, advAttackEnds, defeatUpgrade, idOf, zoneOf, ownerOf, setDown, shift, hang, capturedBy, rescue, fxOn, fxFor, fxAll, hasFx, dropFx,
 } from './core.js';
 import * as S from '../common/cards/lcg/state.js?v=20261228c';
+import { LIMITED_SETS, limited, trilogyStart, deckLeft } from './formats.js';
+import { SETS } from './cards-data.js';
 import { answers, isLegalAnswer } from '../common/cards/lcg/decide.js?v=20261227';
 import { makeSecrets } from '../common/cards/lcg/secrets.js?v=20261226';
 import { safeBot, runStep } from '../common/cards/lcg/safety.js?v=20261228';
 import { refresh } from '../common/lib/known.js?v=20261208';
-import { deckFor, DECK_TILES, PREMIER_KEYS, SAMPLE_KEYS, TS_TILES, TS_SAMPLE_KEYS } from './data.js';
+import { deckFor, DECK_TILES, PREMIER_KEYS, TRIO, deckName, SAMPLE_KEYS, TS_TILES, TS_SAMPLE_KEYS } from './data.js';
 import './cards.js';
 // later sets, in release order: one file each (cards-shd.js, cards-twi.js, …), registered after Spark of Rebellion
 import './cards-shd.js';
@@ -790,7 +792,8 @@ function useAbility(st, p, id) {
 // ---------------------------------------------------------------------------------------------
 function makeDeck(st, p, spec) {
   const g = G(st);
-  const d = deckFor(spec, g.ts ? { format: 'twinSuns' } : g.premier ? { format: 'premier' } : {});
+  // a drafted or sealed deck comes ready made (formats.js)
+  const d = typeof spec === 'object' && spec ? spec : deckFor(spec, g.ts ? { format: 'twinSuns' } : g.premier ? { format: 'premier' } : {});
   const pz = g.P[p];
   const lead = newCard(st, d.leader, p); setDown(st, lead, p, 'lead'); pz.lead = lead; pz.ldr = lead;
   // Twin Suns: the second leader goes into play below the base too, leader side up (CR 12.4.1A)
@@ -799,15 +802,20 @@ function makeDeck(st, p, spec) {
   for (const [id, n] of Object.entries(d.deck)) for (let k = 0; k < n; k++) pz.deck.push(newCard(st, id, p));
   shuffleDeck(st, p);
 }
-function setup(st, rng) {
-  const options = st.options || {};
-  const n = Math.max(2, Math.min(4, (st.seats || []).length || 2));
+/** A board before any deck is on it (also between the games of a Trilogy match). */
+function blank(n) {
   const zs = () => Array(n).fill(0);
-  st.g = {
+  return {
     ...S.initState({}, n, ['deck', 'hand', 'disc', 'res', 'ground', 'space']), nextUid: 1, fx: [], ph: null, round: 0, phase: 'setup', step: 'first',
     act: null, init: 0, passed: zs(), prevPass: 0, claimed: 0, pend: null, ask: null, mull: 0, winner: -1, peek: zs().map(() => []), evRound: zs(), lastAttacker: -1, force: zs(),
   };
+}
+function setup(st, rng) {
+  const options = st.options || {};
+  const n = Math.max(2, Math.min(4, (st.seats || []).length || 2));
+  st.g = blank(n);
   const g = st.g;
+
   // the Premier card pool (rotation and suspensions) has its own deck rows, pdeck0…pdeck3; otherwise any set (Eternal)
   const premier = options.pool === 'premier', keys = premier ? PREMIER_KEYS : SAMPLE_KEYS;
   const pick = v => v === 'random' ? keys[Math.floor(rng() * keys.length)] : v;
@@ -817,7 +825,13 @@ function setup(st, rng) {
   if (premier && !g.ts) g.premier = 1;
   // Twin Suns decks come from their own lobby rows (ts0…ts3); 'random' is one of the format's sample decks
   const tsPick = v => (v === 'random' ? TS_SAMPLE_KEYS[Math.floor(rng() * TS_SAMPLE_KEYS.length)] : v);
-  for (let p = 0; p < n; p++) makeDeck(st, p, g.ts && options[`ts${p}`] !== undefined ? tsPick(options[`ts${p}`]) : pick(options[`${g.premier ? 'p' : ''}deck${p}`] ?? (g.premier ? PREMIER_KEYS[p] : undefined)));
+  if (options.mode === 'draft' || options.mode === 'sealed') {
+    // limited play (CR 10): the packs are opened and the decks built in the first move
+    delete g.premier; delete g.ts;
+    g.pre = { mode: options.mode, set: LIMITED_SETS.includes(options.set) ? options.set : LIMITED_SETS[0] };
+  } else if (n === 2 && options.match === 'trilogy') {
+    g.tri = { game: 0, wins: [0, 0], out: [[], []], banned: [-1, -1], cur: [-1, -1], next: -1, decks: [0, 1].map(p => [0, 1, 2].map(i => pick(options[`tri${p}${i}`] ?? TRIO[p][i]))) };
+  } else for (let p = 0; p < n; p++) makeDeck(st, p, g.ts && options[`ts${p}`] !== undefined ? tsPick(options[`ts${p}`]) : pick(options[`${g.premier ? 'p' : ''}deck${p}`] ?? (g.premier ? PREMIER_KEYS[p] : undefined)));
   make(st, { t: '_start' });
 }
 
@@ -854,6 +868,17 @@ function finishGame(st) {
   g.phase = 'over'; g.step = 'over'; g.ask = null;
   g.winner = dead.length === 2 ? -1 : other(st, dead[0]);
   g.draw = dead.length === 2;
+  if (g.tri) trilogyGameOver(st);
+}
+/** A Trilogy game ended: the winning deck is put aside (a draw is replayed); the first to two games wins the match. */
+function trilogyGameOver(st) {
+  const g = G(st), tri = g.tri, w = g.winner;
+  if (w >= 0) { tri.wins[w]++; tri.out[w].push(tri.cur[w]); }
+  say(st, w >= 0 ? `${seatName(st, w)} wins game ${tri.game} (${tri.wins[0]}–${tri.wins[1]})` : `Game ${tri.game} is a draw: it is played again with the same decks`);
+  if (w >= 0 && tri.wins[w] === 2) return;
+  tri.drawn = w < 0 ? 1 : 0;
+  tri.next = w >= 0 ? other(st, w) : 0;   // the loser chooses their deck
+  g.phase = 'setup'; g.step = 'between'; g.winner = -1; g.draw = false; delete g.lost; delete g.won;
 }
 
 function exec(st, a) {
@@ -872,7 +897,21 @@ function exec(st, a) {
 function execAction(st, a, p) {
   const g = G(st);
   switch (a.t) {
+    case 'game': {   // the next game of a Trilogy match: a fresh board, then the decks chosen for it
+      const tri = g.tri, premier = g.premier;
+      tri.cur = [0, 1].map(q => (tri.drawn ? tri.cur[q] : q === p ? a.d : deckLeft(tri, q)[0]));
+      tri.game++; tri.drawn = 0; tri.next = -1;
+      for (const k of Object.keys(g)) if (k !== 'pend' && k !== 'ask') delete g[k];
+      const { pend, ask, ...fresh } = blank(2);
+      Object.assign(g, fresh, { tri, ...(premier ? { premier } : {}) });
+      g.ph = newPh(st);
+      say(st, `— Game ${tri.game} of the Trilogy match —`);
+      for (const q of [0, 1]) { say(st, `${seatName(st, q)} plays ${deckName(tri.decks[q][tri.cur[q]])}`); makeDeck(st, q, tri.decks[q][tri.cur[q]]); }
+    }
+    // falls through: the new game starts like any other
     case '_start': {
+      if (g.pre) { limited(st).forEach((d, q) => makeDeck(st, q, d)); delete g.pre; }
+      else if (g.tri && !g.tri.game) { trilogyStart(st); for (const q of [0, 1]) makeDeck(st, q, g.tri.decks[q][g.tri.cur[q]]); }
       const n = g.P.length;
       const w = Math.floor(rnd(st) * n);
       if (n === 2) {
@@ -1110,6 +1149,7 @@ function toMove(st) {
   const g = st.g;
   if (!g || g.phase === 'over') return null;
   if (g.ask) return g.ask.seat;
+  if (g.step === 'between') return g.tri.next;
   if (g.step === 'mull') return g.mull;
   if (g.step === 'res') return g.P.map((z, p) => p).filter(p => !isOut(st, p) && g.P[p].res.length < 2);
   if (g.step === 'rres') return g.rseat;
@@ -1127,6 +1167,7 @@ function allActions(st, seat) {
   if (!who.includes(seat)) return [];
   if (g.ask) return answers(g.ask, { limit: Infinity }).map(v => ({ t: 'ans', seat, v }));
   const out = [];
+  if (g.step === 'between') return g.tri.drawn ? [{ t: 'game', seat }] : deckLeft(g.tri, seat).map(d => ({ t: 'game', seat, d }));
   if (g.step === 'mull') return noMulligan(st, seat) ? [{ t: 'mull', seat, yes: false }] : [{ t: 'mull', seat, yes: false }, { t: 'mull', seat, yes: true }];
   if (g.step === 'res') return P(st, seat).hand.map(u => ({ t: 'res', seat, card: u }));
   if (g.step === 'rres') return [{ t: 'res', seat }, ...P(st, seat).hand.map(u => ({ t: 'res', seat, card: u }))];
@@ -1186,14 +1227,18 @@ const hiddenSig = (g, seat) => JSON.stringify([g.P.map(z => z.deck), g.P.filter(
 const whereOf = st => u => (zoneOf(st, u) === 'hand' ? `hand:${ownerOf(st, u)}` : '');
 function apply(st, a, rng) {
   const before = st.g && st.g.P && a.seat !== undefined && a.seat >= 0 ? hiddenSig(st.g, a.seat) : null;
+  const pre = st.g && (st.g.pre || st.g.step === 'between');
   applyMove(st, a, rng);
   if (st.g.known) refresh(st.g, whereOf(st));
-  st.showed = before === null || hiddenSig(st.g, a.seat) !== before;
+  // a draft pick, or a Trilogy choice, has shown what comes next: never taken back
+  st.showed = !!pre || !!(st.g.pre || (st.g.tri && st.g.ask)) || before === null || hiddenSig(st.g, a.seat) !== before;
 }
 function applyMove(st, a, rng) {
   // the numbers come from st.rng (core.js rnd): one call of the engine's rng tells it that this move drew
   if (make(st, a)) { const at = st.rng; rng(); st.rng = at; }
 }
+/** The deck rows of a single constructed game. */
+const plain = o => o.mode !== 'draft' && o.mode !== 'sealed' && o.match !== 'trilogy';
 const rules = {
   id: 'starWarsUnlimited',
   name: 'Star Wars: Unlimited',
@@ -1205,15 +1250,26 @@ const rules = {
       { value: 'premier', title: 'Premier', detail: 'The usual decks (one leader, 50 or more cards), every player against every other (Comprehensive Rules 11).', icon: '⚔', hint: 'Premier rules for three or four players: one leader, 50-card decks, take the initiative or pass.' },
       { value: 'twinSuns', title: 'Twin Suns', detail: 'Two leaders each, 80 different cards, and the Blast, Plan and Initiative counters (Comprehensive Rules 12).', icon: '☀', hint: 'Twin Suns: two leaders, 80-card singleton decks, three counters to take; the most base HP left when someone falls wins.' },
     ] },
-    { key: 'pool', label: 'Cards allowed', hint: 'Which sets and cards the decks may use', default: 'eternal', when: o => o.format !== 'twinSuns', choices: [
+    { key: 'mode', label: 'Decks', hint: 'Where the decks come from', default: 'constructed', when: o => o.format !== 'twinSuns', choices: [
+      { value: 'constructed', title: 'Constructed', detail: 'Built-in and saved decks.', icon: '🗂️', hint: 'Play with decks made before the game.' },
+      { value: 'draft', title: 'Booster draft', detail: 'Draft a leader, then three packs, and build from your picks (Comprehensive Rules 10).', icon: '🔁', hint: 'Each player drafts from booster packs, then builds a deck of 30 or more cards.' },
+      { value: 'sealed', title: 'Sealed', detail: 'Six packs each; build from what you open (Comprehensive Rules 10).', icon: '📦', hint: 'Each player opens six booster packs and builds a deck of 30 or more cards.' },
+    ] },
+    { key: 'set', label: 'Booster set', hint: 'Which set the packs come from', default: LIMITED_SETS[0], when: o => o.format !== 'twinSuns' && (o.mode === 'draft' || o.mode === 'sealed'), choices: LIMITED_SETS.map(k => ({ value: k, title: SETS.find(x => x[0] === k)[1], detail: `Booster packs of ${SETS.find(x => x[0] === k)[1]}.`, icon: '📦', hint: `Open ${SETS.find(x => x[0] === k)[1]} packs.` })) },
+    { key: 'match', label: 'Match', hint: 'One game, or a Trilogy match of up to three', default: 'single', players: [2], when: o => o.mode !== 'draft' && o.mode !== 'sealed', choices: [
+      { value: 'single', title: 'One game', detail: 'A single game.', icon: '1', hint: 'One game.' },
+      { value: 'trilogy', title: 'Trilogy', detail: 'Three decks each, one ban each, best of three; a winning deck is put aside (Comprehensive Rules 9.3).', icon: '🎬', hint: 'Bring three decks, ban one of the opponent\'s, and win two games with two different decks.' },
+    ] },
+    ...[0, 1].flatMap(n => [0, 1, 2].map(i => ({ key: `tri${n}${i}`, hint: `Seat ${n + 1}'s Trilogy deck ${i + 1}`, default: TRIO[n][i], players: [2], when: o => o.match === 'trilogy' && o.mode !== 'draft' && o.mode !== 'sealed', choices: [...DECK_TILES.map(t => ({ ...t, title: `Seat ${n + 1}, deck ${i + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}, deck ${i + 1}: a random sample deck`, detail: 'One of the sample decks, drawn when the game starts.', icon: '🎲', hint: 'A sample deck chosen at random.' }] }))),
+    { key: 'pool', label: 'Cards allowed', hint: 'Which sets and cards the decks may use', default: 'eternal', when: o => o.format !== 'twinSuns' && o.mode !== 'draft' && o.mode !== 'sealed', choices: [
       { value: 'eternal', title: 'Eternal', detail: 'Every set, with every built-in and saved deck.', icon: '♾', hint: 'Eternal: cards from every set; only Data Vault is suspended.' },
       { value: 'premier', title: 'Premier', detail: 'The current sets only, without suspended cards.', icon: '📅', hint: 'Premier: rotated sets and suspended cards are out, so only legal decks are offered.' },
     ] },
-    ...[0, 1, 2, 3].map(n => ({ key: `deck${n}`, hint: `Seat ${n + 1}'s sample deck: its leader, base and cards`, default: ['luke', 'vader', 'sabine', 'tarkin'][n], ...(n > 1 ? { players: n > 2 ? [4] : [3, 4] } : {}), when: o => o.format !== 'twinSuns' && o.pool !== 'premier', choices: [...DECK_TILES.map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random sample deck`, detail: 'One of the sample decks, drawn when the game starts.', icon: '🎲', hint: 'A sample deck chosen at random.' }] })),
-    ...[0, 1, 2, 3].map(n => ({ key: `pdeck${n}`, hint: `Seat ${n + 1}'s Premier-legal deck: its leader, base and cards`, default: ['spotLawLeia', 'spotLawJabba', 'spotAshEmperor', 'spotAshLuke'][n], ...(n > 1 ? { players: n > 2 ? [4] : [3, 4] } : {}), when: o => o.format !== 'twinSuns' && o.pool === 'premier', choices: [...DECK_TILES.filter(t => PREMIER_KEYS.includes(t.value)).map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random Premier deck`, detail: 'One of the Premier-legal sample decks, drawn when the game starts.', icon: '🎲', hint: 'A Premier-legal sample deck chosen at random.' }] })),
+    ...[0, 1, 2, 3].map(n => ({ key: `deck${n}`, hint: `Seat ${n + 1}'s sample deck: its leader, base and cards`, default: ['luke', 'vader', 'sabine', 'tarkin'][n], ...(n > 1 ? { players: n > 2 ? [4] : [3, 4] } : {}), when: o => o.format !== 'twinSuns' && o.pool !== 'premier' && plain(o), choices: [...DECK_TILES.map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random sample deck`, detail: 'One of the sample decks, drawn when the game starts.', icon: '🎲', hint: 'A sample deck chosen at random.' }] })),
+    ...[0, 1, 2, 3].map(n => ({ key: `pdeck${n}`, hint: `Seat ${n + 1}'s Premier-legal deck: its leader, base and cards`, default: ['spotLawLeia', 'spotLawJabba', 'spotAshEmperor', 'spotAshLuke'][n], ...(n > 1 ? { players: n > 2 ? [4] : [3, 4] } : {}), when: o => o.format !== 'twinSuns' && o.pool === 'premier' && plain(o), choices: [...DECK_TILES.filter(t => PREMIER_KEYS.includes(t.value)).map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random Premier deck`, detail: 'One of the Premier-legal sample decks, drawn when the game starts.', icon: '🎲', hint: 'A Premier-legal sample deck chosen at random.' }] })),
     ...[0, 1, 2, 3].map(n => ({ key: `ts${n}`, hint: `Seat ${n + 1}'s Twin Suns sample deck: its two leaders, base and cards`, default: n % 2 ? 'tsVillains' : 'tsHeroes', players: n > 2 ? [4] : [3, 4], when: o => o.format === 'twinSuns', choices: [...TS_TILES.map(t => ({ ...t, title: `Seat ${n + 1}: ${t.title}` })), { value: 'random', title: `Seat ${n + 1}: a random Twin Suns sample deck`, detail: 'One of the Twin Suns sample decks, drawn when the game starts.', icon: '🎲', hint: 'A Twin Suns sample deck chosen at random.' }] })),
   ],
-  speed: { penalties: {}, actions: { ans: 'Answer', play: 'Play a card', attack: 'Attack', ability: 'Use an ability', init: 'Take the initiative', pass: 'Pass', res: 'Resource a card', mull: 'Mulligan' }, maxTurns: 400, note: 'Every choice is one move.' },
+  speed: { penalties: {}, actions: { ans: 'Answer', play: 'Play a card', attack: 'Attack', ability: 'Use an ability', game: 'Start the next game', init: 'Take the initiative', pass: 'Pass', res: 'Resource a card', mull: 'Mulligan' }, maxTurns: 400, note: 'Every choice is one move.' },
   setup,
   toMove,
   legalActions,
@@ -1223,7 +1279,7 @@ const rules = {
   // takebacks (../common/board/engine.js): your own last move, if it drew nothing and showed you nothing hidden
   canUndo: st => !st.showed,
   bot: safeBot((st, seat, rng, level) => botMove(st, seat, rng, level)),
-  score: st => st.g.P.map((z, p) => { return isOut(st, p) ? 0 : Math.max(0, baseLeft(st, p)); }),
+  score: st => st.g.P.map((z, p) => { if (z.base === undefined) return 0; return isOut(st, p) ? 0 : Math.max(0, baseLeft(st, p)); }),
   outcome(st) {
     const g = st.g;
     if (g.P.length > 2) {   // three or more players: the most HP left wins, ties share it (CR 12.7)
@@ -1235,6 +1291,7 @@ const rules = {
     }
     if (g.draw || g.winner < 0) return { winners: [0, 1], title: 'A draw', detail: 'Both bases fell together' };
     const w = g.winner;
+    if (g.tri) return { winners: [w], ranking: [w, other(st, w)], title: `${st.seats[w].name} wins the match`, detail: `Trilogy, ${g.tri.wins[w]} games to ${g.tri.wins[1 - w]}` };
     return { winners: [w], ranking: [w, other(st, w)], title: `${st.seats[w].name} wins`, detail: g.wonBy ? `${st.seats[w].name} won at the start of the regroup phase (${g.wonBy})` : g.lost !== undefined ? `${st.seats[other(st, w)].name} lost at the start of the regroup phase (Final Showdown)` : `${st.seats[other(st, w)].name}'s base was destroyed in round ${g.round}` };
   },
 };

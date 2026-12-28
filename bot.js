@@ -4,8 +4,27 @@
  * that would trade well), else the base, use action abilities, and aim every "deal damage" at the opponent's best
  * unit and every "give" at its own. Easy answers at random. No tuning yet: win rates are reported as information.
  */
-import { card, data, ctrlOf, other, P, units, power, remaining, costOfCard, isLeader, isUnit, hasKw, readyRes, resources, leadersHome } from './core.js';
+import { card, data, ctrlOf, other, P, units, power, remaining, costOfCard, isLeader, isUnit, hasKw, readyRes, resources, leadersHome, CARDS } from './core.js';
 import { legalOf } from './rules.js';
+import { uncovered, DECK_MIN } from './formats.js';
+
+const RARITY = { Legendary: 5, Rare: 3.5, Uncommon: 2.2, Common: 1, Special: 2 };
+/** Draft, sealed and deck building: rarity, units and the aspects already chosen. */
+function limitedAnswer(st, seat, q) {
+  const CARD = id => CARDS[id];
+  const pool = st.g.pre.pools[seat], b = st.g.pre.build[seat];
+  const icons = b && b.base ? [...CARD(b.leader).asp, ...CARD(b.base).asp] : pool.leaders.length ? [...CARD(pool.leaders[0]).asp, ...CARD(pool.leaders[0]).asp.slice(0, 1)] : null;
+  const worth = id => RARITY[CARD(id).rar] + (CARD(id).t === 'unit' ? 1.5 : 0) - (icons ? 3 * uncovered(CARD(id).asp, icons) : 0) - (CARD(id).t === 'base' ? 10 : 0) - Math.max(0, (CARD(id).cost || 0) - 5) * 0.4;
+  const best = (list, f) => list.slice().sort((x, y) => f(y) - f(x))[0];
+  const covered = asp => pool.cards.filter(id => uncovered(CARD(id).asp, asp) === 0).length;
+  if (q.hint === 'draft') return best(q.opts, o => worth(o.id)).v;
+  if (q.hint === 'leader') return best(q.opts, o => covered([...CARD(o.id).asp, 'Vigilance', 'Command', 'Aggression', 'Cunning'])).v;
+  if (q.hint === 'base') return best(q.opts, o => covered([...CARD(b.leader).asp, ...CARD(o.id).asp])).v;
+  const cards = q.opts.filter(o => o.id);
+  const want = new Set(cards.slice().sort((x, y) => worth(y.id) - worth(x.id)).slice(0, DECK_MIN).map(o => o.v));
+  const off = cards.find(o => !o.on === want.has(o.v));
+  return off ? off.v : 'done';
+}
 
 const pickR = (list, rng) => list[Math.floor(rng() * list.length)];
 const uidOf = v => (typeof v === 'string' && /^c\d+$/.test(v) ? Number(v.slice(1)) : typeof v === 'string' && /^up\d+$/.test(v) ? Number(v.slice(2)) : -1);
@@ -14,6 +33,7 @@ const value = (st, u) => (u < 0 ? 0 : costOfCard(st, u) * 2 + (isUnit(st, u) ? p
 /** The bot's answer to the question g.ask. */
 function answer(st, seat, rng, level) {
   const q = st.g.ask;
+  if (st.g.pre) return limitedAnswer(st, seat, q);
   const opts = q.opts.filter(o => o.v !== 'none');
   const hasNone = q.opts.some(o => o.v === 'none');
   if (level === 'easy') return pickR(q.opts, rng).v;
@@ -61,6 +81,7 @@ function attackScore(st, seat, a) {
 export function botMove(st, seat, rng, level = 'medium') {
   const g = st.g;
   if (g.ask) return { t: 'ans', seat, v: answer(st, seat, rng, level) };
+  if (g.step === 'between') { const all = legalOf(st, seat); return all.length ? pickR(all, rng) : null; }
   const legal = legalOf(st, seat);
   if (!legal.length) return null;
   if (level === 'easy') return pickR(legal, rng);
