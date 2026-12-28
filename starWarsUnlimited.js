@@ -10,7 +10,7 @@
  */
 import rules, { legalCheck, secrets, newPh, listAbilities } from './rules.js';
 import { card, data, power, maxHp, kwOf, baseLeft, baseHp, readyRes, isUnit, nameOf, CARDS, bountiesOf, capturedBy, idOf, zoneOf, ownerOf, ctrlOf, isOut } from './core.js';
-import { GUESSES, deckProblems, decodeDeck } from './data.js';
+import { GUESSES, deckProblems, decodeDeck, deckName } from './data.js';
 import { REAL_ART } from './art-list.js';
 import { cardNames, createPlayback } from '../common/cards/playback.js?v=20261208';
 import { knownAt } from '../common/lib/known.js?v=20261208';
@@ -280,6 +280,11 @@ function render(st, ctx) {
   lastCtx = ctx;
   playback.feed(st, ctx, () => ctx.redraw());
   const me = ctx.seat >= 0 ? ctx.seat : 0;
+  if (g.P[me].base === undefined) {   // no decks on the table yet
+    renderPre(st, ctx);
+    ctx.el.onclick = e => { const el = e.target.closest('[data-a]'); if (el && ctx.el.contains(el)) { e.stopPropagation(); acts[+el.dataset.a]?.(el); } };
+    return;
+  }
   const lit = litMap(st, ctx);
   const q = g.ask;
   // While what just happened plays, nothing is asked: the board only shows
@@ -303,6 +308,25 @@ function render(st, ctx) {
   playback.light();
 }
 
+// ---------- before a game: draft, sealed, deck building and the Trilogy's choices (formats.js) ----------
+/** A grid of cards by id; o.on marks the ones in the deck. */
+const grid = (st, items) => `<div class="sw-row sw-picks">${items.map(o => cardHtml(st, { u: -1, id: o.id, cls: o.cls || '', attrs: o.attrs || '' })).join('')}</div>`;
+const inOrder = list => list.slice().sort((a, b) => (CARDS[a.id].asp.join() || 'z').localeCompare(CARDS[b.id].asp.join() || 'z') || (CARDS[a.id].cost || 0) - (CARDS[b.id].cost || 0) || CARDS[a.id].n.localeCompare(CARDS[b.id].n));
+function renderPre(st, ctx) {
+  const g = st.g, q = g.ask, seat = ctx.seat;
+  const mine = q && ctx.canAct && q.seat === seat;
+  let h = `<div class="sw-prompt">${esc(mine ? q.prompt : !q ? 'Getting ready' : q.seat === ctx.seat ? 'Your choice is next' : `${ctx.name(q.seat)} is choosing`)}</div>${lastHtml(st)}`;
+  if (mine) {
+    const offered = q.opts.filter(o => o.id && g.pre).map(o => ({ id: o.id, cls: o.on ? 'sw-sel' : 'sw-can', attrs: `${on(() => ctx.send({ t: 'ans', v: o.v }))} aria-pressed="${!!o.on}" aria-label="${esc(o.label)}"` }));
+    if (offered.length) h += grid(st, q.hint === 'build' ? inOrder(offered) : offered);
+  }
+  const pool = g.pre && seat >= 0 && g.pre.pools && g.pre.pools[seat];
+  if (pool && !(mine && q.hint === 'build') && pool.leaders.length + pool.cards.length) {
+    h += `<h3>Your picks: ${pool.leaders.length} leaders, ${pool.cards.length} cards</h3>${grid(st, [...pool.leaders.map(id => ({ id })), ...inOrder(pool.cards.map(id => ({ id })))])}`;
+  }
+  ctx.el.innerHTML = `<div class="sw">${h}</div>`;
+}
+
 // ---------- buttons ----------
 function controls(st, ctx) {
   const g = st.g;
@@ -312,9 +336,10 @@ function controls(st, ctx) {
   const q = g.ask;
   if (q) {
     if (q.seat !== ctx.seat) return [];
-    return q.opts.filter(o => !/^c\d+$/.test(o.v) && o.v !== 'base' && !/^b\d$/.test(o.v)).map(o => ({ label: o.label, action: { t: 'ans', v: o.v }, cls: o.v === 'none' || o.v === 'n' ? undefined : 'sw-btn-go' }));
+    return q.opts.filter(o => !(g.pre && o.id) && !/^c\d+$/.test(o.v) && o.v !== 'base' && !/^b\d$/.test(o.v)).map(o => ({ label: o.label, action: { t: 'ans', v: o.v }, cls: o.v === 'none' || o.v === 'n' ? undefined : 'sw-btn-go' }));
   }
   const legal = ctx.legal || [];
+  if (g.step === 'between') return legal.map(a => ({ label: a.d === undefined ? 'Play the game again' : `Next game: play ${deckName(g.tri.decks[ctx.seat][a.d])}`, action: a, cls: 'sw-btn-go' }));
   if (g.step === 'mull') return [{ label: 'Keep this hand', action: { t: 'mull', yes: false } }, { label: 'Mulligan (shuffle and draw 6)', action: { t: 'mull', yes: true } }];
   if (g.step === 'rres') return [{ label: 'Resource nothing', action: { t: 'res' } }];
   if (g.step !== 'act') return [];
@@ -370,14 +395,19 @@ function panel() {
 <li>Turns go clockwise from the player with the initiative; the action phase ends once every player has passed in a row. You may attack any opponent's units or base; a Sentinel only guards its own player. A card that says "an opponent" asks you which; "each opponent" means all of them.</li>
 <li>A player whose base reaches 0 HP is <b>eliminated</b>: their cards leave play. The game ends when that phase ends, and the player with the most HP left on their base wins (tied players share the win).</li>
 <li><b>Twin Suns</b> (the Format option): each deck has <b>two leaders</b> (not Heroism and Villainy together; both give their aspects; each deploys on its own) and 80 different cards. Instead of taking the initiative, take one of three <b>counters</b>, once a round: the <b>initiative</b>, the <b>blast</b> (1 damage to each opponent's base) or the <b>plan</b> (draw 1, then put 1 card from your hand on the bottom of your deck). After taking one you pass for the rest of the phase, and you may pass only when no counter is left. Blast and plan go back to the middle at the start of each regroup phase. Eliminating a player heals 5 damage from your base.</li></ul>
+<h3>Other formats</h3><ul class="sw-rules">
+<li><b>Booster draft</b> (the Decks option): take one leader and pass the rest right, twice; then draft three packs of 14, passing left, right, left. Build one leader, one base (one you took, or any common base of the set) and at least 30 cards, any number of copies.</li>
+<li><b>Sealed</b>: the same build from six packs of your own.</li>
+<li><b>Trilogy</b> (two players, the Match option): three decks each, sharing no leader or base and holding at most three of a card between them. Each bans one opposing deck, then picks in secret. A winning deck is put aside; the first to two wins takes the match.</li></ul>
 <h3>Keywords</h3><ul class="sw-rules">${Object.values(KW_HELP).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`);
 }
-const seatInfo = (st, p) => { const g = st.g; if (!g || !g.P || !g.P[p]) return ''; if (isOut(st, p)) return 'eliminated'; return `♥ <b>${baseLeft(st, p)}</b> · ⬢ ${readyRes(st, p).length}/${g.P[p].res.length}${g.cr && g.cr[p] ? ` · ¢ ${g.cr[p]}` : ''} · ✋ ${g.P[p].hand.length}${g.init === p ? ' · ◆' : ''}${g.ts && g.blast === p ? ' · ✸' : ''}${g.ts && g.plan === p ? ' · ✎' : ''}`; };
+const seatInfo = (st, p) => { const g = st.g; if (!g || !g.P || !g.P[p]) return ''; if (g.P[p].base === undefined) return g.pre ? 'building a deck' : 'choosing'; if (isOut(st, p)) return 'eliminated'; return `♥ <b>${baseLeft(st, p)}</b> · ⬢ ${readyRes(st, p).length}/${g.P[p].res.length}${g.cr && g.cr[p] ? ` · ¢ ${g.cr[p]}` : ''} · ✋ ${g.P[p].hand.length}${g.init === p ? ' · ◆' : ''}${g.ts && g.blast === p ? ' · ✸' : ''}${g.ts && g.plan === p ? ' · ✎' : ''}`; };
 function status(st, ctx) {
   const g = st.g;
   if (!g || g.phase === 'over') return '';
   const q = g.ask;
   if (q) return ctx.canAct && q.seat === ctx.seat ? (q.prompt || 'Your decision') : `${ctx.name(q.seat)} is deciding`;
+  if (g.step === 'between') return `${ctx.name(g.tri.next)} ${g.tri.drawn ? 'starts the drawn game again' : 'chooses a deck for the next game'} (${g.tri.wins[0]}–${g.tri.wins[1]})`;
   if (g.step === 'mull') return `${ctx.name(g.mull)}: keep this hand or mulligan?`;
   if (g.step === 'res') return 'Each player puts 2 cards from hand into play as resources';
   if (g.step === 'rres') return `${ctx.name(g.rseat)} may put a card into play as a resource`;
@@ -434,7 +464,7 @@ const config = {
   controlsUnder: '.sw-me',
   grow: 3,
   steadyFit: true,
-  turnLabel: st => (st.g ? `Round ${st.g.round} · ${PHASES[st.g.phase] || st.g.phase}` : ''),
+  turnLabel: st => (st.g?.pre ? (st.g.pre.mode === 'draft' ? 'Booster draft' : 'Sealed') : st.g?.tri && !st.g.tri.game ? 'Trilogy' : st.g ? `Round ${st.g.round} · ${PHASES[st.g.phase] || st.g.phase}` : ''),
   settling: () => playback.playing(),   // your turn is not announced until the replay of the last moves is over
   botDelay: () => Math.min(12000, Math.max(700, playback.remaining() + 300)),
   // the six aspect colours are the cards' own, so no seat takes them (../common/docs/player-colors.md)
