@@ -15,7 +15,7 @@ import { REAL_ART } from './art-list.js';
 import { cardNames, createPlayback } from '../common/cards/playback.js?v=20261208';
 import { knownAt } from '../common/lib/known.js?v=20261208';
 import { adapter } from './deck-adapter.js';
-import { openBuilder } from '../common/cards/lcg/deck-builder.js?v=20261229';
+import { openBuilder } from '../common/cards/lcg/deck-builder.js?v=20261230';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ASPECT = { Vigilance: ['#3f7fd0', 'V'], Command: ['#3d9a4e', 'C'], Aggression: ['#c8413a', 'A'], Cunning: ['#d8b43a', 'Cu'], Heroism: ['#e8e4d8', 'H'], Villainy: ['#2a2a2a', 'Vi'] };
